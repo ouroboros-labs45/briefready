@@ -10,6 +10,9 @@ import {
   approve,
   remove,
   questions,
+  approveAll,
+  unchecked,
+  assign,
 } from "../lib/state";
 import { copy, formats } from "../lib/output";
 import { getReview } from "../lib/engine";
@@ -47,10 +50,10 @@ it("ignores corrupt saved evidence", () => {
     restore(JSON.stringify({ ...s, edits: [{ ...items(s)[0], quotes: [] }] })),
   ).toBeUndefined();
 });
-it("matches only explicit choices", () => {
+it("matches explicit choices and numbered answers", () => {
   expect(
     match("1. A 2. in 10 days", s.questions).map((m) => m.reply?.optionId),
-  ).toEqual(["A", undefined]);
+  ).toEqual(["A", null]);
   expect(
     match("1A, 2B, 3A", s.questions).map((m) => m.reply?.optionId),
   ).toEqual(["A", "B", "A"]);
@@ -76,3 +79,93 @@ it.each(formats)(
     expect(copy(s, "Questions", format)).not.toContain(sample.questions[0].why);
   },
 );
+
+it("masks Indian phone formats but preserves dates, amounts and short sequences", () => {
+  expect(
+    mask("98765 43210, +91-98765-43210, 040-12345678, (040) 12345678"),
+  ).toBe("[phone], [phone], [phone], [phone]");
+  const leave =
+    "15-01-2027, 2027-01-15, 10 000 000, 1 2 3 4 5 6 7, ₹ 1234567890, 1234567890 $, 12345678901234";
+  expect(mask(leave)).toBe(leave);
+});
+it.each(formats)(
+  "attributes both responsibility answers and marks unchecked facts in %s",
+  (format) => {
+    for (const raw of ["3A", "3B"]) {
+      const { question, reply } = match(raw, s.questions)[0];
+      const next = approve(s, items(s)[5], question!, reply!);
+      for (const tab of ["Brief", "Checklist"]) {
+        const text = copy(next, tab, format);
+        expect(text).toContain('Client answered: "' + reply!.answer + '"');
+        expect(text).toContain("(please check)");
+        expect(text).toContain("“work on phones”");
+      }
+      expect(copy(next, "Checklist", format)).toContain("Who provides what");
+      expect(copy(approveAll(next), "Brief", format)).not.toContain(
+        "(please check)",
+      );
+    }
+  },
+);
+it("keeps weak quotes for individual checks", () => {
+  const weak = start({
+    ...sample,
+    items: sample.items.map((i, n) =>
+      n === 0 ? { ...i, support: "weak" } : i,
+    ),
+  });
+  expect(unchecked(weak)).toHaveLength(2);
+  expect(unchecked(approveAll(weak)).map((i) => i.id)).toEqual(["project"]);
+});
+it("preserves own words, open choices and manual assignments", () => {
+  const answers = match(
+    "2. in 10 days, 1C - only cakes for events, 1C, 3C, Friday",
+    s.questions,
+  );
+  expect(answers.map((m) => m.reply?.answer)).toEqual([
+    "in 10 days",
+    "only cakes for events",
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  expect(assign("C", s.questions[0])).toBeUndefined();
+  expect(assign("Friday", s.questions[1])?.answer).toBe("Friday");
+  for (const { reply, question } of answers.slice(0, 2)) {
+    const next = approve(
+      s,
+      items(s).find((i) => i.id === question!.itemId)!,
+      question!,
+      reply!,
+    );
+    expect(restore(JSON.stringify(next))).toEqual(next);
+    expect(
+      restore(
+        JSON.stringify({
+          ...next,
+          edits: [
+            {
+              ...next.edits[0],
+              evidence: { question, reply: { ...reply, replyQuote: "1C" } },
+            },
+          ],
+        }),
+      ),
+    ).toBeUndefined();
+  }
+});
+it("keeps a confirmed claim until the user chooses a conflicting reply", () => {
+  const current = change(
+    s,
+    items(s)[3],
+    "confirmed",
+    "Deadline",
+    "Soon",
+    "quickly",
+  )!;
+  const { question, reply } = match("2. in 10 days", current.questions)[0];
+  expect(items(current)[3].value).toBe("Soon");
+  const chosen = approve(current, items(current)[3], question!, reply!);
+  expect(items(chosen)[3].value).toBe("in 10 days");
+  expect(items(current)[3].quotes[0].text).toBe("quickly");
+});

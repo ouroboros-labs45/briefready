@@ -15,7 +15,7 @@ const edit = z.object({
   topic: z.string().trim().min(1),
   section: Section,
   label: Label.or(z.literal("decision")),
-  value: z.string().trim(),
+  value: z.string(),
   quotes: z.array(Quote),
   approved: z.boolean(),
   evidence: evidence.optional(),
@@ -99,7 +99,7 @@ export function restore(raw: string | null) {
         return;
       if (i.evidence) {
         const { question, reply } = i.evidence;
-        const option = question.options.find((o) => o.id === reply.optionId);
+        const parsed = parseReply(reply.replyQuote, question);
         if (
           i.label !== "confirmed" ||
           !s.review.questions.some(
@@ -107,12 +107,12 @@ export function restore(raw: string | null) {
           ) ||
           question.itemId !== i.id ||
           question.id !== reply.questionId ||
-          !option ||
-          option === question.options.at(-1) ||
-          option.text !== reply.answer ||
-          i.value !== reply.answer ||
-          !/^\d+\s*\.?\s*[A-D]$/i.test(reply.replyQuote) ||
-          !reply.replyQuote.toUpperCase().endsWith(option.id)
+          !i.approved ||
+          i.quotes.length ||
+          !parsed ||
+          parsed.optionId !== reply.optionId ||
+          parsed.answer !== reply.answer ||
+          i.value !== reply.answer
         )
           return;
       } else if (i.label === "confirmed" && (!i.quotes.length || !i.value))
@@ -214,29 +214,67 @@ export function approve(
     evidence: { question, reply },
   });
 }
+export function weak(s: State, item: Item) {
+  return (
+    !item.evidence &&
+    s.review.items.some((i) => i.id === item.id && i.support === "weak")
+  );
+}
+
+export function unchecked(s: State) {
+  return items(s).filter(
+    (item) => item.label === "confirmed" && !item.approved,
+  );
+}
+export function approveAll(s: State) {
+  return unchecked(s)
+    .filter((i) => !weak(s, i))
+    .reduce((next, item) => save(next, { ...item, approved: true }), s);
+}
+
+function parseReply(raw: string, question: Question): Reply | undefined {
+  const number = raw.match(/^([1-9]\d*)\s*(.*)$/s);
+  const body = number?.[2].trim() ?? raw;
+  const choice = body.match(/^\.?\s*([A-D])$/i);
+  const option = question.options.find(
+    (o) => o.id === choice?.[1].toUpperCase(),
+  );
+  const last = question.options.at(-1);
+  if (choice) {
+    if (!option || option === last) return;
+    return {
+      questionId: question.id,
+      optionId: option.id,
+      answer: option.text,
+      replyQuote: raw,
+    };
+  }
+  const other = body.match(/^\.?\s*([A-D])\s*[-–—:]\s*(.+)$/is);
+  if (other && other[1].toUpperCase() !== last?.id) return;
+  const words = other?.[2] ?? (number ? body.match(/^\.\s*(.+)$/s)?.[1] : body);
+  if (!words?.trim() || /^[A-D]$/i.test(words)) return;
+  return {
+    questionId: question.id,
+    optionId: null,
+    answer: words,
+    replyQuote: raw,
+  };
+}
+
+export function assign(raw: string, question: Question) {
+  if (/^\d/.test(raw)) return;
+  return parseReply(raw, question);
+}
+
 export function match(text: string, list: Question[]) {
   const result: { raw: string; question?: Question; reply?: Reply }[] = [];
   for (const part of text.split(/[,;\n]+|\s+(?=\d+\s*(?:\.|[A-D](?:\s|$)))/i)) {
     const raw = part.trim();
     if (!raw) continue;
-    const hit = raw.match(/^([1-9]\d*)\s*\.?\s*([A-D])$/i);
-    const question = hit && list[Number(hit[1]) - 1];
-    const option = question?.options.find(
-      (o) => o.id === hit?.[2].toUpperCase(),
-    );
-    if (!question || !option || option === question.options.at(-1))
-      result.push({ raw });
-    else
-      result.push({
-        raw,
-        question,
-        reply: {
-          questionId: question.id,
-          optionId: option.id,
-          answer: option.text,
-          replyQuote: raw,
-        },
-      });
+    const number = raw.match(/^([1-9]\d*)/);
+    const question = number && list[Number(number[1]) - 1];
+    const reply = question && parseReply(raw, question);
+    result.push(question && reply ? { raw, question, reply } : { raw });
   }
   return result;
 }

@@ -15,11 +15,14 @@ export const labels = {
   missing: "Missing",
   decision: "Decided by you",
 };
-export const valueOf = (item: Item) => item.value || "To be confirmed";
+export const clientAnswer = (answer: string) =>
+  'Client answered: "' + answer + '"';
+export const valueOf = (item: Item) =>
+  item.evidence ? clientAnswer(item.value) : item.value || "To be confirmed";
 export function groups(s: State, checklist = false) {
   const list = items(s);
   const sections = checklist
-    ? ["We deliver", "Client provides", "Done when"]
+    ? ["We deliver", "Who provides what", "Done when"]
     : Object.values(headings);
   return sections
     .map((title) => ({
@@ -27,7 +30,7 @@ export function groups(s: State, checklist = false) {
       items: list.filter((i) => {
         if (!checklist) return headings[i.section] === title;
         if (i.section === "responsibilities")
-          return title === "Client provides";
+          return title === "Who provides what";
         if (i.section === "done") return title === "Done when";
         return title === "We deliver";
       }),
@@ -39,7 +42,9 @@ export function evidenceLines(i: Item) {
     const { question, reply } = i.evidence;
     return [
       question.text,
-      reply.optionId + ". " + reply.answer,
+      ...(reply.optionId
+        ? [reply.optionId + ". " + clientAnswer(reply.answer)]
+        : []),
       "Reply “" + reply.replyQuote + "”",
     ];
   }
@@ -78,16 +83,20 @@ export function copy(s: State, tab: string, format: (typeof formats)[number]) {
       [
         heading(g.title),
         ...g.items.map((i) => {
-          const stamp = i.label === "decision" ? " (Decided by you)" : "";
+          const stamp =
+            i.label === "decision"
+              ? " (Decided by you)"
+              : i.label === "confirmed" && !i.approved
+                ? " (please check)"
+                : "";
           const detail =
-            i.label === "confirmed" && !checklist
+            i.label === "confirmed" && (!checklist || !i.approved)
               ? "\n" + evidenceLines(i).join("\n")
               : "";
           return (
             (checklist ? "[ ] " : format === "Markdown" ? "- " : "") +
             i.topic +
-            " — " +
-            valueOf(i) +
+            (i.topic === i.value && !i.evidence ? "" : " — " + valueOf(i)) +
             stamp +
             detail
           );
