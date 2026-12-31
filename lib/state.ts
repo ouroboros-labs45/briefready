@@ -19,6 +19,7 @@ const edit = z.object({
   quotes: z.array(Quote),
   approved: z.boolean(),
   evidence: evidence.optional(),
+  wording: z.boolean().optional(),
 });
 const saved = z.object({
   review: Review,
@@ -26,6 +27,8 @@ const saved = z.object({
   deleted: z.array(z.string()),
   dismissed: z.array(z.number().int().nonnegative()),
   questions: z.array(Question).max(5),
+  snapshot: z.array(Question).max(5).optional(),
+  replyDraft: z.string().optional(),
 });
 export type State = z.infer<typeof saved>;
 export type Item = z.infer<typeof edit>;
@@ -62,21 +65,32 @@ export function restore(raw: string | null) {
       new Set(s.edits.map((i) => i.id)).size !== s.edits.length
     )
       return;
-    if (
-      new Set(s.questions.map((q) => q.id)).size !== s.questions.length ||
-      s.deleted.some((id) => !ids.has(id)) ||
-      s.dismissed.some((n) => n >= s.review.vague.length) ||
-      s.questions.some(
-        (q) =>
-          !ids.has(q.itemId) ||
-          !s.review.questions.some(
-            (o) => o.id === q.id && o.itemId === q.itemId,
-          ) ||
-          q.options.some((o, n) => o.id !== "ABCD"[n]),
+    for (const list of [s.questions, s.snapshot ?? []]) {
+      if (
+        new Set(list.map((q) => q.id)).size !== list.length ||
+        s.deleted.some((id) => !ids.has(id)) ||
+        s.dismissed.some((n) => n >= s.review.vague.length) ||
+        list.some(
+          (q) =>
+            !ids.has(q.itemId) ||
+            !s.review.questions.some(
+              (o) => o.id === q.id && o.itemId === q.itemId,
+            ) ||
+            q.options.some((o, n) => o.id !== "ABCD"[n]),
+        )
       )
-    )
-      return;
+        return;
+    }
     for (const i of s.edits) {
+      if (
+        i.label === "confirmed" &&
+        !i.evidence &&
+        s.review.items.find((o) => o.id === i.id)?.claim !== i.value &&
+        !i.wording
+      ) {
+        i.wording = true;
+        i.approved = false;
+      }
       if (
         i.quotes.some(
           (q) =>
@@ -186,6 +200,8 @@ export function change(
     quotes: label === "missing" || label === "decision" ? [] : quotes,
     approved: false,
     evidence: undefined,
+    wording:
+      label === "confirmed" && (item.wording || item.value !== value.trim()),
   });
 }
 export function remove(s: State, id: string) {
@@ -193,6 +209,17 @@ export function remove(s: State, id: string) {
 }
 export function questions(s: State) {
   return s.questions.filter((q) => !s.deleted.includes(q.itemId));
+}
+export function copied(s: State): State {
+  return { ...s, snapshot: questions(s) };
+}
+export function changed(s: State) {
+  return (
+    !!s.snapshot && JSON.stringify(s.snapshot) !== JSON.stringify(questions(s))
+  );
+}
+export function restoreItem(s: State, id: string) {
+  return { ...s, deleted: s.deleted.filter((d) => d !== id) };
 }
 export function editQuestion(s: State, q: Question) {
   return {
@@ -216,6 +243,7 @@ export function approve(
     approved: true,
     quotes: [],
     evidence: { question, reply },
+    wording: false,
   });
 }
 export function weak(s: State, item: Item) {
@@ -232,19 +260,21 @@ export function unchecked(s: State) {
 }
 export function approveAll(s: State) {
   return unchecked(s)
-    .filter((i) => !weak(s, i))
+    .filter((i) => !weak(s, i) && !i.wording)
     .reduce((next, item) => save(next, { ...item, approved: true }), s);
 }
 
+const numbered = /^Q?\s*([1-9]\d*)\s*(.*)$/i;
+const choice = /^[.)\-:–—]?\s*(?:option\s+)?([A-D])$/i;
+const optionStart = /^[.)\-:–—]?\s*(?:option\s+)?[A-D](?:\b|$)/i;
+
 function parseReply(raw: string, question: Question): Reply | undefined {
-  const number = raw.match(/^([1-9]\d*)\s*(.*)$/);
-  const body = number?.[2].trim() ?? raw;
-  const choice = body.match(/^[.)]?\s*([A-D])$/i);
-  const option = question.options.find(
-    (o) => o.id === choice?.[1].toUpperCase(),
-  );
+  const number = raw.match(numbered);
+  const body = number?.[2] ?? raw;
+  const letter = body.match(choice)?.[1].toUpperCase();
+  const option = question.options.find((o) => o.id === letter);
   const last = question.options.at(-1);
-  if (choice) {
+  if (letter) {
     if (!option || option === last) return;
     return {
       questionId: question.id,
@@ -253,11 +283,14 @@ function parseReply(raw: string, question: Question): Reply | undefined {
       replyQuote: raw,
     };
   }
-  const other = body.match(/^[.)]?\s*([A-D])\s*[-–—:]\s*(.+)$/i);
+  const other = body.match(
+    /^[.)\-:–—]?\s*(?:option\s+)?([A-D])\s*[-–—:]\s*(.+)$/i,
+  );
   if (other && other[1].toUpperCase() !== last?.id) return;
+  if (!other && optionStart.test(body)) return;
   const words =
-    other?.[2] ?? (number ? body.match(/^[.)]\s*(.+)$/)?.[1] : body);
-  if (!words?.trim() || /^[A-D]$/i.test(words)) return;
+    other?.[2] ?? (number ? body.match(/^[.)\:]\s*(.+)$/)?.[1] : body);
+  if (!words?.trim()) return;
   return {
     questionId: question.id,
     optionId: null,
@@ -267,8 +300,14 @@ function parseReply(raw: string, question: Question): Reply | undefined {
 }
 
 export function assign(raw: string, question: Question): Reply | undefined {
-  // "2 weeks" starts with a number that is not a question number, so the words are kept whole.
-  if (!/^\d/.test(raw)) return parseReply(raw, question);
+  const number = raw.match(numbered);
+  if (!number) return parseReply(raw, question);
+  if (
+    /^q/i.test(raw) ||
+    optionStart.test(number[2]) ||
+    /^[.):\-–—]/.test(number[2])
+  )
+    return;
   return {
     questionId: question.id,
     optionId: null,
@@ -278,16 +317,34 @@ export function assign(raw: string, question: Question): Reply | undefined {
 }
 
 export function match(text: string, list: Question[]) {
-  const result: { raw: string; question?: Question; reply?: Reply }[] = [];
-  for (const part of text.split(
-    /[;\n]+|(?<=\d\s*[.)]?\s*[A-D])\s*,|[,\s]+(?=\d+\s*(?:[.)](?!\d)|[A-D](?:[\s,;]|$)))/i,
-  )) {
-    const raw = part.trim();
-    if (!raw) continue;
-    const number = raw.match(/^([1-9]\d*)/);
-    const question = number && list[Number(number[1]) - 1];
-    const reply = question && parseReply(raw, question);
-    result.push(question && reply ? { raw, question, reply } : { raw });
+  const result: {
+    raw: string;
+    question?: Question;
+    reply?: Reply;
+    unclear?: boolean;
+  }[] = [];
+  const parts = text.split(
+    /[\n;]+|(?<=\d\s*[.)]?\s*[A-D])\s*,|,\s*(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b))/i,
+  );
+  for (const part of parts) {
+    let raw = part.trim();
+    while (raw) {
+      const first = raw.match(
+        /^(Q?\s*\d+\s*[.)\-:–—]?\s*(?:option\s+)?[A-D])(?:\s*(?:&|\band\b|\baur\b|,)\s*|\s+)(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b))/i,
+      );
+      const chunk = first?.[1] ?? raw;
+      const number = chunk.match(numbered);
+      const question = number && list[Number(number[1]) - 1];
+      const reply = question && parseReply(chunk, question);
+      const unclear =
+        !!number && optionStart.test(number[2]) && !choice.test(number[2]);
+      result.push(
+        question && reply
+          ? { raw: chunk, question, reply }
+          : { raw: chunk, unclear },
+      );
+      raw = first ? raw.slice(first[0].length).trim() : "";
+    }
   }
   return result;
 }
