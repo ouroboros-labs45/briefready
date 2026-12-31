@@ -196,13 +196,23 @@ summary {
   line-height: 1.25;
   width: 2.2rem;
 }
+.sentence.builder b span {
+  display: block;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.sentence.builder {
+  padding-left: 3.4rem;
+  min-height: 3rem;
+}
 mark {
   background: transparent;
   color: inherit;
   text-decoration: underline 2px;
   text-underline-offset: 4px;
 }
-mark.dashed {
+mark.dashed,
+mark.dashed button {
   color: var(--red);
   text-decoration-style: dashed;
 }
@@ -213,6 +223,9 @@ mark button {
   text-decoration: inherit;
   font-weight: inherit;
   white-space: pre-wrap;
+}
+mark.dashed button {
+  text-decoration: underline dashed 2px;
 }
 mark.active,
 .selected {

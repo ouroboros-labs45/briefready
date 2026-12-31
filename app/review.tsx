@@ -298,57 +298,68 @@ export function ReviewScreen({ s, update }: Props) {
     <div className="split">
       <details open className="message">
         <summary>Client message</summary>
-        {message.map(({ span, parts }, n) => (
-          <div key={n} className="sentence">
-            {span && (
-              <b>
-                {span.id} {span.speaker === "builder" && "· Builder"}
-              </b>
-            )}
-            {parts.map((part, k) => {
-              const id = part.ids.find((id) => list.some((i) => i.id === id));
-              if (!part.ids.length) return <span key={k}>{part.text}</span>;
-              return (
-                <mark
-                  key={k}
-                  className={
-                    (part.solid ? "solid" : "dashed") +
-                    (part.ids.includes(selected) && selected ? " active" : "")
-                  }
-                >
-                  {part.vague >= 0 && !part.solid ? (
-                    <button
-                      aria-expanded={word === part.vague}
-                      onClick={(e) => {
-                        if (id) setSelected(id);
-                        const bounds = e.currentTarget.getBoundingClientRect();
-                        setPosition({
-                          left: Math.max(
-                            8,
-                            Math.min(bounds.left, window.innerWidth - 155),
-                          ),
-                          top: Math.min(bounds.bottom, window.innerHeight - 70),
-                        });
-                        setWord(part.vague);
-                        const popup = document.getElementById("word-menu");
-                        popup?.showPopover();
-                        popup?.querySelector("button")?.focus();
-                      }}
-                    >
-                      {part.text}
-                    </button>
-                  ) : id ? (
-                    <button onClick={() => select(id, true)}>
-                      {part.text}
-                    </button>
-                  ) : (
-                    part.text
-                  )}
-                </mark>
-              );
-            })}
-          </div>
-        ))}
+        {message
+          .filter((line) => line.parts.length)
+          .map(({ span, parts }, n) => (
+            <div
+              key={n}
+              className={
+                span?.speaker === "builder" ? "sentence builder" : "sentence"
+              }
+            >
+              {span && (
+                <b>
+                  {span.id} {span.speaker === "builder" && <span>Builder</span>}
+                </b>
+              )}
+              {parts.map((part, k) => {
+                const id = part.ids.find((id) => list.some((i) => i.id === id));
+                if (!part.ids.length) return <span key={k}>{part.text}</span>;
+                return (
+                  <mark
+                    key={k}
+                    className={
+                      (part.solid ? "solid" : "dashed") +
+                      (part.ids.includes(selected) && selected ? " active" : "")
+                    }
+                  >
+                    {part.vague >= 0 && !part.solid ? (
+                      <button
+                        aria-expanded={word === part.vague}
+                        onClick={(e) => {
+                          if (id) setSelected(id);
+                          const bounds =
+                            e.currentTarget.getBoundingClientRect();
+                          setPosition({
+                            left: Math.max(
+                              8,
+                              Math.min(bounds.left, window.innerWidth - 155),
+                            ),
+                            top: Math.min(
+                              bounds.bottom,
+                              window.innerHeight - 70,
+                            ),
+                          });
+                          setWord(part.vague);
+                          const popup = document.getElementById("word-menu");
+                          popup?.showPopover();
+                          popup?.querySelector("button")?.focus();
+                        }}
+                      >
+                        {part.text}
+                      </button>
+                    ) : id ? (
+                      <button onClick={() => select(id, true)}>
+                        {part.text}
+                      </button>
+                    ) : (
+                      part.text
+                    )}
+                  </mark>
+                );
+              })}
+            </div>
+          ))}
         <div
           popover="auto"
           id="word-menu"

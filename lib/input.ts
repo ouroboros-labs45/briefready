@@ -2,7 +2,7 @@ export function mask(text: string) {
   return text
     .replace(/[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,}/gu, "[email]")
     .replace(
-      /\+?(?:[(\[]\s*)?\d(?:[ \t()[\]-]*\d){9,}(?:[)\]])?/g,
+      /(?:\+[ \t]*)?(?:[(\[]\s*)?\d(?:[ \t()[\]-]*\d){9,}(?:[)\]])?/g,
       (candidate, offset, source: string) => {
         const digits = candidate.replace(/\D/g, "");
         const before = source.slice(0, offset);

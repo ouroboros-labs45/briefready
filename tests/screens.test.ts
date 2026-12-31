@@ -80,6 +80,15 @@ it.each(formats)(
   },
 );
 
+it("preserves the exact answer and reply evidence when assigning a question by hand", () => {
+  const question = s.questions[1];
+  const reply = assign("Friday morning", question)!;
+  const next = approve(s, items(s)[3], question, reply);
+  expect(restore(JSON.stringify(next))).toEqual(next);
+  expect(copy(next, "Brief", "Email")).toContain(
+    'Client answered: "Friday morning"',
+  );
+});
 it("masks Indian phone formats but preserves dates, amounts and short sequences", () => {
   expect(
     mask("98765 43210, +91-98765-43210, 040-12345678, (040) 12345678"),
