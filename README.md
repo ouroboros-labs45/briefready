@@ -11,8 +11,11 @@ Node.js 22.
 ```bash
 npm install
 npm run dev
-npm run check   # types, lint and tests
+npm run check          # types, lint and tests
+npm run build && npm run test:browser   # walks the whole app in Chromium, at four screen sizes
 ```
+
+The bakery example works without a key. Reading your own messages needs the engine, which is not connected yet.
 
 ## How it fits together
 
@@ -21,5 +24,6 @@ npm run check   # types, lint and tests
 ## Tools and disclosure
 
 - Started from `create-next-app` 16 on 31 Dec 2026. No earlier project code is used.
-- Libraries: Next.js, React, Tailwind CSS, Zod, Vitest, ESLint, TypeScript.
+- Libraries: Next.js, React, Tailwind CSS, Zod, Vitest, Playwright, Prettier, ESLint, TypeScript.
+- Fonts: Figtree and Young Serif, under the licences in `app/fonts`.
 - AI coding tools: Claude, OpenAI Codex and Google Antigravity help write, test and review the code. The team decides, checks and is responsible for all of it.
