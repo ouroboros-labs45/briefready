@@ -18,7 +18,7 @@ if (!executablePath) {
   );
   process.exit(0);
 }
-const shots = process.env.BRIEFREADY_SHOTS ?? "/tmp/briefready-shots3";
+const shots = process.env.BRIEFREADY_SHOTS ?? "/tmp/briefready-shots4";
 mkdirSync(shots, { recursive: true });
 const probe = createServer().listen(0, "127.0.0.1");
 await once(probe, "listening");
@@ -105,22 +105,23 @@ async function path(width) {
   await click(p, "Edit question");
   await p.getByLabel("Question 1").fill("What should the bakery site do?");
   await click(p, "Save question");
-  await copy(p, "Questions");
+  for (const format of ["WhatsApp", "Email", "Markdown"]) {
+    await p.getByLabel("Copy format").selectOption(format);
+    assert.ok(
+      (await copy(p, "Questions")).includes("What should the bakery site do?"),
+    );
+  }
+  await shot(p, width + "-Questions");
   await reply(p).fill("1A, 2B, 3A");
   for (let i = 0; i < 3; i++) await click(p, "Approve answer");
   await shot(p, width + "-answers");
-  for (const tab of ["Questions", "Brief", "Checklist"]) {
+  await p.getByText("All questions are settled.").waitFor();
+  for (const tab of ["Brief", "Checklist"]) {
     await click(p, tab);
     for (const format of ["WhatsApp", "Email", "Markdown"]) {
       await p.getByLabel("Copy format").selectOption(format);
       const value = await copy(p, tab);
-      assert.ok(
-        value.includes(
-          tab === "Questions"
-            ? "What should the bakery site do?"
-            : "Client answered: “I will”",
-        ),
-      );
+      assert.ok(value.includes("Client answered: “I will”"));
       assert.ok(!value.includes("Late content"));
     }
     await shot(p, width + "-" + tab);
@@ -129,6 +130,152 @@ async function path(width) {
   await click(p, "Brief");
   await p.getByText("Reply: “1A”").waitFor();
   await p.close();
+}
+async function roundTwo(width) {
+  const p = await page(width);
+  try {
+    await p.goto(url);
+    await p.getByText("No quote, no fact.").waitFor();
+    await p
+      .getByLabel("Client message")
+      .fill("Asha: bhai site jaldi chahiye.\nJai: Friday?");
+    await p.getByText("Who is the client?").waitFor();
+    await p.getByRole("radio", { name: "Asha" }).check();
+    await p
+      .getByLabel("Client message")
+      .fill("Asha: bhai site jaldi chahiye.\nVik: Friday?");
+    assert.equal(
+      await p.getByRole("radio", { name: "Asha" }).isChecked(),
+      false,
+    );
+    await p.getByRole("radio", { name: "Asha" }).check();
+    await p.route("**/api/review", async (route) => {
+      const { text, client } = route.request().postDataJSON();
+      assert.equal(client, "Asha");
+      const start = text.indexOf("bhai"),
+        end = text.indexOf("\n");
+      await route.fulfill({
+        json: {
+          version: 1,
+          text,
+          source: "fallback",
+          spans: [
+            { id: "S1", start, end, speaker: "client" },
+            {
+              id: "S2",
+              start: text.indexOf("Friday"),
+              end: text.length,
+              speaker: "builder",
+            },
+          ],
+          items: [
+            {
+              id: "deadline",
+              section: "dates",
+              topic: "Deadline",
+              label: "missing",
+              claim: null,
+              quotes: [],
+              support: "unchecked",
+              readings: { floor: "This week", ceiling: "Next week" },
+            },
+          ],
+          vague: [],
+          questions: [],
+        },
+      });
+    });
+    await click(p, "Review request");
+    await p
+      .getByText("Our AI is busy or out of free requests.", { exact: false })
+      .waitFor();
+    await shot(p, width + "-fallback");
+    await click(p, "See an example");
+    await click(p, "Try the design example");
+    await p.getByText("Example, written by hand").waitFor();
+    await shot(p, width + "-design");
+    assert.ok(
+      await p
+        .locator(".sentence")
+        .nth(1)
+        .evaluate((el) => {
+          const last = el.lastElementChild;
+          const quote = el.querySelector("mark");
+          return (
+            !quote ||
+            last.getBoundingClientRect().top <
+              quote.getBoundingClientRect().bottom
+          );
+        }),
+      "Orphaned punctuation",
+    );
+    await click(p, "Back to my message");
+    await p.getByLabel("Client message").waitFor();
+    assert.ok(
+      (await p.getByLabel("Client message").inputValue()).includes("bhai"),
+    );
+    await click(p, "Try the campus example");
+    await p.locator(".builder").first().waitFor();
+    await shot(p, width + "-campus");
+    await click(p, "Questions");
+    await p.getByText("Example, written by hand").waitFor();
+    await click(p, "Brief");
+    await p.getByText("Example, written by hand").waitFor();
+    await click(p, "Checklist");
+    await p.getByText("Example, written by hand").waitFor();
+    await click(p, "Back to my message");
+    await p.reload();
+    await p.getByLabel("Client message").waitFor();
+    assert.ok(
+      (await p.getByLabel("Client message").inputValue()).includes("bhai"),
+    );
+    await p.getByRole("radio", { name: "Asha" }).check();
+    await click(p, "Review request");
+    await p.getByText("Common options", { exact: false }).waitFor();
+    await p.getByRole("button", { name: "S1", exact: true }).click();
+    await click(p, "Add as confirmed");
+    await p.getByText("Added by you").waitFor();
+    await click(p, "Try again");
+    await click(p, "Try the bakery example");
+    await p.getByText("2 confirmed").waitFor();
+    await click(p, "Questions");
+    await copy(p, "Questions");
+    await reply(p).fill("1A");
+    await click(p, "Approve answer");
+    await copy(p, "Questions");
+    await p.getByLabel("Reply round").selectOption("1");
+    await reply(p).fill("1B");
+    p.once("dialog", (d) => d.dismiss());
+    await click(p, "Use reply");
+    p.once("dialog", (d) => d.accept());
+    await click(p, "Use reply");
+    await p.reload();
+    await click(p, "Questions");
+    await p.getByText("What changed").waitFor();
+    await shot(p, width + "-rounds");
+    await click(p, "Brief");
+    const latest = await copy(p, "Brief");
+    assert.ok(latest.includes("1B") && !latest.includes("1A"));
+    await p.evaluate(() =>
+      Object.defineProperty(navigator.clipboard, "writeText", {
+        value: () => Promise.reject(new Error("Blocked")),
+      }),
+    );
+    await click(p, "Copy brief");
+    const box = p.getByLabel("Text to copy");
+    await box.waitFor();
+    assert.ok(
+      await box.evaluate(
+        (el) =>
+          el.selectionStart === 0 &&
+          el.selectionEnd === el.value.length &&
+          el.value.length > 0,
+      ),
+    );
+    await shot(p, width + "-clipboard");
+  } finally {
+    await p.close();
+  }
 }
 async function review(n, fn) {
   await test("Report " + n, async () => {
@@ -327,7 +474,7 @@ try {
     assert.equal(await p.locator(".builder").count(), 2);
     assert.equal(
       await p
-        .locator("mark button")
+        .locator('mark [role="button"]')
         .first()
         .evaluate((el) => getComputedStyle(el).minHeight),
       "0px",
@@ -391,8 +538,10 @@ try {
     await fixture(p, true);
     assert.equal(await p.getByText("Review ready").count(), 0);
   });
-  for (const width of [360, 390, 768, 1280])
+  for (const width of [360, 390, 768, 1280]) {
+    await test("Round two " + width, () => roundTwo(width));
     await test("Bakery " + width, () => path(width));
+  }
 } finally {
   await browser?.close();
   server.kill();

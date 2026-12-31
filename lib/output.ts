@@ -1,5 +1,5 @@
 import { type Question } from "./contract";
-import { items, questions, type State, type Item } from "./state";
+import { items, questions, status, type State, type Item } from "./state";
 
 export const headings = {
   project: "Project",
@@ -22,20 +22,56 @@ export const valueOf = (item: Item) =>
 export function groups(s: State, checklist = false) {
   const list = items(s);
   const sections = checklist
-    ? ["We deliver", "Who provides what", "Done when"]
+    ? [
+        "We deliver",
+        "Client provides",
+        "Who provides what",
+        "Limits and dates",
+        "Not included",
+        "Done when",
+      ]
     : Object.values(headings);
   return sections
     .map((title) => ({
       title,
-      items: list.filter((i) => {
-        if (!checklist) return headings[i.section] === title;
-        if (i.section === "responsibilities")
-          return title === "Who provides what";
-        if (i.section === "done") return title === "Done when";
-        return title === "We deliver";
-      }),
+      items: list.filter((i) =>
+        checklist ? checklistGroup(i) === title : headings[i.section] === title,
+      ),
     }))
-    .filter((g) => checklist || g.items.length);
+    .filter(
+      (g) => g.items.length || (checklist && g.title !== "Who provides what"),
+    );
+}
+function checklistGroup(i: Item) {
+  const text =
+    i.topic + " " + i.value + " " + i.quotes.map((q) => q.text).join(" ");
+  if (
+    /\b(?:no|exclude[ds]?|without|not included|not needed|not required|out of scope|do not|don’t|don't|skip|nahi|nahin)\b|नहीं/i.test(
+      text,
+    )
+  )
+    return "Not included";
+  if (
+    i.section === "dates" ||
+    i.section === "constraints" ||
+    /\b(?:deadline|date|timeline|by (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:days?|weeks?|months?)|friday)\b/i.test(
+      text,
+    )
+  )
+    return "Limits and dates";
+  if (i.section === "responsibilities")
+    return /^the client\b/i.test(i.value)
+      ? "Client provides"
+      : "Who provides what";
+  if (i.section === "done") return "Done when";
+  return "We deliver";
+}
+export function suggestionLabel(source: State["review"]["source"]) {
+  return source === "model"
+    ? "AI suggestions"
+    : source === "sample"
+      ? "Example suggestions"
+      : "Common options";
 }
 export function evidenceLines(i: Item) {
   if (i.evidence) {
@@ -46,8 +82,9 @@ export function evidenceLines(i: Item) {
     (q) => "“" + q.text + "”" + (i.wording ? " (your wording)" : ""),
   );
 }
-export function source(i: Item) {
-  if (i.label === "missing") return "(not mentioned)";
+export function source(i: Item, fallback = false) {
+  if (i.label === "missing")
+    return fallback ? "(Check manually)" : "(not mentioned)";
   if (i.label === "unclear")
     return (
       "(client said " + i.quotes.map((q) => '"' + q.text + '"').join(", ") + ")"
@@ -92,26 +129,32 @@ export function copy(s: State, tab: string, format: (typeof formats)[number]) {
       [
         heading(g.title),
         ...g.items.map((i) => {
+          const effective = status(s, i);
           const stamp =
             i.label === "decision"
               ? " (Decided by you)"
-              : i.label === "confirmed" && !i.approved
-                ? " (please check)"
+              : effective.pending
+                ? " (not approved yet)"
                 : "";
           const detail =
-            i.label === "confirmed" && (!checklist || !i.approved || i.wording)
+            effective.label === "confirmed" &&
+            (!checklist || !effective.approved || i.wording)
               ? "\n" + evidenceLines(i).join("\n")
               : "";
           const open = i.label === "missing" || i.label === "unclear";
           const origin = open
-            ? " " + source(i) + " · " + labels[i.label]
-            : checklist && i.approved
+            ? " " +
+              source(i, s.review.source === "fallback") +
+              " · " +
+              labels[i.label]
+            : checklist && effective.approved
               ? " " + source(i)
               : "";
           return (
             (checklist ? "[ ] " : format === "Markdown" ? "- " : "") +
             i.topic +
-            (i.topic === i.value && !i.evidence ? "" : " — " + valueOf(i)) +
+            (i.topic === i.value && !i.evidence ? "" : ": " + valueOf(i)) +
+            (i.manual ? " (Added by you)" : "") +
             origin +
             stamp +
             detail

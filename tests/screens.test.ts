@@ -75,7 +75,7 @@ it.each(formats)(
   "keeps open fields and private notes separate in %s",
   (format) => {
     for (const tab of ["Brief", "Checklist"])
-      expect(copy(s, tab, format)).toContain("Deadline — To be confirmed");
+      expect(copy(s, tab, format)).toContain("Deadline: To be confirmed");
     expect(copy(s, "Questions", format)).not.toContain(sample.questions[0].why);
   },
 );
@@ -132,12 +132,12 @@ it.each(formats)(
       for (const tab of ["Brief", "Checklist"]) {
         const text = copy(next, tab, format);
         expect(text).toContain("Client answered: “" + reply!.answer + "”");
-        expect(text).toContain("(please check)");
+        expect(text).toContain("(not approved yet)");
         expect(text).toContain("“work on phones”");
       }
       expect(copy(next, "Checklist", format)).toContain("Who provides what");
       expect(copy(approveAll(next), "Brief", format)).not.toContain(
-        "(please check)",
+        "(not approved yet)",
       );
     }
   },
