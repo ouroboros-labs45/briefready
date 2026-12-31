@@ -1,4 +1,4 @@
-import { items, type State } from "./state";
+import { items, status, type State } from "./state";
 export function lines(s: State) {
   const marks = items(s).flatMap((i) =>
     i.quotes
@@ -12,7 +12,7 @@ export function lines(s: State) {
               v.quote.end === q.end,
           ),
       )
-      .map((q) => ({ ...q, id: i.id, solid: i.label === "confirmed" })),
+      .map((q) => ({ ...q, id: i.id, solid: status(s, i).approved })),
   );
   s.review.vague.forEach(({ quote, itemId }, n) => {
     if (!s.dismissed.includes(n))

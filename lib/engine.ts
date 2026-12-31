@@ -2,9 +2,9 @@ import { Review, ReviewRequest } from "./contract";
 
 const failed = "We couldn’t review this message. Your text is still here.";
 const tooLong = "This message is too long. Use 20,000 characters or less.";
-export async function getReview(text: string) {
+export async function getReview(text: string, client?: string) {
   if (text.length > 20000) throw new Error(tooLong);
-  const request = ReviewRequest.parse({ text });
+  const request = ReviewRequest.parse({ text, client });
   let response: Response;
   try {
     response = await fetch("/api/review", {

@@ -20,6 +20,15 @@ const edit = z.object({
   approved: z.boolean(),
   evidence: evidence.optional(),
   wording: z.boolean().optional(),
+  manual: z.boolean().optional(),
+});
+const round = z.object({
+  date: z.iso.date(),
+  questions: z.array(Question).max(5),
+});
+const revision = evidence.extend({
+  round: z.number().int().nonnegative(),
+  previous: z.string(),
 });
 const saved = z.object({
   review: Review,
@@ -29,6 +38,9 @@ const saved = z.object({
   questions: z.array(Question).max(5),
   snapshot: z.array(Question).max(5).optional(),
   replyDraft: z.string().optional(),
+  rounds: z.array(round).optional(),
+  history: z.array(revision).optional(),
+  replyRound: z.number().int().nonnegative().optional(),
 });
 export type State = z.infer<typeof saved>;
 export type Item = z.infer<typeof edit>;
@@ -65,7 +77,18 @@ export function restore(raw: string | null) {
       new Set(s.edits.map((i) => i.id)).size !== s.edits.length
     )
       return;
-    for (const list of [s.questions, s.snapshot ?? []]) {
+    if (s.replyRound !== undefined && s.replyRound > (s.rounds?.length ?? 0))
+      return;
+    if (
+      s.rounds &&
+      JSON.stringify(s.rounds.at(-1)?.questions) !== JSON.stringify(s.snapshot)
+    )
+      return;
+    for (const list of [
+      s.questions,
+      s.snapshot ?? [],
+      ...(s.rounds?.map((r) => r.questions) ?? []),
+    ]) {
       if (
         new Set(list.map((q) => q.id)).size !== list.length ||
         s.deleted.some((id) => !ids.has(id)) ||
@@ -81,11 +104,30 @@ export function restore(raw: string | null) {
       )
         return;
     }
+    for (const change of s.history ?? []) {
+      const { question, reply, round } = change;
+      if (
+        !s.review.questions.some(
+          (q) => q.id === question.id && q.itemId === question.itemId,
+        )
+      )
+        return;
+      if (
+        round &&
+        !s.rounds?.[round - 1]?.questions.some(
+          (q) => JSON.stringify(q) === JSON.stringify(question),
+        )
+      )
+        return;
+      if (!validReply(question, reply)) return;
+    }
     for (const i of s.edits) {
+      if (i.manual && !manualValid(s, i)) return;
       if (
         i.label === "confirmed" &&
         !i.evidence &&
-        s.review.items.find((o) => o.id === i.id)?.claim !== i.value &&
+        !i.manual &&
+        status(s, i).changed &&
         !i.wording
       ) {
         i.wording = true;
@@ -145,6 +187,79 @@ export function restore(raw: string | null) {
   }
 }
 
+function validReply(question: Question, reply: Reply) {
+  const parsed =
+    reply.optionId === null && reply.answer === reply.replyQuote
+      ? assign(reply.replyQuote, question)
+      : parseReply(reply.replyQuote, question);
+  return (
+    parsed?.answer === reply.answer &&
+    parsed.optionId === reply.optionId &&
+    reply.questionId === question.id
+  );
+}
+function manualValid(s: State, item: Item) {
+  const quote = item.quotes[0];
+  return (
+    item.label === "confirmed" &&
+    item.approved &&
+    !item.evidence &&
+    item.quotes.length === 1 &&
+    item.value === quote.text &&
+    s.review.spans.some(
+      (p) =>
+        p.speaker === "client" &&
+        p.id === quote.spanId &&
+        p.start === quote.start &&
+        p.end === quote.end,
+    )
+  );
+}
+export function addSentence(s: State, spanId: string, id: string) {
+  const span = s.review.spans.find(
+    (p) => p.id === spanId && p.speaker === "client",
+  );
+  if (
+    !span ||
+    items(s).some(
+      (i) => i.id === id || (i.manual && i.quotes[0].spanId === spanId),
+    )
+  )
+    return;
+  const text = s.review.text.slice(span.start, span.end);
+  return save(s, {
+    id,
+    section: "project",
+    topic: "Client sentence " + spanId,
+    value: text,
+    label: "confirmed",
+    approved: true,
+    manual: true,
+    quotes: [{ spanId, start: span.start, end: span.end, text }],
+  });
+}
+export function status(s: State, item: Item) {
+  const original = s.review.items.find((i) => i.id === item.id);
+  const candidate = item.label === "confirmed";
+  const changed =
+    candidate &&
+    !item.evidence &&
+    !item.manual &&
+    (original?.claim !== item.value ||
+      original.topic !== item.topic ||
+      JSON.stringify(original.quotes) !== JSON.stringify(item.quotes));
+  const check =
+    candidate && !item.evidence && !item.manual && original?.support !== "ok";
+  const pending = candidate && !item.approved;
+  return {
+    label: item.label,
+    changed,
+    check,
+    pending,
+    approved: candidate && item.approved,
+    bulk: pending && !check && !changed && !item.wording,
+  };
+}
 function original(i: BriefItem): Item {
   return {
     id: i.id,
@@ -200,18 +315,54 @@ export function change(
     quotes: label === "missing" || label === "decision" ? [] : quotes,
     approved: false,
     evidence: undefined,
+    manual: undefined,
     wording:
-      label === "confirmed" && (item.wording || item.value !== value.trim()),
+      label === "confirmed" &&
+      (item.wording ||
+        item.value !== value.trim() ||
+        item.topic !== topic.trim() ||
+        !!chosen),
   });
 }
 export function remove(s: State, id: string) {
   return { ...s, deleted: [...s.deleted, id] };
 }
 export function questions(s: State) {
-  return s.questions.filter((q) => !s.deleted.includes(q.itemId));
+  const open = items(s).filter(
+    (i) => !status(s, i).approved && i.label !== "decision",
+  );
+  return s.questions.filter((q) => open.some((i) => i.id === q.itemId));
 }
-export function copied(s: State): State {
-  return { ...s, snapshot: questions(s) };
+export function copied(
+  s: State,
+  date = new Date().toISOString().slice(0, 10),
+): State {
+  const snapshot = questions(s);
+  if (s.snapshot && JSON.stringify(s.snapshot) === JSON.stringify(snapshot))
+    return s;
+  const rounds = [
+    ...(s.rounds ?? (s.snapshot ? [{ date, questions: s.snapshot }] : [])),
+    { date, questions: snapshot },
+  ];
+  return {
+    ...s,
+    snapshot,
+    rounds,
+    replyRound: s.replyDraft
+      ? (s.replyRound ?? s.rounds?.length ?? 0)
+      : rounds.length,
+  };
+}
+export function selectedRound(s: State) {
+  return s.replyRound ?? s.rounds?.length ?? 0;
+}
+export function sentQuestions(s: State) {
+  const n = selectedRound(s);
+  return n
+    ? s.rounds![n - 1].questions
+    : s.snapshot && !s.rounds
+      ? s.snapshot
+      : questions(s);
 }
 export function changed(s: State) {
   return (
@@ -235,32 +386,45 @@ export function approve(
   item: Item,
   question: Question,
   reply: Reply,
+  round = selectedRound(s),
 ) {
-  return save(s, {
-    ...item,
-    label: "confirmed",
-    value: reply.answer,
-    approved: true,
-    quotes: [],
-    evidence: { question, reply },
-    wording: false,
-  });
+  if (
+    !validReply(question, reply) ||
+    question.itemId !== item.id ||
+    (round &&
+      !s.rounds?.[round - 1]?.questions.some(
+        (q) => JSON.stringify(q) === JSON.stringify(question),
+      ))
+  )
+    return s;
+  const history = [
+    ...(s.history ?? []),
+    { question, reply, round, previous: item.value || "To be confirmed" },
+  ];
+  return save(
+    { ...s, history },
+    {
+      ...item,
+      label: "confirmed",
+      value: reply.answer,
+      approved: true,
+      quotes: [],
+      evidence: { question, reply },
+      wording: false,
+      manual: undefined,
+    },
+  );
 }
 export function weak(s: State, item: Item) {
-  return (
-    !item.evidence &&
-    s.review.items.some((i) => i.id === item.id && i.support === "weak")
-  );
+  return status(s, item).check;
 }
 
 export function unchecked(s: State) {
-  return items(s).filter(
-    (item) => item.label === "confirmed" && !item.approved,
-  );
+  return items(s).filter((item) => status(s, item).pending);
 }
 export function approveAll(s: State) {
   return unchecked(s)
-    .filter((i) => !weak(s, i) && !i.wording)
+    .filter((i) => status(s, i).bulk)
     .reduce((next, item) => save(next, { ...item, approved: true }), s);
 }
 
@@ -290,7 +454,13 @@ function parseReply(raw: string, question: Question): Reply | undefined {
   if (!other && optionStart.test(body)) return;
   const words =
     other?.[2] ?? (number ? body.match(/^[.)\:]\s*(.+)$/)?.[1] : body);
-  if (!words?.trim()) return;
+  if (
+    !words?.trim() ||
+    /^(?:not sure|unsure|maybe|no idea|pata nahi|पता नहीं|something else)[.!? ]*$/i.test(
+      words,
+    )
+  )
+    return;
   return {
     questionId: question.id,
     optionId: null,

@@ -74,7 +74,7 @@ it.each(formats)("4. preserves sources and open labels in %s", (format) => {
   for (const tab of ["Brief", "Checklist"]) {
     const text = copy(approveAll(s), tab, format);
     expect(text).toContain(
-      'Deadline — To be confirmed (client said "quickly")',
+      'Deadline: To be confirmed (client said "quickly")',
     );
     expect(text).toContain("To be confirmed (not mentioned)");
     expect(text).toContain("Unclear");
