@@ -9,20 +9,22 @@ import {
 } from "./rank";
 import type { Review, Span } from "../contract";
 import type { Reading } from "./read";
+import { fixedDate, timing } from "./dates";
 import { negative } from "./qualifiers";
 
 const money =
-  /(?:₹|\brs\.?|\binr\b|\bbudget\b).{0,30}?\d|\d[\d,.]*\s*(?:lakhs?|rupees|hazaa?r)\b/iu;
+  /(?:₹|\brs\.?|\binr\b|\bbudget\b).{0,30}?\d|\d[\d,.]*\s*(?:lakhs?|rupees|hazaa?r)\b|(?:बजट|रु).{0,30}?\p{N}|\p{N}[\p{N},.]*\s*(?:लाख|करोड़|हज़ार|हजार|रुपये|रुपए|रु)/iu;
 const design =
-  /\b(?:logo|flyer|banner|poster|video|reel|brochure|illustration)s?\b|लोगो|वीडियो/iu;
-const pages = /\b\d+[- ]pages?\b/iu;
+  /\b(?:\d+\s+)?(?:logo|flyer|banner|poster|video|reel|brochure|illustration)s?\b|लोगो|वीडियो/iu;
+const pages =
+  /\b(?:(?:\d+|one|single|ek)[- ]page|\d+[- ]pages|landing page)\b/iu;
 const amount =
   /\b\d+\s+(?:people|persons?|users?|guests?|students?|members?|log|logos?|posters?|banners?|flyers?|reels?|videos?|posts?|images?|photos?|products?|items?|designs?|slides?)\b/iu;
+const files =
+  /\b(?:png|svg|pdf|jpe?g|psd|figma|editable|source files?|print[- ]ready)\b/iu;
+const attendance = /\b(?:check[- ]?in|rsvp|attendance)\b|उपस्थिति/iu;
 const feature =
   /\b(?:contact form|registration form|gallery|login|blog|booking|online (?:payment|order(?:ing)?s?)|whatsapp button|newsletter|dashboard)\b/iu;
-const date =
-  /\b(?:deadline|due|by|before|launch|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|asap|quickly|jaldi|urgent|soon|\d{1,2}[/-]\d{1,2}|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\b|जल्दी|कल|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार/iu;
-
 // "No more than 15,000" sets a limit. It leaves nothing out.
 const limit = /\b(?:no|not) (?:more|less|later|earlier) than\b/iu;
 
@@ -39,12 +41,10 @@ function evidence(text: string, spans: Span[], kind: Kind) {
     if (span.speaker !== "client") continue;
     const sentence = text.slice(span.start, span.end);
     const spanId = span.id;
-    const timing = sentence.match(date);
-    if (timing) {
-      const quote = /^(?:asap|quickly|jaldi|urgent|soon|जल्दी)$/iu.test(
-        timing[0],
-      )
-        ? timing[0]
+    const when = sentence.match(timing) ?? sentence.match(fixedDate);
+    if (when) {
+      const quote = /^(?:asap|quickly|jaldi|urgent|soon|जल्दी)$/iu.test(when[0])
+        ? when[0]
         : sentence;
       data.unclear.push({
         spanId,
@@ -61,7 +61,11 @@ function evidence(text: string, spans: Span[], kind: Kind) {
       [amount, "size", "features"],
       [feature, "features", "features"],
     ];
-    if (kind === "design") details.push([design, "deliverable", "project"]);
+    if (kind === "design") {
+      details.push([design, "deliverable", "project"]);
+      if (files.test(sentence)) details.push([/^[\s\S]+$/u, "handoff", "done"]);
+    }
+    if (kind === "campus") details.push([attendance, "attendance", "features"]);
     if (money.test(sentence))
       data.unclear.push({
         spanId,
@@ -92,7 +96,7 @@ function evidence(text: string, spans: Span[], kind: Kind) {
     }
     for (const match of sentence.matchAll(vagueWords)) {
       const quote = match[0];
-      const decision = date.test(quote) ? "deadline" : "style";
+      const decision = timing.test(quote) ? "deadline" : "style";
       data.vague.push({ spanId, quote, topic: decision, decision });
       if (decision === "style")
         data.unclear.push({
@@ -128,6 +132,16 @@ export function fallback(
   for (const item of review.items) {
     item.readings = readingsFor(item, keys, kind);
   }
-  review.questions = questions(review.items, keys, kind);
+  // "3 posters" already answers how many, so do not ask it twice.
+  const counted = review.items.some(
+    (i) =>
+      keys.get(i.id) === "deliverable" &&
+      i.quotes.some((q) => /\d/.test(q.text)),
+  );
+  review.questions = questions(
+    review.items.filter((i) => !counted || keys.get(i.id) !== "size"),
+    keys,
+    kind,
+  );
   return review;
 }

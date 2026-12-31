@@ -299,19 +299,23 @@ export function Brief({
       {groups(s, checklist).map((g) => (
         <div key={g.title}>
           <h2>{g.title}</h2>
+          {!g.items.length && <p>Nothing yet</p>}
           {g.items.map((item) =>
             checklist ? (
               <p className="check" key={item.id}>
-                <span aria-hidden="true">□</span> {item.topic}{" "}
+                <span aria-hidden="true">□</span> {item.topic}
                 {(item.topic !== item.value || item.evidence) &&
-                  ": " + valueOf(item)}{" "}
-                {origin(item, s.review.source === "fallback")}{" "}
-                {item.label === "unclear" || item.label === "missing"
-                  ? " · " + labels[item.label]
-                  : ""}
-                {status(s, item).pending && "· Confirmed · needs your OK"}
-                {item.manual && " · Added by you"}
-                {item.label === "decision" && "· Decided by you"}
+                  ": " + valueOf(item)}
+                {[
+                  origin(item, s.review.source === "fallback"),
+                  (item.label === "unclear" || item.label === "missing") &&
+                    labels[item.label],
+                  status(s, item).pending && "Confirmed · needs your OK",
+                  item.manual && "Added by you",
+                  item.label === "decision" && "Decided by you",
+                ]
+                  .filter(Boolean)
+                  .map((part) => " · " + part)}
               </p>
             ) : (
               <Entry

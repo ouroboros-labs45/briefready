@@ -7,7 +7,7 @@ const client = /^(client|customer|buyer|ग्राहक)$/iu;
 const builder = /^(me|you|builder|freelancer|developer|designer|मैं)$/iu;
 const unknown = /^(?:unknown(?: sender)?|anonymous|deleted user|system)$/iu;
 const heading =
-  /^(?:budget|deadline|timeline|launch|delivery|pages?|sections?|features?|scope|subject|re|from|to|cc|style|colou?rs?|content|goals?|objective|overview|about|domain|hosting|project|business|company|brand|audience|services?|references?|languages?|design|notes?|ps|price|cost|time|date|requirements?|deliverables?|(?:we |i )?needs?|(?:we |i )?wants?|payment|logo|website|site|app|location|address|phone|email|contact|thanks|regards|https?)$/i;
+  /^(?:target|format|output|tone|size|dimensions?|channel|platform|summary|background|context|details?|description|purpose|theme|tagline|title|event|venue|topic|task|project name|client name|quantity|usage|printing?|duration|length|music|inspiration|must haves?|nice to haves?|exclusions?|priority|status|important|example|links?|budget|deadline|timeline|launch|delivery|pages?|sections?|features?|scope|subject|re|from|to|cc|style|colou?rs?|content|goals?|objective|overview|about|domain|hosting|project|business|company|brand|audience|services?|references?|languages?|design|notes?|ps|price|cost|time|date|requirements?|deliverables?|(?:we |i )?needs?|(?:we |i )?wants?|payment|logo|website|site|app|location|address|phone|email|contact|thanks|regards|https?)$/i;
 const bullet = /^(?:[•▪●*–—-]|\d+[.)])\s+/;
 const token =
   /(?:https?:\/\/|www\.)[^\s]+|(?:\b[\w-]+\.)+[a-z]{2,}(?:\/[^\s]*)?|\b(?:rs|mr|mrs|dr|ms|etc|vs|no|approx|e\.g|i\.e|a\.m|p\.m)\.|\d+\.\d+|[.?!।]+[”"’')\]]*/giu;
@@ -27,6 +27,18 @@ export function split(text: string) {
     if (found && (stamp.test(part) || !heading.test(found)))
       prefixes.add(found);
   }
+  // An email with a subject line uses "Name:" as a heading, unless a name
+  // repeats the way people do in a chat.
+  if (
+    /^\s*(?:subject|विषय)\s*:/imu.test(text) &&
+    !lines.some((line) => stamp.test(line.trimStart())) &&
+    [...prefixes].every(
+      (p) =>
+        lines.filter((line) => line.trimStart().match(name)?.[1].trim() === p)
+          .length === 1,
+    )
+  )
+    prefixes.clear();
   for (const line of lines) {
     const start = offset;
     offset +=

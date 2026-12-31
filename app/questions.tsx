@@ -136,7 +136,11 @@ export function Questions({ s, update }: Props) {
             {round === 0 && <option value="0">Current questions</option>}
             {s.rounds.map((r, n) => (
               <option key={n} value={n + 1}>
-                Round {n + 1} · {r.date}
+                Round {n + 1} ·{" "}
+                {new Date(r.date + "T12:00").toLocaleDateString("en-IN", {
+                  day: "numeric",
+                  month: "short",
+                })}
               </option>
             ))}
           </select>

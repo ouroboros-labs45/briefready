@@ -232,11 +232,31 @@ const followUps: Record<string, [string, string[]]> = {
     ["Yes, that is the limit", "It can go up a little"],
   ],
   size: ["Is that number final?", ["Yes", "It may go up"]],
-  pages: ["Is that number of pages final?", ["Yes", "It may go up"]],
+  pages: [
+    "Do you need any other pages?",
+    ["No, only that", "Yes, I’ll list more"],
+  ],
+  handoff: [
+    "Do you need any other files?",
+    ["No, only those", "Yes, I’ll list more"],
+  ],
+  attendance: [
+    "Should it do anything else?",
+    ["No, only that", "Yes, I’ll list more"],
+  ],
   features: [
     "Do you need anything beyond that?",
     ["No, only that", "Yes, I’ll list more"],
   ],
+};
+const givenReadings: Record<string, [string, string]> = {
+  deliverable: ["Only the piece they named", "That piece in several versions"],
+  budget: ["Stay inside that amount", "Start there and quote extras apart"],
+  size: ["Plan for that number", "Plan for growth beyond it"],
+  pages: ["Only the pages they named", "Room for a few more pages"],
+  features: ["Only what they named", "Related tools as well"],
+  handoff: ["Only the files they named", "Those files in more sizes"],
+  attendance: ["Only what they named", "Reports for organisers as well"],
 };
 export const baselines = {
   website: ["goal", "pages", "features", "content", "deadline", "done"],
@@ -278,7 +298,7 @@ export function kindOf(text: string, website = false): Kind {
   )
     return "website";
   if (
-    /\b(?:logo|flyer|banner|poster|video|branding|reel|brochure|illustration|graphic design)\b|लोगो|वीडियो/i.test(
+    /\b(?:logos?|flyers?|banners?|posters?|videos?|branding|reels?|brochures?|illustrations?|graphic design)\b|लोगो|वीडियो/i.test(
       text,
     )
   )
@@ -320,19 +340,19 @@ function given(item: BriefItem, key: string) {
     said.length > 120
   )
     return false;
-  if (key === "features" || key === "deliverable") return !negative.test(said);
+  if (
+    ["features", "deliverable", "pages", "handoff", "attendance"].includes(key)
+  )
+    return !negative.test(said);
   if (key === "deadline") return fixedDate.test(said);
-  return /\p{N}|\blakh\b/iu.test(said);
+  return /\p{N}|lakh|लाख/iu.test(said);
 }
 
 export function readingsFor(item: BriefItem, decisions: Decisions, kind: Kind) {
   const key = decisions.get(item.id) ?? "";
   // Stay consistent with a detail the client already gave.
   if (key !== "deadline" && given(item, key))
-    return {
-      floor: "Exactly what the message says",
-      ceiling: "That, with room to add more",
-    };
+    return { floor: givenReadings[key][0], ceiling: givenReadings[key][1] };
   const { choices } = template({ ...item, quotes: [] }, decisions, kind);
   const [floor, ceiling] =
     kind === "campus" && (key === "features" || key === "goal")

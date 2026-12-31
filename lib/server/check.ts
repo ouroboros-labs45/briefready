@@ -3,6 +3,7 @@ import type { Reading } from "./read";
 import { baselines, kindOf, table, type Decisions } from "./rank";
 import { detailsMatch } from "./details";
 import { qualify } from "./qualifiers";
+import { correctedBy, namedScope, sameExclusion } from "./claims";
 
 export const vagueWords =
   /(\b(?:modern|simple|premium|quickly|asap|jaldi|ach+h?a|badhiya|user[- ]friendly|professional|fast|beautiful|nice|clean|sleek|urgent|soon|easy|cheap|affordable|attractive|basic|best|stylish|classy|jaldi se|accha)\b|जल्दी|अच्छा|बढ़िया|सुंदर)/giu;
@@ -43,7 +44,9 @@ function supported(claim: string, quote: string) {
     !claim.match(vagueWords) &&
     !commands.test(claim) &&
     !firstPerson.test(claim) &&
-    detailsMatch(claim, quote)
+    detailsMatch(claim, quote) &&
+    namedScope(claim, quote) &&
+    sameExclusion(claim, quote)
   );
 }
 
@@ -84,6 +87,7 @@ export function check(
       drop("quote");
       return;
     }
+    let correction: Quote | undefined;
     if (claim) {
       const adjectives = claim.match(vagueWords);
       if (adjectives) {
@@ -98,6 +102,18 @@ export function check(
       if (!qualified.valid || !supported(claim, quote.text)) {
         claim = null;
         drop("claim");
+      } else {
+        const later = correctedBy(text, spans, quote.spanId, quote.text);
+        if (later) {
+          claim = null;
+          drop("corrected");
+          correction = {
+            spanId: later.id,
+            start: later.start,
+            end: later.end,
+            text: text.slice(later.start, later.end),
+          };
+        }
       }
     }
     if (decision === "content") {
@@ -129,7 +145,7 @@ export function check(
       section: row?.[0] ?? e.section,
       claim,
       label: claim ? "confirmed" : "unclear",
-      quotes: [quote],
+      quotes: correction ? [quote, correction] : [quote],
       support: "unchecked",
       readings: null,
     };

@@ -1,7 +1,7 @@
 import type { Quote, Span } from "../contract";
 
 export const negative =
-  /\b(?:no(?!\s+problem\b)|not|don['’]t|do not|without|except|instead of|nahi|nahin|mat|bina|exclude[sd]?|never|cannot|can['’]t)\b|नहीं|नही|मत|बिना/iu;
+  /\b(?:no(?!\s+problem\b)|not|[a-z]+n['’]t|dont|wont|do not|skip|avoid|leave out|without|except|instead of|nahi|nahin|nhi|nai|mat|bina|exclude[sd]?|never|cannot)\b|नहीं|नही|मत|बिना/iu;
 const conditional =
   /\b(?:only if|unless|provided that|if|subject to)\b|अगर|यदि/iu;
 

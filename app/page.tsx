@@ -418,8 +418,8 @@ export default function Home() {
             {s.review.source === "fallback" && (
               <section>
                 <p role="alert">
-                  Our AI is busy or out of free requests. We marked vague words
-                  and listed common questions. Nothing is confirmed yet.
+                  Our AI isn’t available right now. We marked vague words and
+                  listed common questions. Nothing is confirmed yet.
                 </p>
                 <div className="actions">
                   <button onClick={back}>Try again</button>

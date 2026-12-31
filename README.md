@@ -24,7 +24,7 @@ On the free tier, Google may use message text to improve its products and people
 1. Paste a client's message, or open one of three examples written by hand: a bakery website, a design email and a Hinglish campus chat.
 2. If a chat has several people, choose the client. Other people's lines never count as evidence.
 3. Check each quote and approve the claim. Until you do, it reads "Confirmed · needs your OK" and copies as "not approved yet".
-4. Copy the questions for WhatsApp, email or Markdown. Paste the reply, such as `1A 2C`, and approve what it changes. Each round keeps the questions the client actually saw.
+4. Copy the questions for WhatsApp, email or Markdown. Paste the reply, such as `1A 2B`, and approve what it changes. Each round keeps the questions the client actually saw.
 5. Copy the brief or the checklist: what you deliver, what the client provides, limits and dates, what is not included, and when it is done.
 
 ## How it works

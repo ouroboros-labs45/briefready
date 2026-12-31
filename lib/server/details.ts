@@ -103,7 +103,7 @@ const common = new Set(
   ).split(" "),
 );
 
-function quantities(text: string) {
+export function quantities(text: string) {
   const result = new Set<string>();
   let current: number | undefined;
   let total = 0;
@@ -145,6 +145,20 @@ function quantities(text: string) {
     }
   }
   flush();
+  return result;
+}
+
+/** Amounts by unit, such as page → 5. */
+export function quantityOf(text: string) {
+  const result = new Map<string, string>();
+  for (const match of text.matchAll(
+    /([\p{L}\p{M}\p{N}]+)[ -]+([\p{L}\p{M}]{3,})/gu,
+  )) {
+    const amount = [...quantities(match[1])][0];
+    const unit = match[2].toLowerCase().replace(/s$/, "");
+    if (amount && !Object.hasOwn(scale, match[2].toLowerCase()))
+      result.set(unit, amount);
+  }
   return result;
 }
 

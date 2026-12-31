@@ -714,7 +714,7 @@ it.each([
     "We need: 5 pages, contact form.",
     "pages",
     "5 pages",
-    "Is that number of pages final?",
+    "Do you need any other pages?",
   ],
   [
     "We need: 5 pages, contact form.",
@@ -750,8 +750,8 @@ it.each([
 it("does not suggest against a detail or ask again what was already named", () => {
   const site = fallback("We need: 5 pages, contact form.");
   for (const id of ["pages", "features"])
-    expect(site.items.find((i) => i.id === id)?.readings?.floor).toBe(
-      "Exactly what the message says",
+    expect(site.items.find((i) => i.id === id)?.readings?.floor).toContain(
+      "they named",
     );
   const logo = fallback("Need a logo for my cafe.");
   expect(logo.questions[0].text).toBe(
@@ -777,3 +777,95 @@ it.each([
 ])("recognises the kind of work in %s", (message, kind) => {
   expect(kindOf(message)).toBe(kind);
 });
+
+it.each([
+  ["We won't need online payment.", "online payment", "Online payment", false],
+  ["Skip the blog.", "the blog", "A blog", false],
+  ["Checkout nhi chahiye.", "Checkout", "Checkout", false],
+  [
+    "No checkout, only menu.",
+    "No checkout",
+    "The client wants checkout and not a menu",
+    false,
+  ],
+  ["No checkout, only menu.", "No checkout", "Checkout is not needed", true],
+  [
+    "Site without checkout or blog.",
+    "without checkout or blog",
+    "No checkout and no blog",
+    true,
+  ],
+  [
+    "ऑनलाइन भुगतान नहीं चाहिए।",
+    "ऑनलाइन भुगतान नहीं चाहिए",
+    "No online payment",
+    true,
+  ],
+  [
+    "A website for my bakery.",
+    "A website for my bakery",
+    "A website with a gallery and checkout",
+    false,
+  ],
+  ["Let people buy online.", "Let people buy online", "Online ordering", true],
+  ["We need 5 pages.\nActually make it 3 pages.", "5 pages", "5 pages", false],
+  ["We need 5 pages.\nActually make it 3.", "5 pages", "5 pages", false],
+  ["We need 5 pages.\nActually add 3 photos.", "5 pages", "5 pages", true],
+  ["Send it Friday.\nSorry, Monday instead.", "Friday", "Friday", false],
+])(
+  "checks polarity, scope and corrections: %s → %s",
+  (message, quote, claim, ok) => {
+    const { spans } = split(message);
+    const found = check(message, spans, {
+      client: "",
+      website: true,
+      relevant: [],
+      unclear: [],
+      vague: [],
+      facts: [
+        {
+          spanId: "S1",
+          quote,
+          claim,
+          decision: "features",
+          topic: "Point",
+          section: "features",
+        },
+      ],
+    }).items.find((i) => i.quotes.length);
+    expect(found?.label).toBe(ok ? "confirmed" : "unclear");
+  },
+);
+it("reads an email with headings as one client, and a chat as two people", () => {
+  const mail = split(
+    "Subject: Brochure\nTarget: families\nFormat: PDF\nWarmth: high\nNo stock photos.",
+  );
+  expect(mail.names).toEqual([]);
+  expect(mail.spans.every((s) => s.speaker === "client")).toBe(true);
+  expect(split("Riya: Need a site\nJai: Ok").ambiguous).toBe(true);
+});
+it.each([
+  ["मुझे वेबसाइट चाहिए। बजट 1.5 लाख रुपये है।", "budget", "बजट 1.5 लाख रुपये है।"],
+  [
+    "Need a reel for our product launch. Need it by tomorrow.",
+    "deadline",
+    "Need it by tomorrow.",
+  ],
+  ["Need a check-in tool for our college fest.", "attendance", "check-in"],
+  ["Create 3 posters for my tuition classes.", "deliverable", "3 posters"],
+  [
+    "Need a logo. Deliver PNG, SVG and editable source files.",
+    "handoff",
+    "Deliver PNG, SVG and editable source files.",
+  ],
+  ["Website with just one page.", "pages", "one page"],
+])(
+  "does not ask for what the client already gave: %s",
+  (message, id, quote) => {
+    const result = Review.parse(fallback(message));
+    const item = result.items.find((i) => i.id === id);
+    expect(item?.quotes.map((q) => q.text)).toEqual([quote]);
+    const asked = result.questions.find((q) => q.itemId === id);
+    if (asked) expect(asked.text).toContain("You wrote");
+  },
+);

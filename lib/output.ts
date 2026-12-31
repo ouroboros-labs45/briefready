@@ -53,7 +53,7 @@ function checklistGroup(i: Item) {
     "",
   );
   if (
-    /\b(?:no|exclude[ds]?|without|not included|not needed|not required|out of scope|do not|don’t|don't|skip|nahi|nahin)\b|नहीं/i.test(
+    /\b(?:no|exclude[ds]?|without|avoid|[a-z]+n['’]t|not included|not needed|not required|out of scope|do not|skip|nahi|nahin|nhi|nai)\b|नहीं/i.test(
       text,
     )
   )

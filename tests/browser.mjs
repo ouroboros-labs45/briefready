@@ -187,7 +187,7 @@ async function roundTwo(width) {
     });
     await click(p, "Review request");
     await p
-      .getByText("Our AI is busy or out of free requests.", { exact: false })
+      .getByText("Our AI isn’t available right now.", { exact: false })
       .waitFor();
     await shot(p, width + "-fallback");
     await click(p, "See an example");
