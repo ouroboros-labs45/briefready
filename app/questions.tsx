@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   assign,
   changed,
+  draftReply,
   selectedRound,
   sentQuestions,
   restoreItem,
@@ -106,7 +107,7 @@ function QuestionRow({
 }
 export function Questions({ s, update }: Props) {
   const text = s.replyDraft ?? "";
-  const setText = (value: string) => update({ ...s, replyDraft: value }, "");
+  const setText = (value: string) => update(draftReply(s, value), "");
   const list = questions(s);
   const [manual, setManual] = useState<Record<number, string>>({});
   const sent = sentQuestions(s);

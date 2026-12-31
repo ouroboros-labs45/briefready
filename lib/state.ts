@@ -38,6 +38,7 @@ const saved = z.object({
   questions: z.array(Question).max(5),
   snapshot: z.array(Question).max(5).optional(),
   replyDraft: z.string().optional(),
+  draftQuestions: z.array(Question).max(5).optional(),
   rounds: z.array(round).optional(),
   history: z.array(revision).optional(),
   replyRound: z.number().int().nonnegative().optional(),
@@ -87,6 +88,7 @@ export function restore(raw: string | null) {
     for (const list of [
       s.questions,
       s.snapshot ?? [],
+      s.draftQuestions ?? [],
       ...(s.rounds?.map((r) => r.questions) ?? []),
     ]) {
       if (
@@ -155,11 +157,6 @@ export function restore(raw: string | null) {
         return;
       if (i.evidence) {
         const { question, reply } = i.evidence;
-        const whole =
-          reply.optionId === null && reply.answer === reply.replyQuote;
-        const parsed = whole
-          ? assign(reply.replyQuote, question)
-          : parseReply(reply.replyQuote, question);
         if (
           i.label !== "confirmed" ||
           !s.review.questions.some(
@@ -169,9 +166,7 @@ export function restore(raw: string | null) {
           question.id !== reply.questionId ||
           !i.approved ||
           i.quotes.length ||
-          !parsed ||
-          parsed.optionId !== reply.optionId ||
-          parsed.answer !== reply.answer ||
+          !validReply(question, reply) ||
           i.value !== reply.answer
         )
           return;
@@ -356,13 +351,20 @@ export function copied(
 export function selectedRound(s: State) {
   return s.replyRound ?? s.rounds?.length ?? 0;
 }
+export function draftReply(s: State, text: string): State {
+  return {
+    ...s,
+    replyDraft: text,
+    draftQuestions: text && !selectedRound(s) ? sentQuestions(s) : undefined,
+    replyRound: text ? selectedRound(s) : s.rounds?.length,
+  };
+}
 export function sentQuestions(s: State) {
   const n = selectedRound(s);
   return n
     ? s.rounds![n - 1].questions
-    : s.snapshot && !s.rounds
-      ? s.snapshot
-      : questions(s);
+    : (s.draftQuestions ??
+        (s.snapshot && !s.rounds ? s.snapshot : questions(s)));
 }
 export function changed(s: State) {
   return (
@@ -402,7 +404,12 @@ export function approve(
     { question, reply, round, previous: item.value || "To be confirmed" },
   ];
   return save(
-    { ...s, history },
+    {
+      ...s,
+      history,
+      draftQuestions:
+        !round && s.replyDraft ? sentQuestions(s) : s.draftQuestions,
+    },
     {
       ...item,
       label: "confirmed",

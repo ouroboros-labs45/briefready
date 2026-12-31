@@ -13,6 +13,7 @@ import {
   restore,
   change,
   addSentence,
+  sentQuestions,
 } from "../lib/state";
 import { formats, copy, groups } from "../lib/output";
 import { getReview } from "../lib/engine";
@@ -128,6 +129,18 @@ it("retains numbered rounds, frozen choices and corrections", () => {
       }),
     ),
   ).toBeUndefined();
+});
+it("keeps the order of an unexported reply while approving several answers", () => {
+  const draft = { ...s, replyDraft: "1A, 2B, 3A" };
+  const { question, reply } = match(draft.replyDraft, sentQuestions(draft))[0];
+  const next = approve(draft, items(draft)[4], question!, reply!);
+  expect(match(next.replyDraft!, sentQuestions(next))[1].question?.id).toBe(
+    "q2",
+  );
+  expect(match(next.replyDraft!, sentQuestions(next))[2].question?.id).toBe(
+    "q3",
+  );
+  expect(sentQuestions(restore(JSON.stringify(next))!)).toEqual(s.questions);
 });
 it("does not settle not sure", () =>
   expect(match("1. not sure", s.questions)[0].reply).toBeUndefined());
