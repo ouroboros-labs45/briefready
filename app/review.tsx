@@ -12,7 +12,14 @@ import {
   type State,
   type Item,
 } from "@/lib/state";
-import { labels, headings, evidenceLines, valueOf, groups } from "@/lib/output";
+import {
+  labels,
+  headings,
+  evidenceLines,
+  valueOf,
+  groups,
+  source as origin,
+} from "@/lib/output";
 import { lines } from "@/lib/marks";
 
 export type Props = { s: State; update: (s: State, message: string) => void };
@@ -116,7 +123,19 @@ function Editor({
       )}
       <p role="alert">{error}</p>
       <button className="primary">Save item</button>{" "}
-      <button type="button" onClick={close}>
+      <button
+        type="button"
+        onClick={() => {
+          close();
+          requestAnimationFrame(
+            () =>
+              document
+                .getElementById("entry-" + item.id)
+                ?.querySelector<HTMLButtonElement>(".row button:last-child")
+                ?.focus() ?? undefined,
+          );
+        }}
+      >
         Cancel
       </button>
     </form>
@@ -140,7 +159,7 @@ function Entry({
   const source = s.review.items.find((i) => i.id === item.id);
   return (
     <article className={selected ? "selected" : ""} id={"entry-" + item.id}>
-      <div className="row">
+      <div className="row entry-title">
         {review ? (
           <button aria-pressed={selected} onClick={select} className="topic">
             {item.topic}
@@ -168,7 +187,15 @@ function Entry({
       {item.label === "confirmed" && weak(s, item) && (
         <b className="open">Check this quote</b>
       )}
-      {(review || item.label === "confirmed") &&
+      {item.wording && (
+        <p className="open">
+          Your wording ·{" "}
+          <span>
+            You changed this wording. Check it still matches the quote.
+          </span>
+        </p>
+      )}
+      {(review || item.label === "confirmed" || item.label === "unclear") &&
         evidenceLines(item).map((line, n) => (
           <blockquote key={n}>{line}</blockquote>
         ))}
@@ -184,7 +211,7 @@ function Entry({
           }}
         />
       ) : (
-        review && (
+        (review || item.label === "confirmed") && (
           <>
             {item.label === "confirmed" && !item.approved && (
               <button
@@ -199,12 +226,14 @@ function Entry({
                 Approve
               </button>
             )}
-            <button
-              className="delete"
-              onClick={() => update(remove(s, item.id), "Item deleted")}
-            >
-              Delete
-            </button>
+            {review && (
+              <button
+                className="delete"
+                onClick={() => update(remove(s, item.id), "Item deleted")}
+              >
+                Delete
+              </button>
+            )}
             {source?.readings && !item.value && (
               <div className="readings">
                 <small>AI suggestions, not what the client said</small>
@@ -245,9 +274,13 @@ export function Brief({
           {g.items.map((item) =>
             checklist ? (
               <p className="check" key={item.id}>
-                □ {item.topic}{" "}
+                <span aria-hidden="true">□</span> {item.topic}{" "}
                 {(item.topic !== item.value || item.evidence) &&
                   "— " + valueOf(item)}{" "}
+                {origin(item)}{" "}
+                {item.label === "unclear" || item.label === "missing"
+                  ? " · " + labels[item.label]
+                  : ""}
                 {item.label === "confirmed" &&
                   !item.approved &&
                   "· Not checked by you yet"}
@@ -276,6 +309,7 @@ export function ReviewScreen({ s, update }: Props) {
   const message = useMemo(() => lines(s), [s]);
   const list = items(s);
   const pending = unchecked(s);
+  const [scroll, setScroll] = useState(false);
   const [word, setWord] = useState<number>();
   const [position, setPosition] = useState({ left: 0, top: 0 });
   function select(id: string, fromText: boolean) {
@@ -296,8 +330,21 @@ export function ReviewScreen({ s, update }: Props) {
   }
   return (
     <div className="split">
-      <details open className="message">
-        <summary>Client message</summary>
+      <details
+        open
+        className="message"
+        ref={(node) => {
+          if (node) setScroll(node.scrollHeight > node.clientHeight + 2);
+        }}
+        onScroll={(e) => {
+          const node = e.currentTarget;
+          setScroll(node.scrollHeight > node.scrollTop + node.clientHeight + 2);
+        }}
+      >
+        <summary>
+          Client message{" "}
+          {scroll && <span className="scroll-cue">Scroll for more</span>}
+        </summary>
         {message
           .filter((line) => line.parts.length)
           .map(({ span, parts }, n) => (
@@ -319,11 +366,11 @@ export function ReviewScreen({ s, update }: Props) {
                   <mark
                     key={k}
                     className={
-                      (part.solid ? "solid" : "dashed") +
+                      (part.solid && part.vague < 0 ? "solid" : "dashed") +
                       (part.ids.includes(selected) && selected ? " active" : "")
                     }
                   >
-                    {part.vague >= 0 && !part.solid ? (
+                    {part.vague >= 0 ? (
                       <button
                         aria-expanded={word === part.vague}
                         onClick={(e) => {
@@ -360,6 +407,7 @@ export function ReviewScreen({ s, update }: Props) {
               })}
             </div>
           ))}
+
         <div
           popover="auto"
           id="word-menu"
@@ -385,7 +433,7 @@ export function ReviewScreen({ s, update }: Props) {
           <div className="row pending">
             <b>Not checked by you yet · {pending.length}</b>
             <button
-              disabled={pending.every((i) => weak(s, i))}
+              disabled={pending.every((i) => weak(s, i) || i.wording)}
               onClick={() => {
                 update(approveAll(s), "Checked items approved");
                 document.querySelector<HTMLElement>(".topic")?.focus();
@@ -435,10 +483,17 @@ export function ReviewScreen({ s, update }: Props) {
               approved: false,
               quotes: [],
             }}
-            close={() => setAdding(false)}
+            close={() => {
+              setAdding(false);
+              requestAnimationFrame(() =>
+                document.querySelector<HTMLButtonElement>(".add-item")?.focus(),
+              );
+            }}
           />
         ) : (
-          <button onClick={() => setAdding(true)}>Add item</button>
+          <button className="add-item" onClick={() => setAdding(true)}>
+            Add item
+          </button>
         )}
       </section>
     </div>

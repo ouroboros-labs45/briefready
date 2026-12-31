@@ -5,6 +5,8 @@ const stamp =
 const name = /^([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._'’+-]{0,48}):\s*/u;
 const client = /^(client|customer|buyer|ग्राहक)$/iu;
 const builder = /^(me|you|builder|freelancer|developer|designer|मैं)$/iu;
+const heading =
+  /^(?:budget|deadline|timeline|launch|delivery|pages?|sections?|features?|scope|subject|re|from|to|cc|style|colou?rs?|content|goals?|objective|overview|about|domain|hosting|project|business|company|brand|audience|services?|references?|languages?|design|notes?|ps|price|cost|time|date|requirements?|deliverables?|(?:we |i )?needs?|(?:we |i )?wants?|payment|logo|website|site|app|location|address|phone|email|contact|thanks|regards|https?)$/i;
 const bullet = /^(?:[•▪●*–—-]|\d+[.)])\s+/;
 const token =
   /(?:https?:\/\/|www\.)[^\s]+|(?:\b[\w-]+\.)+[a-z]{2,}(?:\/[^\s]*)?|\b(?:rs|mr|mrs|dr|ms|etc|vs|no|approx|e\.g|i\.e|a\.m|p\.m)\.|\d+\.\d+|[.?!।]+[”"’')\]]*/giu;
@@ -14,6 +16,15 @@ export function split(text: string) {
   const speakers = new Map<string, string>();
   let speaker = "";
   let offset = 0;
+  // "Timeline: Monday" in an email is a heading. Without a date stamp, a name must
+  // repeat, or every line must start with a name, before it counts as a speaker.
+  let labelled = true;
+  const counts = new Map<string, number>();
+  for (const line of text.split(/\r\n|\n|\r/)) {
+    const found = line.trimStart().match(name)?.[1].trim();
+    if (found) counts.set(found, (counts.get(found) ?? 0) + 1);
+    if (line.trim() && (!found || heading.test(found))) labelled = false;
+  }
   for (const line of text.split(/\r\n|\n|\r/)) {
     const start = offset;
     offset +=
@@ -25,9 +36,10 @@ export function split(text: string) {
     if (
       prefix &&
       (date ||
-        !/^(budget|deadline|pages|features|scope|subject|re|from|to|style|content|goal|domain|hosting|project|reference|language|design|notes?|price|time|date|requirements?|payment|logo|website|https?)$/i.test(
-          prefix[1],
-        ))
+        client.test(prefix[1].trim()) ||
+        builder.test(prefix[1].trim()) ||
+        ((labelled || counts.get(prefix[1].trim())! > 1) &&
+          !heading.test(prefix[1].trim())))
     ) {
       speaker = prefix[1].trim();
       part = part.slice(prefix[0].length);

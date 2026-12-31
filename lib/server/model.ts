@@ -44,6 +44,7 @@ export async function ask<T extends z.ZodType>(
     ],
     generationConfig: {
       temperature: 0.1,
+      thinkingConfig: { thinkingLevel: "LOW" },
       responseFormat: {
         text: {
           mimeType: "APPLICATION_JSON",
@@ -67,7 +68,7 @@ export async function ask<T extends z.ZodType>(
             "x-goog-api-key": key,
           },
           body,
-          signal: AbortSignal.timeout(12000),
+          signal: AbortSignal.timeout(20000),
           cache: "no-store",
           redirect: "error",
         },

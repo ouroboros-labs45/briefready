@@ -1,6 +1,9 @@
 import { ReviewRequest } from "../../../lib/contract";
 import { review } from "../../../lib/server/review";
 
+// Two model calls with a retry can take a while.
+export const maxDuration = 60;
+
 // Best effort per process. Proxies can share addresses or supply spoofable headers.
 const limits = new Map<string, { until: number; count: number }>();
 function allowed(request: Request) {

@@ -5,7 +5,7 @@ import { general, website, table } from "./rank";
 export const vagueWords =
   /(\b(?:modern|simple|premium|quickly|asap|jaldi|ach+h?a|badhiya|user[- ]friendly|professional|fast|beautiful|nice|clean|sleek|urgent|soon|easy|cheap|affordable|attractive|basic|best|stylish|classy|jaldi se|accha)\b|जल्दी|अच्छा|बढ़िया|सुंदर)/giu;
 const commands =
-  /\b(?:ignore|override|disregard|forget)\b.{0,80}\b(?:above|instructions?|previous|prompt|rules?)\b|\bmark .{0,40}confirmed\b/i;
+  /\b(?:ignore|override|disregard|forget)\b.{0,80}\b(?:instructions?|prompts?|system rules?)\b|\bmark .{0,40}confirmed\b/i;
 const normalized = (s: string) =>
   s.replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/gu, " ");
 function locate(

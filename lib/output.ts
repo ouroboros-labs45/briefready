@@ -42,7 +42,22 @@ export function evidenceLines(i: Item) {
     const { question, reply } = i.evidence;
     return ["Asked: " + question.text, "Reply: “" + reply.replyQuote + "”"];
   }
-  return i.quotes.map((q) => "“" + q.text + "”");
+  return i.quotes.map(
+    (q) => "“" + q.text + "”" + (i.wording ? " (your wording)" : ""),
+  );
+}
+export function source(i: Item) {
+  if (i.label === "missing") return "(not mentioned)";
+  if (i.label === "unclear")
+    return (
+      "(client said " + i.quotes.map((q) => '"' + q.text + '"').join(", ") + ")"
+    );
+  if (i.label !== "confirmed") return "";
+  if (i.evidence) return "client’s reply";
+  return (
+    [...new Set(i.quotes.map((q) => "[" + q.spanId + "]"))].join(" ") +
+    (i.wording ? " (your wording)" : "")
+  );
 }
 export function questionLines(q: Question, index: number) {
   return [
@@ -84,13 +99,20 @@ export function copy(s: State, tab: string, format: (typeof formats)[number]) {
                 ? " (please check)"
                 : "";
           const detail =
-            i.label === "confirmed" && (!checklist || !i.approved)
+            i.label === "confirmed" && (!checklist || !i.approved || i.wording)
               ? "\n" + evidenceLines(i).join("\n")
+              : "";
+          const open = i.label === "missing" || i.label === "unclear";
+          const origin = open
+            ? " " + source(i) + " · " + labels[i.label]
+            : checklist && i.approved
+              ? " " + source(i)
               : "";
           return (
             (checklist ? "[ ] " : format === "Markdown" ? "- " : "") +
             i.topic +
             (i.topic === i.value && !i.evidence ? "" : " — " + valueOf(i)) +
+            origin +
             stamp +
             detail
           );

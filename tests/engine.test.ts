@@ -1,6 +1,7 @@
 import { it, expect, vi, afterEach, beforeEach } from "vitest";
 import { review } from "../lib/server/review";
 import { split } from "../lib/server/split";
+import { check } from "../lib/server/check";
 import { Review } from "../lib/contract";
 import { POST } from "../app/api/review/route";
 
@@ -307,4 +308,47 @@ it("keeps random outputs inside the contract and client evidence", async () => {
         expect(["S1", "S2", "S4"]).toContain(quote.spanId);
     }
   }
+});
+
+it("reads headings in an email as the client's words, not as speakers", () => {
+  const text =
+    "Hello,\n\nWe need: 5 pages, contact form.\nTimeline: Monday launch.\nThanks,\nMeera";
+  const { spans, names } = split(text);
+  expect(names).toEqual([]);
+  expect(spans.every((s) => s.speaker === "client")).toBe(true);
+  expect(spans.map((s) => text.slice(s.start, s.end))).toContain(
+    "We need: 5 pages, contact form.",
+  );
+});
+it("still reads undated chats where names repeat", () => {
+  const { names, ambiguous } = split(
+    "Riya: Hi\nArjun: Hello\nRiya: Need a logo\nArjun: Sure",
+  );
+  expect(names).toEqual(["Riya", "Arjun"]);
+  expect(ambiguous).toBe(true);
+});
+it("lets a client say ignore the previous message", () => {
+  const text = "Please ignore the previous message, we need 5 pages.";
+  const { spans } = split(text);
+  const review = check(text, spans, {
+    client: "",
+    website: true,
+    relevant: [],
+    unclear: [],
+    vague: [],
+    facts: [
+      {
+        spanId: "S1",
+        quote: "we need 5 pages",
+        claim: "5 pages",
+        decision: "pages",
+        topic: "Pages",
+        section: "features",
+      },
+    ],
+  });
+  expect(review.items[0]).toMatchObject({
+    label: "confirmed",
+    claim: "5 pages",
+  });
 });
