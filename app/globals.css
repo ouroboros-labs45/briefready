@@ -469,13 +469,9 @@ footer {
   font-weight: 650;
 }
 .scroll-cue {
-  position: sticky;
-  bottom: 0;
-  background: var(--card);
-  text-align: center;
-  margin: 0;
-  padding: 0.25rem;
-  border-top: 1px solid var(--rule);
+  float: right;
+  font-size: 0.86rem;
+  font-weight: 500;
 }
 .sentence.builder {
   font-family: var(--text);

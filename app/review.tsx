@@ -341,7 +341,10 @@ export function ReviewScreen({ s, update }: Props) {
           setScroll(node.scrollHeight > node.scrollTop + node.clientHeight + 2);
         }}
       >
-        <summary>Client message</summary>
+        <summary>
+          Client message{" "}
+          {scroll && <span className="scroll-cue">Scroll for more</span>}
+        </summary>
         {message
           .filter((line) => line.parts.length)
           .map(({ span, parts }, n) => (
@@ -404,7 +407,7 @@ export function ReviewScreen({ s, update }: Props) {
               })}
             </div>
           ))}
-        {scroll && <small className="scroll-cue">Scroll for more</small>}
+
         <div
           popover="auto"
           id="word-menu"

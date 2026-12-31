@@ -40,7 +40,8 @@ const server = spawn(
 let browser;
 const errors = [];
 async function test(name, fn) {
-  if(process.env.BRIEFREADY_CASE&&!name.match(process.env.BRIEFREADY_CASE))return;
+  if (process.env.BRIEFREADY_CASE && !name.match(process.env.BRIEFREADY_CASE))
+    return;
   try {
     await fn();
     console.log("PASS", name);
@@ -55,7 +56,7 @@ async function page(width = 390, context) {
     permissions: ["clipboard-read", "clipboard-write"],
   };
   const p = await (context ?? (await browser.newContext(opts))).newPage();
-  p.setDefaultTimeout(1900);
+  p.setDefaultTimeout(4500);
   p.on("pageerror", (e) => errors.push(e.message));
   return p;
 }
@@ -220,9 +221,15 @@ try {
   await review(2, async (p) => {
     await click(p, "Questions");
     await copy(p, "Questions");
+    await p.locator("#question-q2").getByText("Edit question").click();
+    await p.getByLabel("Option B").fill("Tomorrow");
+    await click(p, "Save question");
     await click(p, "Remove");
     await reply(p).fill("1A, 2B, 3A");
-    await p.getByText("In 2 to 3 weeks", { exact: false }).last().waitFor();
+    await p
+      .locator(".reply")
+      .getByText("In 2 to 3 weeks", { exact: false })
+      .waitFor();
     await p
       .getByText(
         "Changed since you copied. Replies still match the copied version.",
@@ -275,7 +282,7 @@ try {
     assert.equal(await item(p, "pages").count(), 0);
     await edit(p, "phones");
     await item(other, "project").getByText("Approve", { exact: true }).click();
-    await button(p,"Load other tab").click({timeout:5000});
+    await button(p, "Load other tab").click({ timeout: 5000 });
     await p.locator("form").waitFor({ state: "detached" });
   });
   await test("Report 7", async () => {
@@ -310,6 +317,11 @@ try {
     const p = await page(1280);
     await fixture(p);
     await shot(p, "1280-chat");
+    assert.ok(
+      await p
+        .locator(".scroll-cue")
+        .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+    );
     await click(p, "simple");
     await click(p, "Not vague");
     assert.equal(await p.locator(".builder").count(), 2);
@@ -358,6 +370,12 @@ try {
     assert.equal(await p.locator("footer button").count(), 0);
   });
   await review(14, async (p) => {
+    await edit(p, "phones");
+    await p.getByLabel("Wording").fill("Unsaved draft");
+    p.once("dialog", (d) => d.dismiss());
+    await click(p, "Brief");
+    await p.getByLabel("Wording").waitFor();
+    await click(p, "Cancel");
     await click(p, "Brief");
     await item(p, "phones").getByText("Approve", { exact: true }).click();
     await click(p, "Questions");

@@ -22,6 +22,13 @@ function Start({
 }) {
   const [hide, setHide] = useState(true);
   const [loading, setLoading] = useState(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const [error, setError] = useState("");
   async function submit() {
     const text = hide ? mask(input) : input;
@@ -29,7 +36,8 @@ function Start({
     setLoading(true);
     setError("");
     try {
-      open(start(await getReview(text)));
+      const review = await getReview(text);
+      if (active.current) open(start(review));
     } catch (error) {
       setError(
         error instanceof Error
@@ -106,15 +114,15 @@ export default function Home() {
   const [conflict, setConflict] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const last = useRef<string | null>(null);
+  const lastDraft = useRef<string | null>(null);
   const load = useCallback(() => {
     try {
       const raw = localStorage.getItem(key);
       last.current = raw;
+      lastDraft.current = localStorage.getItem(draftKey);
       const next = restore(raw);
       setState(next);
-      setDraft(
-        next ? "" : (localStorage.getItem(draftKey) ?? "").slice(0, 20000),
-      );
+      setDraft(next ? "" : (lastDraft.current ?? "").slice(0, 20000));
       setFormat(
         formats.find((f) => f === localStorage.getItem(key + ".format")) ??
           "WhatsApp",
@@ -178,7 +186,12 @@ export default function Home() {
   function persist(next: State | undefined, text: string, force = false) {
     if (blocked) return;
     try {
-      if (!force && (conflict || localStorage.getItem(key) !== last.current)) {
+      if (
+        !force &&
+        (conflict ||
+          localStorage.getItem(key) !== last.current ||
+          localStorage.getItem(draftKey) !== lastDraft.current)
+      ) {
         setConflict(true);
         return;
       }
@@ -187,8 +200,10 @@ export default function Home() {
         localStorage.setItem(key, raw);
         last.current = raw;
         localStorage.removeItem(draftKey);
+        lastDraft.current = null;
       } else {
         localStorage.setItem(draftKey, text);
+        lastDraft.current = text;
         localStorage.removeItem(key);
         last.current = null;
       }
@@ -207,6 +222,7 @@ export default function Home() {
       for (const name of [key, draftKey, key + ".format"])
         localStorage.removeItem(name);
       last.current = null;
+      lastDraft.current = null;
       setStatus("Saved data deleted.");
     } catch {
       setBlocked(true);
@@ -221,6 +237,12 @@ export default function Home() {
     setReset((n) => n + 1);
   }
   function navigate(name: string) {
+    if (
+      name !== tab &&
+      document.querySelector(".split form,article form") &&
+      !window.confirm("Leave this editor and discard your unsaved changes?")
+    )
+      return;
     setTab(name);
     setUndo(undefined);
     setStatus("");
