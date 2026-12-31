@@ -1,6 +1,6 @@
 import { it, expect, vi, afterEach, beforeEach } from "vitest";
 import { review } from "../lib/server/review";
-import { split } from "../lib/server/split";
+import { split } from "../lib/split";
 import { check } from "../lib/server/check";
 import { Review } from "../lib/contract";
 import { POST } from "../app/api/review/route";

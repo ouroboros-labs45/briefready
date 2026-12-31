@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Section } from "../contract";
 import { ask } from "./model";
 import { table } from "./rank";
-import type { split } from "./split";
+import type { split } from "../split";
 
 const evidence = z.object({
   spanId: z.string(),

@@ -114,7 +114,11 @@ export const Reply = z.object({
 });
 
 /** POST /api/review takes ReviewRequest and returns Review, or ApiError with a 4xx or 5xx status. */
-export const ReviewRequest = z.object({ text: z.string().trim().min(1).max(20_000) });
+export const ReviewRequest = z.object({
+  text: z.string().trim().min(1).max(20_000),
+  /** In a chat between two or more people, the name the user picked as the client. Must be one of the names in the text. */
+  client: z.string().trim().min(1).max(60).optional(),
+});
 export const ApiError = z.object({ error: z.string() });
 
 export type Label = z.infer<typeof Label>;

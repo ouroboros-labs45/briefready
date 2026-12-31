@@ -1,4 +1,4 @@
-import type { Span } from "../contract";
+import type { Span } from "./contract";
 
 const stamp =
   /^(?:\[\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]\s*|\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s+-\s*)/iu;
@@ -99,4 +99,10 @@ export function split(text: string) {
   }
   identify();
   return { spans, speakers, names, ambiguous, identify };
+}
+
+/** Names in a chat, for asking "Who is the client?" before a review. Empty when there is nothing to ask. */
+export function speakers(text: string) {
+  const { names, ambiguous } = split(text);
+  return ambiguous ? names : [];
 }

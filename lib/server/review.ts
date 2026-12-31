@@ -1,5 +1,5 @@
 import { Review } from "../contract";
-import { split } from "./split";
+import { split } from "../split";
 import { read } from "./read";
 import { check } from "./check";
 import { second } from "./second";

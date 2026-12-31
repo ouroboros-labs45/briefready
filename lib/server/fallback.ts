@@ -1,5 +1,5 @@
 import { check, vagueWords } from "./check";
-import { split } from "./split";
+import { split } from "../split";
 import { questions } from "./rank";
 import type { Review } from "../contract";
 
