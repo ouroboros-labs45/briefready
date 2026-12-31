@@ -14,9 +14,23 @@ npm run dev
 npm run check   # types, lint and tests
 ```
 
-## How it fits together
+Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY` to use Gemini. Leave the key empty for the local fallback. `GEMINI_MODEL` overrides the first model. Use `GEMINI_TEST_BASE_URL` only for a local fake server with a dummy key.
 
-`lib/contract.ts` is the agreement between the engine and the screens. It refuses a review if a quote is not in the client's text, or if an open item states a fact.
+On the free tier, Google may use message text to improve its products and people may read it. Leave out private details. The review stays in your browser.
+
+## How it works
+
+1. Server code splits the request into numbered spans with UTF-16 offsets and identifies speaker labels. Gemini reads the message as data, identifies the client in ambiguous two-person chats and proposes facts, vague words and relevant decisions.
+2. Code checks each quote against its client span, repairs spacing and quotation marks, checks details and adds up to eight missing decisions. A second Gemini call checks support and suggests readings and questions.
+3. Code ranks open decisions by how much work they affect, adds the open choice and validates the review with `lib/contract.ts`. You decide what to accept.
+
+Each review uses at most two model calls. A call can retry once for invalid output or server errors and switch models on 429 or 503, so HTTP attempts can exceed two. If reading fails, local code uses a word list and templates with zero confirmed facts. If the second call fails, support stays unchecked and questions use templates.
+
+Speaker inference, sentence boundaries and name checks are heuristic. A single named sender is treated as the client. Ambiguous chats can lose evidence, and a real quote can still be misinterpreted. The in-memory rate limit is per process.
+
+Run `npm run build` before `npm run test:browser`. Install the local Chromium shell with `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium --only-shell`. The browser tests use a local fake server and the no-key fallback.
+
+`npm run try` runs the 12 made-up requests in `tests/requests/` three times each with a key, printing label changes and drop reasons. This can consume 72 model calls plus retries. Without a key it exits without sending requests.
 
 ## Tools and disclosure
 

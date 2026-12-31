@@ -61,8 +61,7 @@ function Start({ open }: { open: (s: State) => void }) {
         Hide emails and phone numbers first
       </label>
       <small>
-        We send the message to an AI model to read it. We don’t store it on our
-        servers. Your review stays in this browser.
+        Google&apos;s Gemini reads your message. On its free plan Google may use it to improve its products, so leave out private details. We don&apos;t store it. Your review stays in this browser.
       </small>
       <p role="alert">{error}</p>
       <div className="actions">
