@@ -56,7 +56,16 @@ it("2. keeps a validated copy after edits, removals and deleted items", () => {
   expect(restore(JSON.stringify(s))).toEqual(s);
 });
 it("3. blocks numbered options from manual assignment", () => {
-  for (const raw of ["2C", "9A", "1A maybe", "Q1: A", "1. option B", "1-A"])
+  for (const raw of [
+    "2E",
+    "9Z",
+    "2C",
+    "9A",
+    "1A maybe",
+    "Q1: A",
+    "1. option B",
+    "1-A",
+  ])
     expect(assign(raw, s.questions[0])).toBeUndefined();
   for (const raw of ["2 weeks", "10 days", "3 pages"])
     expect(assign(raw, s.questions[0])?.answer).toBe(raw);
@@ -97,6 +106,8 @@ const replies: [string, string][] = [
   ["1A 2B", "A|B"],
   ["1. A 2. in 10 days", "A|in 10 days"],
   ["1. C - only 1 b", "only 1 b"],
+  ["1. C - only 1 b, cakes", "only 1 b, cakes"],
+  ["1. C - only 1 b; 2B", "only 1 b|B"],
   ["1C - cakes, 2B", "cakes|B"],
   ["1C - cakes, bread and tea", "cakes, bread and tea"],
   ["1C - cakes; Q2 A", "cakes|A"],
@@ -140,4 +151,10 @@ it("distinguishes network errors", async () => {
     throw new TypeError();
   });
   await expect(getReview("hello")).rejects.toThrow("connection");
+});
+
+it("keeps an ambiguous numbered answer open while preserving a real quantity", () => {
+  expect(assign("2E", s.questions[0])).toBeUndefined();
+  expect(assign("9Z", s.questions[0])).toBeUndefined();
+  expect(assign("2 days", s.questions[0])?.answer).toBe("2 days");
 });

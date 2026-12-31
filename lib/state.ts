@@ -304,6 +304,7 @@ export function assign(raw: string, question: Question): Reply | undefined {
   if (!number) return parseReply(raw, question);
   if (
     /^q/i.test(raw) ||
+    /^[a-z]\b/i.test(number[2]) ||
     optionStart.test(number[2]) ||
     /^[.):\-–—]/.test(number[2])
   )
@@ -324,13 +325,13 @@ export function match(text: string, list: Question[]) {
     unclear?: boolean;
   }[] = [];
   const parts = text.split(
-    /[\n;]+|(?<=\d\s*[.)]?\s*[A-D])\s*,|,\s*(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b))/i,
+    /[\n;]+|,\s*(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b))/i,
   );
   for (const part of parts) {
     let raw = part.trim();
     while (raw) {
       const first = raw.match(
-        /^(Q?\s*\d+\s*[.)\-:–—]?\s*(?:option\s+)?[A-D])(?:\s*(?:&|\band\b|\baur\b|,)\s*|\s+)(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b))/i,
+        /^(Q?\s*\d+\s*[.)\-:–—]?\s*(?:option\s+)?[A-D])(?:\s*,\s*|(?:\s*(?:&|\band\b|\baur\b)\s*|\s+)(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b)))/i,
       );
       const chunk = first?.[1] ?? raw;
       const number = chunk.match(numbered);
