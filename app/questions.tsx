@@ -2,6 +2,8 @@ import { useState } from "react";
 import {
   assign,
   changed,
+  selectedRound,
+  sentQuestions,
   restoreItem,
   approve,
   editQuestion,
@@ -107,7 +109,9 @@ export function Questions({ s, update }: Props) {
   const setText = (value: string) => update({ ...s, replyDraft: value }, "");
   const list = questions(s);
   const [manual, setManual] = useState<Record<number, string>>({});
-  const sent = s.snapshot ?? list;
+  const sent = sentQuestions(s);
+  const round = selectedRound(s);
+  const history = s.history ?? [];
   const matches = match(text, sent);
   return (
     <>
@@ -118,6 +122,25 @@ export function Questions({ s, update }: Props) {
       >
         Got a reply?
       </a>
+      {s.rounds && (
+        <label>
+          Reply round
+          <select
+            value={round}
+            onChange={(e) => {
+              setManual({});
+              update({ ...s, replyRound: Number(e.target.value) }, "");
+            }}
+          >
+            {round === 0 && <option value="0">Current questions</option>}
+            {s.rounds.map((r, n) => (
+              <option key={n} value={n + 1}>
+                Round {n + 1} · {r.date}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {changed(s) && (
         <p>
           <span>
@@ -128,6 +151,7 @@ export function Questions({ s, update }: Props) {
       )}
       <div className="split">
         <section className="question-list">
+          {!list.length && <p>All questions are settled.</p>}
           {list.map((q, index) => (
             <QuestionRow key={q.id} q={q} index={index} s={s} update={update} />
           ))}
@@ -230,12 +254,19 @@ export function Questions({ s, update }: Props) {
                         </div>
                       )}
                       <button
-                        onClick={() =>
-                          update(
-                            approve(s, item, question, reply),
-                            "Answer approved",
+                        onClick={() => {
+                          if (
+                            item.evidence &&
+                            !window.confirm(
+                              "Replace the previous answer with this reply?",
+                            )
                           )
-                        }
+                            return;
+                          update(
+                            approve(s, item, question, reply, round),
+                            "Answer approved",
+                          );
+                        }}
                       >
                         {item.value ? "Use reply" : "Approve answer"}
                       </button>
@@ -263,6 +294,22 @@ export function Questions({ s, update }: Props) {
           )}
         </section>
       </div>
+      {history.length > 0 && (
+        <section>
+          <h2>What changed</h2>
+          {history.map(({ question, reply, previous, round }, n) => (
+            <article key={n}>
+              <b>
+                {round ? "Round " + round : "Before copying"} · {question.text}
+              </b>
+              <p>
+                {previous} → {clientAnswer(reply.answer)}
+              </p>
+              <p>Reply: “{reply.replyQuote}”</p>
+            </article>
+          ))}
+        </section>
+      )}
     </>
   );
 }

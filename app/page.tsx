@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { sample } from "@/lib/sample";
+import { examples } from "@/lib/examples";
+import { speakers } from "@/lib/split";
 import { getReview } from "@/lib/engine";
 import { mask } from "@/lib/input";
 import { copied, restore, start, type State } from "@/lib/state";
@@ -20,6 +21,8 @@ function Start({
   input: string;
   setInput: (value: string) => void;
 }) {
+  const [client, setClient] = useState("");
+  const names = speakers(input);
   const [hide, setHide] = useState(true);
   const [loading, setLoading] = useState(false);
   const active = useRef(true);
@@ -36,7 +39,7 @@ function Start({
     setLoading(true);
     setError("");
     try {
-      const review = await getReview(text);
+      const review = await getReview(text, names.length ? client : undefined);
       if (active.current) open(start(review));
     } catch (error) {
       setError(
@@ -56,7 +59,14 @@ function Start({
       }}
     >
       <h1>No quote, no fact.</h1>
-      <p>Turn a client’s message into a brief, checklist and questions.</p>
+      <p>Get an editable brief, a checklist and questions for your client.</p>
+      <div className="preview">
+        Build a <mark className="dashed">modern</mark> <mark>website</mark>{" "}
+        <mark className="dashed">quickly</mark> for my bakery.
+        <small>
+          Website is clear. What does “modern” mean? When is it due?
+        </small>
+      </div>
       <label>
         Client message
         <textarea
@@ -65,11 +75,35 @@ function Start({
           value={input}
           maxLength={20000}
           readOnly={loading}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            if (
+              JSON.stringify(speakers(e.target.value)) !== JSON.stringify(names)
+            )
+              setClient("");
+            setInput(e.target.value);
+          }}
         />
       </label>
       {input.length >= 18000 && (
         <small>{20000 - input.length} characters left</small>
+      )}
+      {names.length > 0 && (
+        <fieldset>
+          <legend>Who is the client?</legend>
+          {names.map((name) => (
+            <label key={name} className="mask">
+              <input
+                type="radio"
+                name="client"
+                value={name}
+                checked={name === client}
+                onChange={() => setClient(name)}
+                required
+              />
+              {name}
+            </label>
+          ))}
+        </fieldset>
       )}
       <label className="mask">
         <input
@@ -81,22 +115,46 @@ function Start({
         Hide emails and phone numbers first
       </label>
       <small>
-        Google&apos;s Gemini reads your message. On its free plan Google may use it to improve its products, so leave out private details. We don&apos;t store it. Your review stays in this browser.
+        Google&apos;s Gemini reads your message. On its free plan Google may use
+        it to improve its products, so leave out private details. We don&apos;t
+        store it. Your draft saves in this browser before masking.
       </small>
       <p role="alert">{error}</p>
       <div className="actions">
-        <button disabled={loading || !input.trim()} className="primary">
+        <button
+          disabled={loading || !input.trim() || (!!names.length && !client)}
+          className="primary"
+        >
           {loading ? "Reviewing…" : error ? "Try again" : "Review request"}
         </button>
-        <button
-          disabled={loading}
-          type="button"
-          onClick={() => open(start(sample))}
-        >
-          Try the bakery example
-        </button>
       </div>
+      <Examples open={open} disabled={loading} />
     </form>
+  );
+}
+
+function Examples({
+  open,
+  disabled = false,
+}: {
+  open: (s: State) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="examples">
+      {examples.map(({ name, review, description }) => (
+        <div key={name}>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => open(start(review))}
+          >
+            Try the {name.toLowerCase()} example
+          </button>
+          <small>{description}</small>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -109,6 +167,8 @@ export default function Home() {
   const [reset, setReset] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewing = Boolean(s);
+  const [showExamples, setShowExamples] = useState(false);
+  const [copyText, setCopyText] = useState("");
   const [draft, setDraft] = useState("");
   const [conflict, setConflict] = useState(false);
   const [blocked, setBlocked] = useState(false);
@@ -127,6 +187,8 @@ export default function Home() {
           "WhatsApp",
       );
       setConflict(false);
+      setCopyText("");
+      setShowExamples(false);
       setUndo(undefined);
       setStatus("");
       setTab("Review");
@@ -178,9 +240,17 @@ export default function Home() {
         document.querySelector<HTMLElement>("[role=status] button")?.focus(),
       );
     setState(next);
+    setCopyText("");
     if (message === "Item restored") heading.current?.focus();
     setStatus(message);
-    persist(next, "");
+    persist(
+      next,
+      next.review.source === "sample"
+        ? draft
+        : next.review.source === "fallback"
+          ? next.review.text
+          : "",
+    );
   }
   function persist(next: State | undefined, text: string, force = false) {
     if (blocked) return;
@@ -198,8 +268,9 @@ export default function Home() {
         const raw = JSON.stringify(next);
         localStorage.setItem(key, raw);
         last.current = raw;
-        localStorage.removeItem(draftKey);
-        lastDraft.current = null;
+        if (text) localStorage.setItem(draftKey, text);
+        else localStorage.removeItem(draftKey);
+        lastDraft.current = text || null;
       } else {
         localStorage.setItem(draftKey, text);
         lastDraft.current = text;
@@ -228,12 +299,32 @@ export default function Home() {
       setStatus("Couldn’t delete saved data.");
     }
     setState(undefined);
+    setCopyText("");
+    setShowExamples(false);
     setDraft("");
     setConflict(false);
     setFormat("WhatsApp");
     setUndo(undefined);
     setTab("Review");
     setReset((n) => n + 1);
+  }
+  function open(next: State) {
+    if (next.review.source === "fallback") setDraft(next.review.text);
+    else if (next.review.source !== "sample") setDraft("");
+    setShowExamples(false);
+    setTab("Review");
+    setReset((n) => n + 1);
+    update(next, "");
+  }
+  function back() {
+    setState(undefined);
+    setUndo(undefined);
+    setTab("Review");
+    setStatus("");
+    setCopyText("");
+    setShowExamples(false);
+    setReset((n) => n + 1);
+    persist(undefined, draft);
   }
   function navigate(name: string) {
     if (
@@ -243,17 +334,24 @@ export default function Home() {
     )
       return;
     setTab(name);
+    setCopyText("");
     setUndo(undefined);
     setStatus("");
   }
   async function clipboard() {
     if (!s) return;
+    const text = copy(s, tab, format);
     try {
-      await navigator.clipboard.writeText(copy(s, tab, format));
+      await navigator.clipboard.writeText(text);
+      setCopyText("");
       if (tab === "Questions") update(copied(s), format + " copied");
       else setStatus(format + " copied");
     } catch {
-      setStatus("Copy failed. Allow clipboard access and try again.");
+      setCopyText(text);
+      setStatus("Copy the selected text.");
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLTextAreaElement>("#copy-text")?.select(),
+      );
     }
   }
   return (
@@ -305,22 +403,35 @@ export default function Home() {
                 setDraft(value);
                 persist(undefined, value);
               }}
-              open={(next) => {
-                setDraft("");
-                update(
-                  next,
-                  next.review.source === "fallback" ? "" : "Review ready",
-                );
-              }}
+              open={open}
             />
             <div role="status">{status}</div>
           </>
         ) : (
           <>
+            {s.review.source === "sample" && (
+              <div className="row">
+                <b>Example, written by hand</b>
+                <button onClick={back}>Back to my message</button>
+              </div>
+            )}
             {s.review.source === "fallback" && (
-              <p role="alert">
-                The AI could not read this. These are standard questions.
-              </p>
+              <section>
+                <p role="alert">
+                  Our AI is busy or out of free requests. We marked vague words
+                  and listed common questions. Nothing is confirmed yet.
+                </p>
+                <div className="actions">
+                  <button onClick={back}>Try again</button>
+                  <button
+                    onClick={() => setShowExamples(!showExamples)}
+                    aria-expanded={showExamples}
+                  >
+                    See an example
+                  </button>
+                </div>
+                {showExamples && <Examples open={open} />}
+              </section>
             )}
             <div className="row">
               <h1 ref={heading} tabIndex={-1}>
@@ -364,6 +475,18 @@ export default function Home() {
                 </button>
               )}
             </div>
+            {copyText && (
+              <label>
+                Text to copy
+                <textarea
+                  id="copy-text"
+                  rows={7}
+                  readOnly
+                  value={copyText}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </label>
+            )}
             {tab === "Review" ? (
               <ReviewScreen key={reset} s={s} update={update} />
             ) : tab === "Questions" ? (

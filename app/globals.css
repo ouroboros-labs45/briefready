@@ -216,7 +216,10 @@ mark.dashed button {
   color: var(--red);
   text-decoration-style: dashed;
 }
-mark button {
+mark [role="button"] {
+  cursor: pointer;
+  position: relative;
+  min-height: 0;
   color: inherit;
   display: inline;
   padding: 0;
@@ -479,16 +482,72 @@ footer {
   opacity: 0.8;
   padding-left: 4rem;
 }
-mark button::before {
+mark [role="button"]::before {
   content: "";
   position: absolute;
   inset: -0.45rem 0;
 }
-mark button {
+mark [role="button"] {
   font: inherit;
   white-space: inherit;
   vertical-align: baseline;
 }
 [role="alert"] button {
   margin-left: 1rem;
+}
+
+.preview {
+  border-left: 2px solid var(--ink);
+  padding-left: 1rem;
+  font-family: var(--serif);
+  font-size: 1.2rem;
+}
+.preview small {
+  font-family: var(--text);
+}
+.examples,
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.examples > div {
+  flex: 1 1 190px;
+}
+.examples small {
+  margin: 0;
+}
+.counts button + button::before {
+  content: "·";
+  margin-right: 1rem;
+  color: var(--ink);
+}
+.counts button:not(:first-child) {
+  color: var(--red);
+}
+.stamp.pending-confirmation {
+  border-style: dashed;
+}
+.stamp.confirmed:not(.pending-confirmation) {
+  background: var(--ink);
+  color: var(--card);
+}
+.sentence b button {
+  padding: 0;
+  min-width: 2rem;
+  text-align: left;
+}
+.sentence-action {
+  font: 1rem var(--text);
+}
+.sentence-action button {
+  color: var(--red);
+}
+fieldset legend {
+  font-weight: 650;
+}
+fieldset .mask {
+  min-height: 44px;
+  margin: 0;
 }

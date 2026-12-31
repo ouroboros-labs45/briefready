@@ -133,12 +133,12 @@ it("does not settle not sure", () =>
   expect(match("1. not sure", s.questions)[0].reply).toBeUndefined());
 afterEach(() => vi.unstubAllGlobals());
 it("sends the selected client", async () => {
-  const fetch = vi.fn(async (_url: string, _init: RequestInit) =>
+  const fetch = vi.fn<typeof globalThis.fetch>(async () =>
     Response.json({ ...sample, source: "model" }),
   );
   vi.stubGlobal("fetch", fetch);
   await getReview(sample.text, "Mira");
-  expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toMatchObject({
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toMatchObject({
     client: "Mira",
   });
 });
