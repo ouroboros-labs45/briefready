@@ -16,7 +16,7 @@ export const labels = {
   decision: "Decided by you",
 };
 export const clientAnswer = (answer: string) =>
-  'Client answered: "' + answer + '"';
+  "Client answered: “" + answer + "”";
 export const valueOf = (item: Item) =>
   item.evidence ? clientAnswer(item.value) : item.value || "To be confirmed";
 export function groups(s: State, checklist = false) {
@@ -40,13 +40,7 @@ export function groups(s: State, checklist = false) {
 export function evidenceLines(i: Item) {
   if (i.evidence) {
     const { question, reply } = i.evidence;
-    return [
-      question.text,
-      ...(reply.optionId
-        ? [reply.optionId + ". " + clientAnswer(reply.answer)]
-        : []),
-      "Reply “" + reply.replyQuote + "”",
-    ];
+    return ["Asked: " + question.text, "Reply: “" + reply.replyQuote + "”"];
   }
   return i.quotes.map((q) => "“" + q.text + "”");
 }

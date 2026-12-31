@@ -99,7 +99,11 @@ export function restore(raw: string | null) {
         return;
       if (i.evidence) {
         const { question, reply } = i.evidence;
-        const parsed = parseReply(reply.replyQuote, question);
+        const whole =
+          reply.optionId === null && reply.answer === reply.replyQuote;
+        const parsed = whole
+          ? assign(reply.replyQuote, question)
+          : parseReply(reply.replyQuote, question);
         if (
           i.label !== "confirmed" ||
           !s.review.questions.some(
@@ -235,7 +239,7 @@ export function approveAll(s: State) {
 function parseReply(raw: string, question: Question): Reply | undefined {
   const number = raw.match(/^([1-9]\d*)\s*(.*)$/);
   const body = number?.[2].trim() ?? raw;
-  const choice = body.match(/^\.?\s*([A-D])$/i);
+  const choice = body.match(/^[.)]?\s*([A-D])$/i);
   const option = question.options.find(
     (o) => o.id === choice?.[1].toUpperCase(),
   );
@@ -249,9 +253,10 @@ function parseReply(raw: string, question: Question): Reply | undefined {
       replyQuote: raw,
     };
   }
-  const other = body.match(/^\.?\s*([A-D])\s*[-–—:]\s*(.+)$/i);
+  const other = body.match(/^[.)]?\s*([A-D])\s*[-–—:]\s*(.+)$/i);
   if (other && other[1].toUpperCase() !== last?.id) return;
-  const words = other?.[2] ?? (number ? body.match(/^\.\s*(.+)$/)?.[1] : body);
+  const words =
+    other?.[2] ?? (number ? body.match(/^[.)]\s*(.+)$/)?.[1] : body);
   if (!words?.trim() || /^[A-D]$/i.test(words)) return;
   return {
     questionId: question.id,
@@ -261,14 +266,22 @@ function parseReply(raw: string, question: Question): Reply | undefined {
   };
 }
 
-export function assign(raw: string, question: Question) {
-  if (/^\d/.test(raw)) return;
-  return parseReply(raw, question);
+export function assign(raw: string, question: Question): Reply | undefined {
+  // "2 weeks" starts with a number that is not a question number, so the words are kept whole.
+  if (!/^\d/.test(raw)) return parseReply(raw, question);
+  return {
+    questionId: question.id,
+    optionId: null,
+    answer: raw,
+    replyQuote: raw,
+  };
 }
 
 export function match(text: string, list: Question[]) {
   const result: { raw: string; question?: Question; reply?: Reply }[] = [];
-  for (const part of text.split(/[,;\n]+|\s+(?=\d+\s*(?:\.|[A-D](?:\s|$)))/i)) {
+  for (const part of text.split(
+    /[;\n]+|(?<=\d\s*[.)]?\s*[A-D])\s*,|[,\s]+(?=\d+\s*(?:[.)](?!\d)|[A-D](?:[\s,;]|$)))/i,
+  )) {
     const raw = part.trim();
     if (!raw) continue;
     const number = raw.match(/^([1-9]\d*)/);

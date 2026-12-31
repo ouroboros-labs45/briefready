@@ -66,7 +66,7 @@ it("keeps approved reply evidence after question edits", () => {
   const updated = approve(s, items(s)[4], question!, reply!);
   expect(restore(JSON.stringify(updated))).toEqual(updated);
   expect(copy({ ...updated, questions: [] }, "Brief", "Email")).toContain(
-    "Reply “1A”",
+    "Reply: “1A”",
   );
 });
 it("hides questions for removed items", () =>
@@ -86,15 +86,41 @@ it("preserves the exact answer and reply evidence when assigning a question by h
   const next = approve(s, items(s)[3], question, reply);
   expect(restore(JSON.stringify(next))).toEqual(next);
   expect(copy(next, "Brief", "Email")).toContain(
-    'Client answered: "Friday morning"',
+    "Client answered: “Friday morning”",
   );
+});
+it("reads common reply styles and never cuts the client's own words", () => {
+  const read = (text: string) =>
+    match(text, s.questions).map(({ raw, reply }) => [
+      raw,
+      reply?.optionId,
+      reply?.answer,
+    ]);
+  expect(read("1) a\n2) b").map((r) => r[1])).toEqual(["A", "B"]);
+  expect(read("1A,2B, 3A").map((r) => r[1])).toEqual(["A", "B", "A"]);
+  expect(read("2. by Friday, 10am, 3A").map((r) => r[2])).toEqual([
+    "by Friday, 10am",
+    "I will",
+  ]);
+  expect(read("2 weeks")).toEqual([["2 weeks", undefined, undefined]]);
+});
+it("keeps an answer that starts with a number whole when the user picks its question", () => {
+  const question = s.questions[1];
+  const reply = assign("2 weeks", question)!;
+  expect(reply).toMatchObject({
+    optionId: null,
+    answer: "2 weeks",
+    replyQuote: "2 weeks",
+  });
+  const next = approve(s, items(s)[3], question, reply);
+  expect(restore(JSON.stringify(next))).toEqual(next);
 });
 it("masks Indian phone formats but preserves dates, amounts and short sequences", () => {
   expect(
     mask("98765 43210, +91-98765-43210, 040-12345678, (040) 12345678"),
   ).toBe("[phone], [phone], [phone], [phone]");
   const leave =
-    "15-01-2027, 2027-01-15, 10 000 000, 1 2 3 4 5 6 7, ₹ 1234567890, 1234567890 $, 12345678901234";
+    "15-01-2027, 2027-01-15, 10 000 000, 1 2 3 4 5 6 7, ₹ 1234567890, Rs. 1234567890, 1234567890 $, 12345678901234";
   expect(mask(leave)).toBe(leave);
 });
 it.each(formats)(
@@ -105,7 +131,7 @@ it.each(formats)(
       const next = approve(s, items(s)[5], question!, reply!);
       for (const tab of ["Brief", "Checklist"]) {
         const text = copy(next, tab, format);
-        expect(text).toContain('Client answered: "' + reply!.answer + '"');
+        expect(text).toContain("Client answered: “" + reply!.answer + "”");
         expect(text).toContain("(please check)");
         expect(text).toContain("“work on phones”");
       }

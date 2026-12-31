@@ -138,7 +138,7 @@ export function Questions({ s, update }: Props) {
             return (
               <div key={n} className="open">
                 Unmatched · {raw}
-                {!/^\d/.test(raw) && list.some((q) => assign(raw, q)) && (
+                {list.some((q) => assign(raw, q)) && (
                   <label>
                     Choose a question
                     <select

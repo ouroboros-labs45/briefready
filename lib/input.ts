@@ -10,7 +10,7 @@ export function mask(text: string) {
         if (
           digits.length > 13 ||
           /[0-9]\s*[- ]\s*$/.test(before) ||
-          /\p{Sc}\s*$/u.test(before) ||
+          /(?:\p{Sc}|\b(?:rs|inr|usd)\.?)\s*$/iu.test(before) ||
           /^\s*\p{Sc}/u.test(after)
         )
           return candidate;
