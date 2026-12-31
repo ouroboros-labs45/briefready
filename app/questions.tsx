@@ -1,6 +1,8 @@
 import { useState } from "react";
 import {
   assign,
+  changed,
+  restoreItem,
   approve,
   editQuestion,
   items,
@@ -53,7 +55,18 @@ function QuestionRow({
             </label>
           ))}
           <button className="primary">Save question</button>{" "}
-          <button type="button" onClick={() => setEditing(false)}>
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(false);
+              requestAnimationFrame(() =>
+                document
+                  .getElementById("question-" + q.id)
+                  ?.querySelector("button")
+                  ?.focus(),
+              );
+            }}
+          >
             Cancel
           </button>
         </form>
@@ -90,144 +103,166 @@ function QuestionRow({
   );
 }
 export function Questions({ s, update }: Props) {
-  const [text, setText] = useState("");
+  const text = s.replyDraft ?? "";
+  const setText = (value: string) => update({ ...s, replyDraft: value }, "");
   const list = questions(s);
   const [manual, setManual] = useState<Record<number, string>>({});
-  const matches = match(text, list);
-  function changeQuestions(next: Props["s"], message: string) {
-    if (text.trim()) {
-      setText("");
-      setManual({});
-      update(
-        next,
-        message + ". Paste the reply again to check the new questions.",
-      );
-    } else update(next, message);
-  }
+  const sent = s.snapshot ?? list;
+  const matches = match(text, sent);
   return (
-    <div className="split">
-      <section className="question-list">
-        {list.map((q, index) => (
-          <QuestionRow
-            key={q.id}
-            q={q}
-            index={index}
-            s={s}
-            update={changeQuestions}
-          />
-        ))}
-      </section>
-      <section className="reply">
-        <h2>Client’s reply</h2>
-        <label>
-          Paste their answer
-          <textarea
-            rows={4}
-            value={text}
-            placeholder="1A, 2B, 3A"
-            onChange={(e) => {
-              setText(e.target.value);
-              setManual({});
-            }}
-          />
-        </label>
-        {matches.map(({ raw, question: matched, reply: answer }, n) => {
-          const question = matched ?? list.find((q) => q.id === manual[n]);
-          const reply = answer ?? (question && assign(raw, question));
-          if (!reply || !question)
-            return (
-              <div key={n} className="open">
-                Unmatched · {raw}
-                {list.some((q) => assign(raw, q)) && (
-                  <label>
-                    Choose a question
-                    <select
-                      value={manual[n] ?? ""}
-                      onChange={(e) =>
-                        setManual({ ...manual, [n]: e.target.value })
-                      }
-                    >
-                      <option value="">Choose…</option>
-                      {list.map(
-                        (q, i) =>
-                          assign(raw, q) && (
-                            <option key={q.id} value={q.id}>
-                              {i + 1}. {q.text}
-                            </option>
-                          ),
-                      )}
-                    </select>
-                  </label>
-                )}
-              </div>
-            );
-          const item = items(s).find((i) => i.id === question.itemId)!;
-          const accepted =
-            item.evidence?.question.id === question.id &&
-            item.evidence.reply.replyQuote === raw &&
-            item.evidence.reply.answer === reply.answer;
-          return (
-            <article key={n}>
-              <b>
-                {raw} · {question.text}
-              </b>
-              <p>
-                {reply.optionId && reply.optionId + ". "}
-                {clientAnswer(reply.answer)}
-              </p>
-              {accepted ? (
-                <strong
-                  tabIndex={-1}
-                  ref={(node) => {
-                    if (node && document.activeElement === document.body)
-                      node.focus();
-                  }}
-                >
-                  Approved
-                </strong>
-              ) : (
-                <>
-                  {item.value && (
-                    <div>
-                      Current · {valueOf(item)}{" "}
-                      {item.label === "decision" && "· Decided by you"}
-                      {evidenceLines(item).map((line, i) => (
-                        <blockquote key={i}>{line}</blockquote>
-                      ))}
-                    </div>
-                  )}
-                  <button
-                    onClick={() =>
-                      update(
-                        approve(s, item, question, reply),
-                        "Answer approved",
-                      )
-                    }
-                  >
-                    {item.value ? "Use reply" : "Approve answer"}
-                  </button>
-                  {item.value && (
-                    <button
-                      onClick={() => {
-                        setManual({});
-                        setText(
-                          matches
-                            .filter((_, i) => i !== n)
-                            .map((m) => m.raw)
-                            .join(", "),
-                        );
-                        document.querySelector("textarea")?.focus();
+    <>
+      <a
+        className="reply-link"
+        href="#reply"
+        onClick={() => document.getElementById("reply")?.focus()}
+      >
+        Got a reply?
+      </a>
+      {changed(s) && (
+        <p>
+          <span>
+            Changed since you copied. Replies still match the copied version.
+          </span>{" "}
+          Copy questions again to use this list.
+        </p>
+      )}
+      <div className="split">
+        <section className="question-list">
+          {list.map((q, index) => (
+            <QuestionRow key={q.id} q={q} index={index} s={s} update={update} />
+          ))}
+        </section>
+        <section className="reply">
+          <h2>Client’s reply</h2>
+          <label>
+            Paste their answer
+            <textarea
+              id="reply"
+              rows={4}
+              value={text}
+              placeholder="1A, 2B, 3A"
+              onChange={(e) => {
+                setText(e.target.value);
+                setManual({});
+              }}
+            />
+          </label>
+          {matches.map(
+            ({ raw, question: matched, reply: answer, unclear }, n) => {
+              const question = matched ?? sent.find((q) => q.id === manual[n]);
+              const reply = answer ?? (question && assign(raw, question));
+              if (!reply || !question)
+                return (
+                  <div key={n}>
+                    <p className="open">
+                      {unclear ? "Not a clear answer" : "Unmatched"} · {raw}
+                    </p>
+                    {sent.some((q) => assign(raw, q)) && (
+                      <label>
+                        Choose a question
+                        <select
+                          value={manual[n] ?? ""}
+                          onChange={(e) =>
+                            setManual({ ...manual, [n]: e.target.value })
+                          }
+                        >
+                          <option value="">Choose…</option>
+                          {sent.map(
+                            (q, i) =>
+                              assign(raw, q) && (
+                                <option key={q.id} value={q.id}>
+                                  {i + 1}. {q.text}
+                                </option>
+                              ),
+                          )}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                );
+              const deleted = s.deleted.includes(question.itemId);
+              const item = items(restoreItem(s, question.itemId)).find(
+                (i) => i.id === question.itemId,
+              )!;
+              const accepted =
+                item.evidence?.question.id === question.id &&
+                item.evidence.reply.replyQuote === raw &&
+                item.evidence.reply.answer === reply.answer;
+              return (
+                <article key={n}>
+                  <b>
+                    {raw} · {question.text}
+                  </b>
+                  <p>
+                    {reply.optionId && reply.optionId + ". "}
+                    {clientAnswer(reply.answer)}
+                  </p>
+                  {deleted ? (
+                    <>
+                      <p>This item was deleted.</p>
+                      <button
+                        onClick={() =>
+                          update(restoreItem(s, item.id), "Item restored")
+                        }
+                      >
+                        Restore item
+                      </button>
+                    </>
+                  ) : accepted ? (
+                    <strong
+                      tabIndex={-1}
+                      ref={(node) => {
+                        if (node && document.activeElement === document.body)
+                          node.focus();
                       }}
                     >
-                      Keep current
-                    </button>
+                      Approved
+                    </strong>
+                  ) : (
+                    <>
+                      {item.value && (
+                        <div>
+                          Current · {valueOf(item)}{" "}
+                          {item.label === "decision" && "· Decided by you"}
+                          {evidenceLines(item).map((line, i) => (
+                            <blockquote key={i}>{line}</blockquote>
+                          ))}
+                        </div>
+                      )}
+                      <button
+                        onClick={() =>
+                          update(
+                            approve(s, item, question, reply),
+                            "Answer approved",
+                          )
+                        }
+                      >
+                        {item.value ? "Use reply" : "Approve answer"}
+                      </button>
+                      {item.value && (
+                        <button
+                          onClick={() => {
+                            setManual({});
+                            setText(
+                              matches
+                                .filter((_, i) => i !== n)
+                                .map((m) => m.raw)
+                                .join(", "),
+                            );
+                            document.querySelector("textarea")?.focus();
+                          }}
+                        >
+                          Keep current
+                        </button>
+                      )}
+                    </>
                   )}
-                </>
-              )}
-            </article>
-          );
-        })}
-      </section>
-    </div>
+                </article>
+              );
+            },
+          )}
+        </section>
+      </div>
+    </>
   );
 }
