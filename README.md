@@ -29,6 +29,22 @@ On the free tier, Google may use message text to improve its products and people
 
 ## How it works
 
+```mermaid
+flowchart LR
+  A[Client message] --> B[Split into numbered sentences]
+  B --> C[Gemini proposes facts with quotes]
+  C --> D{Quote found in the client's own lines?}
+  D -- no --> X[Rejected]
+  D -- yes --> E{Numbers, names, exclusions and corrections agree?}
+  E -- no --> U[Unclear]
+  E -- yes --> F[Gemini checks claim against quote]
+  F -- not supported --> U
+  F -- supported --> G[Confirmed, waits for your OK]
+  U --> Q[Ranked questions]
+  M[Code lists what nobody mentioned] --> Q
+```
+
+
 1. Code splits the message into numbered spans with UTF-16 offsets. A client selected by name takes precedence. Gemini reads the message as data, identifies an ambiguous speaker when possible and proposes facts, vague words and relevant decisions.
 2. Code verifies exact client quotes, checks quantities and qualifiers, and adds open decisions for the kind of work. Gemini reviews each claim against its quotes and the full client sentences, then suggests readings and questions.
 3. Code ranks distinct decisions by impact and effort, adds the open choice and validates the review with `lib/contract.ts`. You decide what to accept.
@@ -43,9 +59,48 @@ Speaker, name, quantity and date detection use heuristics. A single named sender
 
 Use `--file /tmp/cases.json` to add cases stored outside the checkout. The JSON maps case names to strings or objects with `text`, optional `client` and optional `labels`. Labels can include `confirmed`, `unsupported` and `missing` lists of expected claims or decision keys, and a `firstQuestion` decision key. Matching is case-insensitive. Without an explicit unsupported list, confirmed items outside the expected list count as unsupported. The script prints counts and denominators and writes results to a private temporary directory outside the checkout. Comparisons cover source, item labels and the first question decision.
 
+## Where things are
+
+| Path | Job |
+| --- | --- |
+| `lib/contract.ts` | The rules a review must meet. A quote that is not in the client's words fails here. |
+| `lib/split.ts` | Sentences, chat speakers, email headings |
+| `lib/server/check.ts`, `claims.ts`, `details.ts`, `qualifiers.ts` | Checks on every proposed fact |
+| `lib/server/read.ts`, `second.ts`, `model.ts` | The two Gemini stages |
+| `lib/server/rank.ts`, `fallback.ts` | Open decisions, question order, reviews without AI |
+| `lib/state.ts`, `lib/output.ts`, `app/` | Approval, reply rounds, copied text, screens |
+| `tests/` | Unit tests and browser walks |
+
+## Privacy
+
+There is no account and no database. The server passes the message to Gemini and does not store or log its text. Your draft and review stay in this browser's local storage until you choose Delete. Masking of emails and phone numbers is on by default and runs in the browser before sending. It does not hide names or addresses.
+
+## Accessibility
+
+Browser tests cover screen sizes from 360 to 1280 pixels, focus and labels. Status is always written in words as well as colour. We have not tested with a real screen reader, or in Safari or Firefox.
+
+## Known limits
+
+- When the quote is in Hindi or Hinglish, code cannot match English scope words such as "gallery" against it. Gemini's second check guards those claims.
+- Later corrections are caught when they change a number or a day and use words such as "actually" or "instead". Other changes of mind depend on Gemini.
+- Without Gemini, nothing is confirmed. You get the client's details as quotes, and standard questions.
+- It reads text only. Paste what matters from images, voice notes or PDFs.
+
+## Changed since our Round 1 plan
+
+- We use Gemini's free tier, so the start screen warns against pasting private details.
+- One second call checks support and suggests both readings and questions. Separate calls would use up the free limit sooner.
+
+## Next
+
+1. Results on more real client messages, including the misses
+2. Rate limits shared between servers
+3. A link the client can answer from, in place of pasted replies
+
 ## Tools and disclosure
 
 - Started from `create-next-app` 16 on 31 Dec 2026. No earlier project code is used.
 - Libraries: Next.js, React, Tailwind CSS, Zod, Vitest, Playwright, Prettier, ESLint, TypeScript.
+- Service: Google Gemini API.
 - Fonts: Figtree and Young Serif, under the licences in `app/fonts`.
 - AI coding tools: Claude, OpenAI Codex and Google Antigravity help write, test and review the code. The team decides, checks and is responsible for all of it.
