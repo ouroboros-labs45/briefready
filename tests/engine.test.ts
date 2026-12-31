@@ -12,7 +12,7 @@ const fact = {
   topic: "Logo",
   spanId: "S2",
   quote: "I will send the logo",
-  claim: "I will send the logo",
+  claim: "The client will send the logo",
   decision: "content",
 };
 const data = {
@@ -154,8 +154,8 @@ it("rejects duplicate checks and unsupported claims", async () => {
 it("uses templates when the second call times out", async () => {
   fake(data).mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"));
   const result = await review(text);
-  expect(result.items[0].support).toBe("unchecked");
-  expect(result.questions).toHaveLength(4);
+  expect(result.items[0].support).toBe("weak");
+  expect(result.questions).toHaveLength(5);
   expect(result.questions[0].options.at(-1)?.text).toBe(
     "Something else / not sure",
   );
@@ -170,7 +170,7 @@ it("tries the three models on quota exhaustion", async () => {
     "gemini-3.5-flash-lite:generateContent",
   ]);
 });
-it.each(["broken", "empty", "500"])("retries %s once", async (kind) => {
+it.each(["broken", "empty", "500"])("does not retry %s", async (kind) => {
   const fetch = vi
     .fn()
     .mockImplementation(() =>
@@ -182,7 +182,7 @@ it.each(["broken", "empty", "500"])("retries %s once", async (kind) => {
     );
   vi.stubGlobal("fetch", fetch);
   expect((await review(text)).source).toBe("fallback");
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 it("accepts 20,000 characters and rejects oversized or invalid requests", async () => {
   vi.stubEnv("GEMINI_API_KEY", "");
@@ -201,7 +201,7 @@ it("accepts 20,000 characters and rejects oversized or invalid requests", async 
   expect((await post(" ")).status).toBe(400);
   expect((await post("x".repeat(140000))).status).toBe(413);
 });
-it("keeps distinct features, strips vague words and rejects invented details", async () => {
+it("keeps distinct features, rejects vague words and rejects invented details", async () => {
   const facts = [
     {
       ...fact,
@@ -248,11 +248,11 @@ it("keeps distinct features, strips vague words and rejects invented details", a
   const result = await review("A simple website. A menu. No payments.");
   expect(
     result.items.filter((i) => i.label === "confirmed").map((i) => i.claim),
-  ).toEqual(["A website", "A menu", "No payments"]);
+  ).toEqual(["A menu", "No payments"]);
   expect(result.vague[0].quote.text).toBe("simple");
-  expect(result.items.filter((i) => i.label === "unclear")).toHaveLength(4);
+  expect(result.items.filter((i) => i.label === "unclear")).toHaveLength(5);
 });
-it("uses only relevant decisions and ranks them by effort", async () => {
+it("unions baseline and relevant decisions and ranks them by effort", async () => {
   fake({
     ...data,
     relevant: ["budget", "goal", "pages", "features"],
@@ -263,7 +263,8 @@ it("uses only relevant decisions and ranks them by effort", async () => {
     "goal",
     "features",
     "pages",
-    "budget",
+    "deadline",
+    "content",
   ]);
 });
 it("switches on 503 and rejects unsafe question drafts", async () => {
@@ -350,5 +351,352 @@ it("lets a client say ignore the previous message", () => {
   expect(review.items[0]).toMatchObject({
     label: "confirmed",
     claim: "5 pages",
+  });
+});
+
+it("uses the selected client across continuation lines, including fallback", async () => {
+  const message =
+    "Asha: bhai site jaldi chahiye\nNo checkout\nJai: Friday?\nDeadline Monday";
+  expect(split(message).names).toEqual(["Asha", "Jai"]);
+  const post = (client: string) =>
+    POST(
+      new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify({ text: message, client }),
+      }),
+    );
+  fake(
+    {
+      ...data,
+      client: "Jai",
+      facts: [
+        {
+          ...fact,
+          spanId: "S2",
+          quote: "No checkout",
+          claim: "No checkout",
+          decision: "features",
+        },
+      ],
+    },
+    { ...second, checks: [{ id: "features", support: "supported" }] },
+  );
+  const model = Review.parse(await (await post("Asha")).json());
+  expect(model.items[0].claim).toBe("No checkout");
+  expect(model.spans.map((s) => s.speaker)).toEqual([
+    "client",
+    "client",
+    "builder",
+    "builder",
+  ]);
+  vi.stubEnv("GEMINI_API_KEY", "");
+  const local = Review.parse(await (await post("Asha")).json());
+  expect(local.items.find((i) => i.id === "deadline")).toMatchObject({
+    label: "unclear",
+    quotes: [{ text: "jaldi" }],
+  });
+  expect(local.items.find((i) => i.id === "features")).toMatchObject({
+    label: "unclear",
+    quotes: [{ text: "No checkout" }],
+  });
+  expect((await post("Other")).status).toBe(400);
+});
+
+it("keeps unknown stamped senders and unassigned chat prefixes out of client evidence", () => {
+  const chat = split(
+    "Intro\n[31/12/26, 21:14] Riya: Website\nNo checkout\n[31/12/26, 21:15] Jai: Yes\n[31/12/26, 21:16] Unknown notice",
+  );
+  chat.identify("Riya");
+  expect(chat.spans.map((s) => s.speaker)).toEqual([
+    "builder",
+    "client",
+    "client",
+    "builder",
+    "builder",
+  ]);
+});
+
+it("uses the worked example and sends ordered client context with quote IDs", async () => {
+  const fetch = fake(data);
+  await review(text);
+  expect(fetch.mock.calls[0][1].body).toContain("nahi");
+  const body = JSON.parse(fetch.mock.calls[1][1].body);
+  const context = JSON.parse(body.contents[0].parts[0].text.split("\n")[1]);
+  expect(context.spans.map((s: { id: string }) => s.id)).toEqual([
+    "S1",
+    "S2",
+    "S4",
+    "S5",
+  ]);
+  expect(context.items[0].quotes).toEqual([{ spanId: "S2", text: fact.quote }]);
+  expect(context.spans[2].text).toBe("No online payment!");
+});
+
+function extract(message: string, quote: string, claim: string) {
+  return check(message, split(message).spans, {
+    ...data,
+    facts: [
+      {
+        ...fact,
+        spanId: "S1",
+        quote,
+        claim,
+        decision: "features",
+        section: "features",
+      },
+    ],
+  }).items[0];
+}
+it.each([
+  ["No checkout", "checkout"],
+  ["Don't add checkout", "checkout"],
+  ["checkout nahi chahiye", "checkout"],
+  ["checkout नहीं चाहिए", "checkout"],
+  ["बिना भुगतान", "भुगतान"],
+  ["checkout only if approved", "checkout"],
+  ["Use a form instead of checkout", "checkout"],
+  ["No payment, just a menu", "payment"],
+])(
+  "widens clipped evidence in %s and rejects reversed polarity",
+  (message, quote) => {
+    const item = extract(message, quote, "Include checkout");
+    expect(item.label).toBe("unclear");
+    expect(item.quotes[0].text).toBe(message.split(",")[0]);
+  },
+);
+it("keeps negation and ignores conversational no problem", () => {
+  expect(extract("No checkout", "checkout", "No checkout")).toMatchObject({
+    label: "confirmed",
+    quotes: [{ text: "No checkout" }],
+  });
+  expect(
+    extract(
+      "No problem, build the shop page",
+      "build the shop page",
+      "Build the shop page",
+    ).label,
+  ).toBe("confirmed");
+});
+it.each([
+  ["five", "5"],
+  ["teen", "3"],
+  ["das", "10"],
+  ["पाँच", "5"],
+  ["dhai", "2.5"],
+  ["do lakh", "200000"],
+  ["das hazaar", "10000"],
+])("checks quantities across scripts and digits for %s", (word, number) => {
+  expect(
+    extract(word + " pages", word + " pages", number + " pages").label,
+  ).toBe("confirmed");
+  expect(extract("2 pages", "2 pages", word + " pages").label).toBe("unclear");
+});
+it("does not rewrite first person or infer names from capitals", () => {
+  expect(
+    extract(
+      "I will send the logo",
+      "I will send the logo",
+      "I will send the logo",
+    ).claim,
+  ).toBeNull();
+  expect(
+    extract("Use the logo", "Use the logo", "Logo for Anita").claim,
+  ).toBeNull();
+  expect(
+    extract("Use the logo", "Use the logo", "Logo for anita").claim,
+  ).toBeNull();
+  expect(
+    extract("Use the logo", "Use the logo", "Logo for the client").claim,
+  ).toBe("Logo for the client");
+});
+it("keeps the content gap open after a logo offer", async () => {
+  fake({ ...data, relevant: [] });
+  const result = await review(text);
+  expect(result.items.find((i) => i.id === "content")?.claim).toBe(fact.claim);
+  expect(
+    result.items.some(
+      (i) => i.label === "missing" && /text.*photos/i.test(i.topic),
+    ),
+  ).toBe(true);
+  expect(result.items.some((i) => i.id === "done")).toBe(true);
+});
+it("asks once per decision, even for secondary items", async () => {
+  fake({
+    ...data,
+    facts: [],
+    unclear: ["menu", "checkout"].map((quote) => ({
+      ...fact,
+      spanId: "S1",
+      quote,
+      topic: quote,
+      decision: "features",
+    })),
+  });
+  const result = await review("menu and checkout");
+  const features = result.items.filter((i) => i.label === "unclear");
+  expect(features).toHaveLength(2);
+  expect(
+    result.questions.filter((q) => features.some((i) => i.id === q.itemId)),
+  ).toHaveLength(1);
+});
+it.each([
+  ["Logo design", "handoff", "editable"],
+  ["Campus event tool", "attendance", "check-in"],
+  ["Website", "pages", "pages"],
+  ["Write a report", "deliverable", "finished"],
+])("offers distinct template readings for %s", async (message, id, term) => {
+  vi.stubEnv("GEMINI_API_KEY", "");
+  const result = await review(message);
+  expect(
+    result.items.find((i) => i.id === id)?.readings?.ceiling.toLowerCase(),
+  ).toContain(term);
+  expect(
+    result.items.find((i) => i.id === "style")?.readings?.ceiling ?? "",
+  ).not.toMatch(/pages?/i);
+});
+it("detects fallback kind and dates only from the client's lines", async () => {
+  vi.stubEnv("GEMINI_API_KEY", "");
+  const result = await review(
+    "Client: Need a flyer. Deadline Friday.\nMe: Website and checkout.",
+  );
+  expect(result.items.find((i) => i.id === "deadline")).toMatchObject({
+    label: "unclear",
+    quotes: [{ text: "Deadline Friday." }],
+  });
+  expect(result.items.some((i) => i.id === "handoff")).toBe(true);
+  expect(result.items.some((i) => i.id === "pages")).toBe(false);
+});
+it("switches on model 404 without retrying other errors", async () => {
+  const fetch = fake(data).mockRejectedValueOnce(new Error("bad"));
+  fetch
+    .mockReset()
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(reply(data))
+    .mockResolvedValueOnce(reply(second));
+  expect((await review(text)).source).toBe("model");
+  expect(fetch.mock.calls[1][0]).toContain("gemini-3.6-flash");
+});
+
+it("shares one deadline across switches and stops on an expired signal", async () => {
+  const expired = AbortSignal.abort();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(expired);
+  const fetch = fake(data);
+  try {
+    expect((await review(text)).source).toBe("fallback");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(timeout).toHaveBeenCalledWith(20000);
+  } finally {
+    timeout.mockRestore();
+  }
+});
+it("keeps a single open decision when all other baseline decisions are answered", async () => {
+  const facts = ["goal", "pages", "features", "content", "deadline"].map(
+    (decision, index) => ({
+      ...fact,
+      decision,
+      spanId: "S" + (index + 1),
+      quote: "Website",
+      claim: "Website",
+    }),
+  );
+  fake(
+    { ...data, relevant: [], facts },
+    {
+      ...second,
+      checks: facts.map(({ decision }) => ({
+        id: decision,
+        support: "supported",
+      })),
+    },
+  );
+  const result = await review("Website. Website. Website. Website. Website.");
+  expect(result.questions.map((q) => q.itemId)).toEqual(["done"]);
+});
+it("rejects page count changes in style questions and readings", async () => {
+  fake(
+    {
+      ...data,
+      website: false,
+      relevant: ["style"],
+      facts: [],
+      unclear: [{ ...fact, spanId: "S1", quote: "modern", decision: "style" }],
+    },
+    {
+      ...second,
+      readings: [{ id: "style", floor: "One page", ceiling: "Multiple pages" }],
+      questions: [
+        {
+          id: "style",
+          question: "Which style?",
+          choices: ["One page", "Many pages"],
+        },
+      ],
+    },
+  );
+  const result = await review("A modern flyer.");
+  expect(result.items.find((i) => i.id === "style")?.readings).toBeNull();
+  expect(
+    result.questions.find((q) => q.itemId === "style")?.options[0].text,
+  ).toBe("Clean and minimal");
+});
+it("rejects shortened URLs, invented currencies and mismatched numbers", () => {
+  for (const [quote, claim] of [
+    ["https://example.org/shop", "https://example.org"],
+    ["Rs. 500", "₹500"],
+    ["5.5 pages", "5 pages"],
+    ["₹5,000", "₹5"],
+    ["five pages", "six pages"],
+  ]) {
+    expect(extract(quote, quote, claim).label).toBe("unclear");
+  }
+});
+it("does not take an English auxiliary verb as a Hindi quantity", () => {
+  expect(extract("Do not add checkout", "checkout", "No checkout").label).toBe(
+    "confirmed",
+  );
+  expect(
+    extract("Do not add checkout", "checkout", "No 2 checkout options").label,
+  ).toBe("unclear");
+});
+it("keeps unrecognised senders out even when a chat names a client", () => {
+  const chat = split(
+    "Client: Website\nUnknown: I can finish on Friday\nMe: OK",
+  );
+  expect(chat.spans[1].speaker).toBe("builder");
+});
+
+it("does not treat an unknown stamped sender as a client", () => {
+  const { spans } = split("[31/12/26, 21:14] Unknown: Deadline Friday");
+  expect(spans[0].speaker).toBe("builder");
+});
+it("leaves photos open when a client supplies only text and a logo", async () => {
+  const quote = "I will send the logo and text";
+  fake({
+    ...data,
+    facts: [
+      {
+        ...fact,
+        spanId: "S1",
+        quote,
+        claim: "The client will send the logo and text",
+      },
+    ],
+  });
+  const result = await review(quote);
+  expect(result.items.find((i) => i.id === "copy")).toMatchObject({
+    label: "missing",
+    topic: "Who supplies photos",
+  });
+});
+it("keeps vague style and calendar dates visible in local fallback", async () => {
+  vi.stubEnv("GEMINI_API_KEY", "");
+  const result = await review("Need a modern site. 15 January.");
+  expect(result.items.find((i) => i.id === "style")).toMatchObject({
+    label: "unclear",
+    quotes: [{ text: "modern" }],
+  });
+  expect(result.items.find((i) => i.id === "deadline")).toMatchObject({
+    label: "unclear",
+    quotes: [{ text: "15 January." }],
   });
 });
