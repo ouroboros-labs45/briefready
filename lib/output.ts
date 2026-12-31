@@ -43,8 +43,15 @@ export function groups(s: State, checklist = false) {
     );
 }
 function checklistGroup(i: Item) {
-  const text =
-    i.topic + " " + i.value + " " + i.quotes.map((q) => q.text).join(" ");
+  // A quote can hold more than its point, so read it only while the point is open.
+  const text = (
+    i.topic +
+    " " +
+    (i.value || i.quotes.map((q) => q.text).join(" "))
+  ).replace(
+    /\b(?:no|not) (?:more|less|later|earlier) than\b|\bno (?:problem|worries|issues?)\b/gi,
+    "",
+  );
   if (
     /\b(?:no|exclude[ds]?|without|not included|not needed|not required|out of scope|do not|don’t|don't|skip|nahi|nahin)\b|नहीं/i.test(
       text,

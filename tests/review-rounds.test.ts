@@ -160,3 +160,18 @@ it("does not claim a fallback prompt was never mentioned", () => {
   expect(copy(next, "Brief", "Email")).not.toContain("not mentioned");
   expect(copy(next, "Checklist", "Email")).toContain("Check manually");
 });
+
+it("files a spending limit under limits, not exclusions", () => {
+  const next = change(
+    s,
+    items(s)[3],
+    "decision",
+    "Budget",
+    "No more than 15,000",
+    "",
+  )!;
+  const title = groups(next, true).find((g) =>
+    g.items.some((i) => i.value === "No more than 15,000"),
+  )?.title;
+  expect(title).not.toBe("Not included");
+});

@@ -1,4 +1,6 @@
 import type { BriefItem, Question, Section } from "../contract";
+import { negative } from "./qualifiers";
+import { fixedDate } from "./dates";
 
 // Rough counts of dependent decisions and relative effort (1–3).
 // Ties retain table order. Each question asks for one decision.
@@ -19,7 +21,7 @@ export const table: Record<string, Decision> = {
     5,
     3,
     "What should visitors do first?",
-    "Find information",
+    "Read about us",
     "Contact us",
     "The goal guides pages, features and copy.",
   ],
@@ -38,19 +40,29 @@ export const table: Record<string, Decision> = {
     "Features",
     4,
     3,
-    "Which tools should the site include?",
-    "Static content only",
-    "An interactive form",
+    "What should people be able to do on the site?",
+    "Only read and look",
+    "Send a form or use a tool",
     "Interactive features affect development time.",
+  ],
+  exclusions: [
+    "features",
+    "Not included",
+    2,
+    2,
+    "Should anything else be left out?",
+    "Only what I mentioned",
+    "More, which I’ll list",
+    "Clear limits prevent extra work later.",
   ],
   size: [
     "features",
     "Size or quantity",
     4,
     3,
-    "How much work do you need?",
-    "One item",
-    "A set of items",
+    "How many pieces do you need?",
+    "Just one",
+    "Several, or different sizes",
     "Quantity drives the workload.",
   ],
   pages: [
@@ -184,6 +196,48 @@ export const table: Record<string, Decision> = {
     "This defines handover.",
   ],
 };
+/** Smaller and larger ways to read an open point, for the builder. Never facts. */
+const readings: Record<string, [string, string]> = {
+  goal: ["Show the basic information", "Bring in enquiries as well"],
+  deliverable: ["A short first version", "A finished, complete version"],
+  features: ["Information only", "Forms or other tools as well"],
+  exclusions: [
+    "Leave out only what was named",
+    "Leave out related work as well",
+  ],
+  attendance: ["A list of names", "A list with check-in at the event"],
+  copy: ["Client sends ready material", "You prepare the missing material"],
+  content: ["Client sends ready material", "You write and find the material"],
+  deadline: [
+    "A smaller first version, sooner",
+    "The full work, with more time",
+  ],
+  budget: [
+    "Only the essentials, within a limit",
+    "The full scope, after an estimate",
+  ],
+  hosting: ["Client has it ready", "You set it up"],
+  approval: ["One person decides", "Several people need to agree"],
+  done: ["Work handed over for review", "Work launched and approved"],
+};
+/** When the client already gave a detail, ask about that detail instead of starting over. */
+const followUps: Record<string, [string, string[]]> = {
+  deliverable: [
+    "Is that all you need?",
+    ["Yes, only that", "No, a few more things"],
+  ],
+  deadline: ["Can the date move?", ["No, it is fixed", "Yes, a little"]],
+  budget: [
+    "Is that the most you want to spend?",
+    ["Yes, that is the limit", "It can go up a little"],
+  ],
+  size: ["Is that number final?", ["Yes", "It may go up"]],
+  pages: ["Is that number of pages final?", ["Yes", "It may go up"]],
+  features: [
+    "Do you need anything beyond that?",
+    ["No, only that", "Yes, I’ll list more"],
+  ],
+};
 export const baselines = {
   website: ["goal", "pages", "features", "content", "deadline", "done"],
   design: [
@@ -211,14 +265,14 @@ export type Decisions = Map<string, string>;
 
 export function kindOf(text: string, website = false): Kind {
   if (
-    /\b(?:campus|rsvp|attendance|event (?:tool|app|registration|portal)|check[- ]?in)\b|उपस्थिति/i.test(
+    /\b(?:rsvp|attendance|check[- ]?in|(?:event|fest|campus|college)\b.{0,30}\b(?:tool|app|portal|registrations?))\b|उपस्थिति/i.test(
       text,
     )
   )
     return "campus";
   if (
     website ||
-    /\b(?:web(?:site|page)?|site|landing page|e-?commerce|wordpress|shopify)\b|वेबसाइट|वेबपेज/i.test(
+    /\b(?:web(?:site|page)?|site|landing page|e-?commerce|wordpress|shopify|contact form|registration (?:page|form)|home ?page)\b|वेबसाइट|वेबपेज/i.test(
       text,
     )
   )
@@ -229,6 +283,14 @@ export function kindOf(text: string, website = false): Kind {
     )
   )
     return "design";
+  if (/\b(?:campus|fest|event)\b/i.test(text)) return "campus";
+  if (
+    /\b\d+[- ]pages?\b/i.test(text) &&
+    !/\b(?:report|e-?book|book|pdf|document|assignment|article|essay|thesis|slides?|ppt|presentation)\b/i.test(
+      text,
+    )
+  )
+    return "website";
   return "general";
 }
 
@@ -250,7 +312,43 @@ export function rank(items: BriefItem[], decisions: Decisions) {
     .slice(0, 5);
 }
 
+function given(item: BriefItem, key: string) {
+  const said = item.quotes[0]?.text ?? "";
+  if (
+    !Object.hasOwn(followUps, key) ||
+    item.quotes.length !== 1 ||
+    said.length > 120
+  )
+    return false;
+  if (key === "features" || key === "deliverable") return !negative.test(said);
+  if (key === "deadline") return fixedDate.test(said);
+  return /\p{N}|\blakh\b/iu.test(said);
+}
+
+export function readingsFor(item: BriefItem, decisions: Decisions, kind: Kind) {
+  const key = decisions.get(item.id) ?? "";
+  // Stay consistent with a detail the client already gave.
+  if (key !== "deadline" && given(item, key))
+    return {
+      floor: "Exactly what the message says",
+      ceiling: "That, with room to add more",
+    };
+  const { choices } = template({ ...item, quotes: [] }, decisions, kind);
+  const [floor, ceiling] =
+    kind === "campus" && (key === "features" || key === "goal")
+      ? choices
+      : (readings[key] ?? choices);
+  return { floor, ceiling };
+}
+
 export function template(item: BriefItem, decisions: Decisions, kind: Kind) {
+  const key = decisions.get(item.id) ?? "";
+  if (given(item, key))
+    return {
+      text: `You wrote “${item.quotes[0].text.replace(/[.\s]+$/, "")}”. ${followUps[key][0]}`,
+      choices: followUps[key][1],
+      why: table[key][7],
+    };
   const row = table[decisions.get(item.id) ?? ""];
   const text = row?.[4] ?? "What do you need for " + item.topic + "?";
   const choices = row

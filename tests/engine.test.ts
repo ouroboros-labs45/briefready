@@ -1,3 +1,5 @@
+import { fallback } from "../lib/server/fallback";
+import { kindOf } from "../lib/server/rank";
 import { it, expect, vi, afterEach, beforeEach } from "vitest";
 import { review } from "../lib/server/review";
 import { split } from "../lib/split";
@@ -395,7 +397,7 @@ it("uses the selected client across continuation lines, including fallback", asy
     label: "unclear",
     quotes: [{ text: "jaldi" }],
   });
-  expect(local.items.find((i) => i.id === "features")).toMatchObject({
+  expect(local.items.find((i) => i.id === "exclusions")).toMatchObject({
     label: "unclear",
     quotes: [{ text: "No checkout" }],
   });
@@ -699,4 +701,79 @@ it("keeps vague style and calendar dates visible in local fallback", async () =>
     label: "unclear",
     quotes: [{ text: "15 January." }],
   });
+});
+
+it.each([
+  [
+    "Fest ke liye registration page chahiye. 500 log aayenge.",
+    "size",
+    "500 log",
+    "Is that number final?",
+  ],
+  [
+    "We need: 5 pages, contact form.",
+    "pages",
+    "5 pages",
+    "Is that number of pages final?",
+  ],
+  [
+    "We need: 5 pages, contact form.",
+    "features",
+    "contact form",
+    "Do you need anything beyond that?",
+  ],
+  [
+    "Website chahiye. Budget Rs. 15,000 max.",
+    "budget",
+    "Budget Rs. 15,000 max.",
+    "Is that the most you want to spend?",
+  ],
+  [
+    "Need a logo. Deadline Friday.",
+    "deadline",
+    "Deadline Friday.",
+    "Can the date move?",
+  ],
+])(
+  "asks about a detail the client already gave: %s %s",
+  (message, id, quote, question) => {
+    const result = Review.parse(fallback(message));
+    expect(result.items.find((i) => i.id === id)).toMatchObject({
+      label: "unclear",
+      claim: null,
+      quotes: [{ text: quote }],
+    });
+    const asked = result.questions.find((q) => q.itemId === id);
+    if (asked) expect(asked.text).toContain(question);
+  },
+);
+it("does not suggest against a detail or ask again what was already named", () => {
+  const site = fallback("We need: 5 pages, contact form.");
+  for (const id of ["pages", "features"])
+    expect(site.items.find((i) => i.id === id)?.readings?.floor).toBe(
+      "Exactly what the message says",
+    );
+  const logo = fallback("Need a logo for my cafe.");
+  expect(logo.questions[0].text).toBe(
+    "You wrote “logo”. Is that all you need?",
+  );
+});
+it("keeps exclusions out of features and limits out of exclusions", () => {
+  const logo = fallback("Need a logo for my cafe. No animals please.");
+  expect(logo.items.find((i) => i.id === "exclusions")?.quotes[0].text).toBe(
+    "No animals please.",
+  );
+  expect(logo.items.some((i) => i.id === "features")).toBe(false);
+  const capped = fallback("Website chahiye. Budget no more than Rs 15,000.");
+  expect(capped.items.some((i) => i.id === "exclusions")).toBe(false);
+  expect(capped.items.find((i) => i.id === "budget")?.label).toBe("unclear");
+});
+it.each([
+  ["Fest ke liye registration page", "campus"],
+  ["5 pages, contact form", "website"],
+  ["Company registration website", "website"],
+  ["A poster for the college fest", "design"],
+  ["Write a 5 page report", "general"],
+])("recognises the kind of work in %s", (message, kind) => {
+  expect(kindOf(message)).toBe(kind);
 });

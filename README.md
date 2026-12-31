@@ -19,13 +19,21 @@ Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY` to use Gemini. Leav
 
 On the free tier, Google may use message text to improve its products and people may read it. Leave out private details. The review stays in your browser.
 
+## Try it
+
+1. Paste a client's message, or open one of three examples written by hand: a bakery website, a design email and a Hinglish campus chat.
+2. If a chat has several people, choose the client. Other people's lines never count as evidence.
+3. Check each quote and approve the claim. Until you do, it reads "Confirmed · needs your OK" and copies as "not approved yet".
+4. Copy the questions for WhatsApp, email or Markdown. Paste the reply, such as `1A 2C`, and approve what it changes. Each round keeps the questions the client actually saw.
+5. Copy the brief or the checklist: what you deliver, what the client provides, limits and dates, what is not included, and when it is done.
+
 ## How it works
 
 1. Code splits the message into numbered spans with UTF-16 offsets. A client selected by name takes precedence. Gemini reads the message as data, identifies an ambiguous speaker when possible and proposes facts, vague words and relevant decisions.
 2. Code verifies exact client quotes, checks quantities and qualifiers, and adds open decisions for the kind of work. Gemini reviews each claim against its quotes and the full client sentences, then suggests readings and questions.
 3. Code ranks distinct decisions by impact and effort, adds the open choice and validates the review with `lib/contract.ts`. You decide what to accept.
 
-Each of the two model stages has a shared 20-second timeout. Only 404, 429 and 503 trigger a switch to another model. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
+Each of the two model stages has a shared 20-second timeout. Only 404, 429 and 503 trigger a switch to another model. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates, budgets, quantities, named features and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
 
 Speaker, name, quantity and date detection use heuristics. A single named sender is treated as the client. Ambiguous chats can lose evidence. A real quote can still be misinterpreted. The rate limit is per process.
 

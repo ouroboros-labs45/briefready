@@ -136,7 +136,7 @@ try {
           .waitFor();
       } else
         await page
-          .getByText("The AI could not read this.", { exact: false })
+          .getByText("Nothing is confirmed yet.", { exact: false })
           .waitFor();
       await page
         .getByRole("button", { name: "Questions", exact: true })
