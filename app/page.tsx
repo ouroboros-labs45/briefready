@@ -1,69 +1,207 @@
-import Image from "next/image";
+"use client";
+import { useState, useEffect, useRef } from "react";
+import { sample } from "@/lib/sample";
+import { getReview } from "@/lib/engine";
+import { mask } from "@/lib/input";
+import { restore, start, type State } from "@/lib/state";
+import { copy, formats } from "@/lib/output";
+import { Brief, ReviewScreen } from "./review";
+import { Questions } from "./questions";
+
+const key = "briefready.v1";
+const tabs = ["Review", "Brief", "Checklist", "Questions"];
+function Start({ open }: { open: (s: State) => void }) {
+  const [input, setInput] = useState("");
+  const [hide, setHide] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  async function submit() {
+    const text = hide ? mask(input) : input;
+    setInput(text);
+    setLoading(true);
+    setError("");
+    try {
+      open(start(await getReview(text)));
+    } catch {
+      setError("We couldn’t review this message. Your text is still here.");
+      setLoading(false);
+    }
+  }
+  return (
+    <form
+      className="start"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <h1>No quote, no fact.</h1>
+      <p>Turn a client’s message into a brief, checklist and questions.</p>
+      <label>
+        Client message
+        <textarea
+          rows={9}
+          placeholder="Paste your client’s request here…"
+          value={input}
+          maxLength={20000}
+          readOnly={loading}
+          onChange={(e) => setInput(e.target.value)}
+        />
+      </label>
+      {input.length >= 18000 && (
+        <small>{20000 - input.length} characters left</small>
+      )}
+      <label className="mask">
+        <input
+          type="checkbox"
+          checked={hide}
+          disabled={loading}
+          onChange={(e) => setHide(e.target.checked)}
+        />
+        Hide emails and phone numbers first
+      </label>
+      <small>
+        We send the message to an AI model to read it. We don’t store it on our
+        servers. Your review stays in this browser.
+      </small>
+      <p role="alert">{error}</p>
+      <div className="actions">
+        <button disabled={loading || !input.trim()} className="primary">
+          {loading ? "Reviewing…" : error ? "Try again" : "Review request"}
+        </button>
+        <button
+          disabled={loading}
+          type="button"
+          onClick={() => open(start(sample))}
+        >
+          Try the bakery example
+        </button>
+      </div>
+    </form>
+  );
+}
 
 export default function Home() {
+  const [s, setState] = useState<State>();
+  const [tab, setTab] = useState("Review");
+  const [status, setStatus] = useState("");
+  const [undo, setUndo] = useState<State>();
+  const [reset, setReset] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const reviewing = Boolean(s);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = restore(localStorage.getItem(key));
+        if (saved) setState(saved);
+      } catch {
+        setStatus("Browser storage unavailable");
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (reviewing) heading.current?.focus();
+    else if (reset) document.querySelector("textarea")?.focus();
+  }, [tab, reviewing, reset]);
+  function update(next: State, message: string) {
+    setUndo(message === "Item deleted" ? s : undefined);
+    if (message === "Item deleted")
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>("aside button")?.focus(),
+      );
+    setState(next);
+    if (message === "Item restored") heading.current?.focus();
+    setStatus(message);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      setStatus("Couldn’t save in this browser");
+    }
+  }
+  function clear() {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      setStatus("Couldn’t delete saved data");
+      return;
+    }
+    setState(undefined);
+    setUndo(undefined);
+    setTab("Review");
+    setReset(reset + 1);
+    setStatus("Saved data deleted");
+  }
+  async function clipboard(format: (typeof formats)[number]) {
+    if (!s) return;
+    try {
+      await navigator.clipboard.writeText(copy(s, tab, format));
+      setStatus(format + " copied");
+    } catch {
+      setStatus("Copy failed. Allow clipboard access and try again.");
+    }
+  }
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+    <main>
+      <header>
+        <strong>BriefReady</strong>
+        {s && <button onClick={clear}>Start over</button>}
+        <button onClick={clear}>Delete saved data</button>
+      </header>
+      {!s ? (
+        <Start key={reset} open={(next) => update(next, "Review ready")} />
+      ) : (
+        <>
+          {s.review.source === "fallback" && (
+            <p role="alert">
+              The AI could not read this. These are standard questions.
+            </p>
+          )}
+          <nav aria-label="Review pages">
+            {tabs.map((name) => (
+              <button
+                key={name}
+                aria-current={tab === name ? "page" : undefined}
+                onClick={() => setTab(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </nav>
+          <div className="row">
+            <h1 ref={heading} tabIndex={-1}>
+              {tab}
+            </h1>
+            {tab !== "Review" && (
+              <div className="actions">
+                {formats.map((f) => (
+                  <button key={f} onClick={() => clipboard(f)}>
+                    Copy {f}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {tab === "Review" ? (
+            <ReviewScreen s={s} update={update} />
+          ) : tab === "Questions" ? (
+            <Questions s={s} update={update} />
+          ) : (
+            <Brief
+              key={tab}
+              s={s}
+              update={update}
+              checklist={tab === "Checklist"}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+          )}
+        </>
+      )}
+      <aside role="status">
+        {status}
+        {undo && (
+          <button onClick={() => update(undo, "Item restored")}>Undo</button>
+        )}
+      </aside>
+    </main>
   );
 }
