@@ -1,17 +1,25 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { sample } from "@/lib/sample";
 import { getReview } from "@/lib/engine";
 import { mask } from "@/lib/input";
-import { restore, start, type State } from "@/lib/state";
+import { copied, restore, start, type State } from "@/lib/state";
 import { copy, formats } from "@/lib/output";
 import { Brief, ReviewScreen } from "./review";
 import { Questions } from "./questions";
 
 const key = "briefready.v1";
+const draftKey = key + ".draft";
 const tabs = ["Review", "Brief", "Checklist", "Questions"];
-function Start({ open }: { open: (s: State) => void }) {
-  const [input, setInput] = useState("");
+function Start({
+  open,
+  input,
+  setInput,
+}: {
+  open: (s: State) => void;
+  input: string;
+  setInput: (value: string) => void;
+}) {
   const [hide, setHide] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -22,8 +30,12 @@ function Start({ open }: { open: (s: State) => void }) {
     setError("");
     try {
       open(start(await getReview(text)));
-    } catch {
-      setError("We couldn’t review this message. Your text is still here.");
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "We couldn’t review this message. Your text is still here.",
+      );
       setLoading(false);
     }
   }
@@ -90,154 +102,267 @@ export default function Home() {
   const [reset, setReset] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewing = Boolean(s);
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      try {
-        const choice = formats.find(
-          (f) => f === localStorage.getItem(key + ".format"),
-        );
-        if (choice) setFormat(choice);
-        const saved = restore(localStorage.getItem(key));
-        if (saved) setState(saved);
-      } catch {
-        setStatus("Browser storage unavailable");
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
+  const [draft, setDraft] = useState("");
+  const [conflict, setConflict] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const last = useRef<string | null>(null);
+  const load = useCallback(() => {
+    try {
+      const raw = localStorage.getItem(key);
+      last.current = raw;
+      const next = restore(raw);
+      setState(next);
+      setDraft(
+        next ? "" : (localStorage.getItem(draftKey) ?? "").slice(0, 20000),
+      );
+      setFormat(
+        formats.find((f) => f === localStorage.getItem(key + ".format")) ??
+          "WhatsApp",
+      );
+      setConflict(false);
+      setUndo(undefined);
+      setStatus("");
+      setTab("Review");
+      setReset((n) => n + 1);
+    } catch {
+      setBlocked(true);
+    }
   }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(load, 0);
+    function external(e: StorageEvent) {
+      if (e.key !== key && e.key !== draftKey && e.key !== null) return;
+      if (
+        document.querySelector(
+          "article form,.split form,.start textarea:focus,.reply textarea:focus",
+        )
+      )
+        setConflict(true);
+      else load();
+    }
+    function warn(e: BeforeUnloadEvent) {
+      if (
+        document.querySelector(".split form") ||
+        document.querySelector("article form")
+      )
+        e.preventDefault();
+    }
+    window.addEventListener("storage", external);
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("storage", external);
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [load]);
   useEffect(() => {
     if (reviewing) heading.current?.focus();
     else if (reset) document.querySelector("textarea")?.focus();
   }, [tab, reviewing, reset]);
   function update(next: State, message: string) {
-    setUndo(message === "Item deleted" ? s : undefined);
-    if (message === "Item deleted")
+    const reversible = [
+      "Item deleted",
+      "Question removed",
+      "Word dismissed",
+    ].includes(message);
+    setUndo(reversible ? s : undefined);
+    if (reversible)
       requestAnimationFrame(() =>
-        document.querySelector<HTMLElement>("aside button")?.focus(),
+        document.querySelector<HTMLElement>("[role=status] button")?.focus(),
       );
     setState(next);
     if (message === "Item restored") heading.current?.focus();
     setStatus(message);
+    persist(next, "");
+  }
+  function persist(next: State | undefined, text: string, force = false) {
+    if (blocked) return;
     try {
-      localStorage.setItem(key, JSON.stringify(next));
+      if (!force && (conflict || localStorage.getItem(key) !== last.current)) {
+        setConflict(true);
+        return;
+      }
+      if (next) {
+        const raw = JSON.stringify(next);
+        localStorage.setItem(key, raw);
+        last.current = raw;
+        localStorage.removeItem(draftKey);
+      } else {
+        localStorage.setItem(draftKey, text);
+        localStorage.removeItem(key);
+        last.current = null;
+      }
     } catch {
-      setStatus("Couldn’t save in this browser");
+      setBlocked(true);
     }
   }
   function clear() {
-    try {
-      localStorage.removeItem(key);
-      localStorage.removeItem(key + ".format");
-      setFormat("WhatsApp");
-    } catch {
-      setStatus("Couldn’t delete saved data");
+    if (
+      !window.confirm(
+        "Start over and delete the saved review, message and reply from this browser?",
+      )
+    )
       return;
+    try {
+      for (const name of [key, draftKey, key + ".format"])
+        localStorage.removeItem(name);
+      last.current = null;
+      setStatus("Saved data deleted.");
+    } catch {
+      setBlocked(true);
+      setStatus("Couldn’t delete saved data.");
     }
     setState(undefined);
+    setDraft("");
+    setConflict(false);
+    setFormat("WhatsApp");
     setUndo(undefined);
     setTab("Review");
-    setReset(reset + 1);
-    setStatus("Saved data deleted");
+    setReset((n) => n + 1);
   }
   function navigate(name: string) {
     setTab(name);
+    setUndo(undefined);
     setStatus("");
   }
   async function clipboard() {
     if (!s) return;
     try {
       await navigator.clipboard.writeText(copy(s, tab, format));
-      setStatus(format + " copied");
+      if (tab === "Questions") update(copied(s), format + " copied");
+      else setStatus(format + " copied");
     } catch {
       setStatus("Copy failed. Allow clipboard access and try again.");
     }
   }
   return (
-    <main>
+    <div className="page">
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
       <header>
         <strong>BriefReady</strong>
-        {s && <button onClick={clear}>Start over</button>}
-        <button onClick={clear}>Delete saved data</button>
+        {(s || draft) && <button onClick={clear}>Start over</button>}
       </header>
-      {!s ? (
-        <>
-          <Start key={reset} open={(next) => update(next, "Review ready")} />
-          <aside role="status">{status}</aside>
-        </>
-      ) : (
-        <>
-          {s.review.source === "fallback" && (
-            <p role="alert">
-              The AI could not read this. These are standard questions.
-            </p>
-          )}
-          <nav aria-label="Review pages">
-            {tabs.map((name) => (
-              <button
-                key={name}
-                aria-current={tab === name ? "page" : undefined}
-                onClick={() => navigate(name)}
-              >
-                {name}
-              </button>
-            ))}
-          </nav>
-          <div className="row">
-            <h1 ref={heading} tabIndex={-1}>
-              {tab}
-            </h1>
-            {tab === "Review" ? (
-              <button className="primary" onClick={() => navigate("Brief")}>
-                Go to brief
-              </button>
-            ) : (
-              <div className="actions">
-                <select
-                  aria-label="Copy format"
-                  value={format}
-                  onChange={(e) => {
-                    const choice = formats.find((f) => f === e.target.value);
-                    if (!choice) return;
-                    setFormat(choice);
-                    try {
-                      localStorage.setItem(key + ".format", choice);
-                    } catch {
-                      setStatus("Couldn’t save the format");
-                    }
-                  }}
-                >
-                  {["WhatsApp", "Email", "Markdown"].map((f) => (
-                    <option key={f}>{f}</option>
-                  ))}
-                </select>
-                <button className="primary" onClick={clipboard}>
-                  Copy {tab.toLowerCase()}
-                </button>
-              </div>
-            )}
-          </div>
-          <aside role="status">
-            {status}
-            {undo && (
-              <button onClick={() => update(undo, "Item restored")}>
-                Undo
-              </button>
-            )}
-          </aside>
-          {tab === "Review" ? (
-            <ReviewScreen s={s} update={update} />
-          ) : tab === "Questions" ? (
-            <Questions s={s} update={update} />
-          ) : (
-            <Brief
-              key={tab}
-              s={s}
-              update={update}
-              checklist={tab === "Checklist"}
-            />
-          )}
-        </>
+      {s && (
+        <nav aria-label="Review pages">
+          {tabs.map((name) => (
+            <button
+              key={name}
+              aria-current={tab === name ? "page" : undefined}
+              onClick={() => navigate(name)}
+            >
+              {name}
+            </button>
+          ))}
+        </nav>
       )}
-    </main>
+      <main id="main" tabIndex={-1}>
+        {blocked && (
+          <p role="alert">Saving is off. Browser storage is unavailable.</p>
+        )}
+        {conflict && (
+          <div role="alert">
+            Another tab saved changes. Choose which version to keep.
+            <button onClick={load}>Load other tab</button>
+            <button
+              onClick={() => {
+                persist(s, draft, true);
+                setConflict(false);
+              }}
+            >
+              Keep this tab
+            </button>
+          </div>
+        )}
+        {!s ? (
+          <>
+            <Start
+              key={reset}
+              input={draft}
+              setInput={(value) => {
+                setDraft(value);
+                persist(undefined, value);
+              }}
+              open={(next) => {
+                setDraft("");
+                update(
+                  next,
+                  next.review.source === "fallback" ? "" : "Review ready",
+                );
+              }}
+            />
+            <div role="status">{status}</div>
+          </>
+        ) : (
+          <>
+            {s.review.source === "fallback" && (
+              <p role="alert">
+                The AI could not read this. These are standard questions.
+              </p>
+            )}
+            <div className="row">
+              <h1 ref={heading} tabIndex={-1}>
+                {tab}
+              </h1>
+              {tab === "Review" ? (
+                <button className="primary" onClick={() => navigate("Brief")}>
+                  Go to brief
+                </button>
+              ) : (
+                <div className="actions">
+                  <select
+                    aria-label="Copy format"
+                    value={format}
+                    onChange={(e) => {
+                      const choice = formats.find((f) => f === e.target.value);
+                      if (!choice) return;
+                      setFormat(choice);
+                      try {
+                        localStorage.setItem(key + ".format", choice);
+                      } catch {
+                        setStatus("Couldn’t save the format");
+                      }
+                    }}
+                  >
+                    {["WhatsApp", "Email", "Markdown"].map((f) => (
+                      <option key={f}>{f}</option>
+                    ))}
+                  </select>
+                  <button className="primary" onClick={clipboard}>
+                    Copy {tab.toLowerCase()}
+                  </button>
+                </div>
+              )}
+            </div>
+            <div role="status">
+              {status}
+              {undo && (
+                <button onClick={() => update(undo, "Item restored")}>
+                  Undo
+                </button>
+              )}
+            </div>
+            {tab === "Review" ? (
+              <ReviewScreen key={reset} s={s} update={update} />
+            ) : tab === "Questions" ? (
+              <Questions key={reset} s={s} update={update} />
+            ) : (
+              <Brief
+                key={tab + reset}
+                s={s}
+                update={update}
+                checklist={tab === "Checklist"}
+              />
+            )}
+          </>
+        )}
+      </main>
+      {!blocked && (s || draft) && (
+        <footer>
+          Saved only in this browser. <button onClick={clear}>Delete</button>
+        </footer>
+      )}
+    </div>
   );
 }
