@@ -86,11 +86,26 @@ export function Questions({ s, update }: Props) {
   const [text, setText] = useState("");
   const list = questions(s);
   const matches = match(text, list);
+  function changeQuestions(next: Props["s"], message: string) {
+    if (text.trim()) {
+      setText("");
+      update(
+        next,
+        message + ". Paste the reply again to check the new questions.",
+      );
+    } else update(next, message);
+  }
   return (
     <div className="split">
       <section>
         {list.map((q, index) => (
-          <QuestionRow key={q.id} q={q} index={index} s={s} update={update} />
+          <QuestionRow
+            key={q.id}
+            q={q}
+            index={index}
+            s={s}
+            update={changeQuestions}
+          />
         ))}
       </section>
       <section className="reply">
@@ -113,7 +128,8 @@ export function Questions({ s, update }: Props) {
             );
           const item = items(s).find((i) => i.id === question.itemId)!;
           const accepted =
-            item.evidence?.reply.replyQuote === raw &&
+            item.evidence?.question.id === question.id &&
+            item.evidence.reply.replyQuote === raw &&
             item.evidence.reply.answer === reply.answer;
           return (
             <article key={n}>

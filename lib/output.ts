@@ -61,7 +61,16 @@ export function copy(s: State, tab: string, format: (typeof formats)[number]) {
         : title;
   if (tab === "Questions")
     return questions(s)
-      .map((q, n) => questionLines(q, n).join("\n"))
+      .map((q, n) => {
+        const [title, ...options] = questionLines(q, n);
+        const line =
+          format === "Markdown"
+            ? "**" + title + "**"
+            : format === "WhatsApp"
+              ? "*" + title + "*"
+              : title;
+        return [line, ...options].join("\n");
+      })
       .join("\n\n");
   const checklist = tab === "Checklist";
   return groups(s, checklist)
@@ -75,7 +84,7 @@ export function copy(s: State, tab: string, format: (typeof formats)[number]) {
               ? "\n" + evidenceLines(i).join("\n")
               : "";
           return (
-            (checklist ? "[ ] " : "- ") +
+            (checklist ? "[ ] " : format === "Markdown" ? "- " : "") +
             i.topic +
             " — " +
             valueOf(i) +

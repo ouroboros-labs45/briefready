@@ -63,6 +63,9 @@ export function restore(raw: string | null) {
     )
       return;
     if (
+      new Set(s.questions.map((q) => q.id)).size !== s.questions.length ||
+      s.deleted.some((id) => !ids.has(id)) ||
+      s.dismissed.some((n) => n >= s.review.vague.length) ||
       s.questions.some(
         (q) =>
           !ids.has(q.itemId) ||
@@ -88,11 +91,20 @@ export function restore(raw: string | null) {
         )
       )
         return;
+      if (
+        (i.label === "missing" && i.quotes.length) ||
+        (i.label === "decision" && i.quotes.length) ||
+        (i.approved && i.label !== "confirmed")
+      )
+        return;
       if (i.evidence) {
         const { question, reply } = i.evidence;
         const option = question.options.find((o) => o.id === reply.optionId);
         if (
           i.label !== "confirmed" ||
+          !s.review.questions.some(
+            (q) => q.id === question.id && q.itemId === i.id,
+          ) ||
           question.itemId !== i.id ||
           question.id !== reply.questionId ||
           !option ||
