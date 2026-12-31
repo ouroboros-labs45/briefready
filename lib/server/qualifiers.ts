@@ -1,0 +1,36 @@
+import type { Quote, Span } from "../contract";
+
+export const negative =
+  /\b(?:no(?!\s+problem\b)|not|don['’]t|do not|without|except|instead of|nahi|nahin|mat|bina|exclude[sd]?|never|cannot|can['’]t)\b|नहीं|नही|मत|बिना/iu;
+const conditional =
+  /\b(?:only if|unless|provided that|if|subject to)\b|अगर|यदि/iu;
+
+export function qualify(text: string, span: Span, quote: Quote, claim: string) {
+  const sentence = text.slice(span.start, span.end);
+  const left = quote.start - span.start;
+  const right = quote.end - span.start;
+  // Keep a clause intact. A comma after the condition may introduce the
+  // actual request, so retain the condition if it precedes this clause.
+  const before = sentence.slice(0, left);
+  const after = sentence.slice(right);
+  let start = Math.max(before.lastIndexOf(","), before.lastIndexOf(";")) + 1;
+  if (conditional.test(before)) start = 0;
+  const cut = after.search(/[,;]/);
+  let end = cut === -1 ? sentence.length : right + cut;
+  if (conditional.test(after)) end = sentence.length;
+  const clause = sentence.slice(start, end).trim();
+  const neg = negative.test(clause);
+  const condition = conditional.test(clause);
+  if (!neg && !condition) return { quote, valid: true };
+  const offset = span.start + sentence.indexOf(clause, start);
+  return {
+    quote: {
+      ...quote,
+      start: offset,
+      end: offset + clause.length,
+      text: clause,
+    },
+    valid:
+      (!neg || negative.test(claim)) && (!condition || conditional.test(claim)),
+  };
+}

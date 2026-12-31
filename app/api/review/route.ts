@@ -1,8 +1,8 @@
 import { ReviewRequest } from "../../../lib/contract";
 import { review } from "../../../lib/server/review";
+import { split } from "../../../lib/split";
 
-// Two model calls with a retry can take a while.
-export const maxDuration = 60;
+export const maxDuration = 45;
 
 // Best effort per process. Proxies can share addresses or supply spoofable headers.
 const limits = new Map<string, { until: number; count: number }>();
@@ -47,7 +47,10 @@ export async function POST(request: Request) {
   const parsed = ReviewRequest.safeParse(input);
   if (!parsed.success)
     return error("Enter a message of up to 20,000 characters.", 400);
-  return Response.json(await review(parsed.data.text), {
+  const { text, client } = parsed.data;
+  if (client && !split(text).names.includes(client))
+    return error("Choose a client from this conversation.", 400);
+  return Response.json(await review(text, undefined, client), {
     headers: { "Cache-Control": "no-store" },
   });
 }

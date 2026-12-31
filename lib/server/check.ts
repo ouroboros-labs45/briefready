@@ -1,6 +1,8 @@
 import type { BriefItem, Quote, Review, Span } from "../contract";
 import type { Reading } from "./read";
-import { general, website, table } from "./rank";
+import { baselines, kindOf, table, type Decisions } from "./rank";
+import { detailsMatch } from "./details";
+import { qualify } from "./qualifiers";
 
 export const vagueWords =
   /(\b(?:modern|simple|premium|quickly|asap|jaldi|ach+h?a|badhiya|user[- ]friendly|professional|fast|beautiful|nice|clean|sleek|urgent|soon|easy|cheap|affordable|attractive|basic|best|stylish|classy|jaldi se|accha)\b|जल्दी|अच्छा|बढ़िया|सुंदर)/giu;
@@ -34,24 +36,22 @@ function locate(
   const end = span.start + last.index + last[0].length;
   return { start, end, spanId: span.id, text: text.slice(start, end) };
 }
-const details =
-  /https?:\/\/[^\s]+|(?:[\w-]+\.)+[a-z]{2,}(?:\/[^\s]*)?|[\p{Sc}]?\p{N}+(?:[.,:/-]\p{N}+)*|[\p{Sc}]|\b(?:INR|USD|Rs|rupees?|dollars?|lakhs?|crores?|thousand|million|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|yesterday|one|two|three|four|five|six|seven|eight|nine|ten)\b|\b[A-Z][\w-]*/gu;
-const common =
-  /^(?:The|A|An|No|It|This|They|Client|Website|Site|Project|Build|Create|Use|Include|Provide|Design|Deliver|Deadline|Budget|Pages|Features|Content|Logo|Payment|Online|Must|Needs|Requires|Work|Mobile|English|Hindi|I)$/i;
+const firstPerson =
+  /\b(?:i|me|my|mine|myself|we|us|our|ours|ourselves|main(?!\s+(?:goal|page|feature|purpose|menu)\b)|mera|meri|hum)\b|मैं|मेरा|मेरी|हम/iu;
 function supported(claim: string, quote: string) {
-  if (claim.match(vagueWords) || commands.test(claim)) return false;
-  const source = normalized(quote).toLowerCase();
-  return [...claim.matchAll(details)].every((m) => {
-    const value = m[0];
-    if (common.test(value) && !/^English$|^Hindi$/i.test(value)) return true;
-    const key = value.toLowerCase();
-    const at = source.indexOf(key);
-    return (
-      at >= 0 &&
-      !/[\p{L}\p{N}]/u.test(source[at - 1] ?? "") &&
-      !/[\p{L}\p{N}]/u.test(source[at + key.length] ?? "")
-    );
-  });
+  return (
+    !claim.match(vagueWords) &&
+    !commands.test(claim) &&
+    !firstPerson.test(claim) &&
+    detailsMatch(claim, quote)
+  );
+}
+
+export function clientText(text: string, spans: Span[]) {
+  return spans
+    .filter((s) => s.speaker === "client")
+    .map((s) => text.slice(s.start, s.end))
+    .join("\n");
 }
 
 export function check(
@@ -59,24 +59,27 @@ export function check(
   spans: Span[],
   data: Reading,
   drop: (code: string) => void = () => {},
+  keys: Decisions = new Map(),
 ): Review {
   const byId = new Map(spans.map((s) => [s.id, s]));
   const items = new Map<string, BriefItem>();
   const decisions = new Map<string, BriefItem>();
   const vague: Review["vague"] = [];
   const seen = new Set<string>();
-  const required = data.website ? website : general;
-  const relevant = new Set(
-    data.relevant.filter((key) => required.includes(key)),
-  );
+  const kind = kindOf(clientText(text, spans), data.website);
+  const relevant = new Set([
+    ...baselines[kind],
+    ...data.relevant.filter((key) => Object.hasOwn(table, key)),
+  ]);
   const extractedVague = [...data.vague];
+  const materials = new Set<string>();
   const add = (
     e: Reading["facts"][number] | Reading["unclear"][number],
     claim: string | null,
   ) => {
-    const decision = required.includes(e.decision) ? e.decision : "";
+    const decision = Object.hasOwn(table, e.decision) ? e.decision : "";
     if (decision) relevant.add(decision);
-    const quote = locate(text, byId.get(e.spanId), e.quote);
+    let quote = locate(text, byId.get(e.spanId), e.quote);
     if (!quote) {
       drop("quote");
       return;
@@ -89,17 +92,21 @@ export function check(
             extractedVague.push({ ...e, quote: word });
           }
         }
-        claim = claim.replace(vagueWords, "").replace(/\s+/g, " ").trim();
       }
-      claim = claim
-        .replace(/\bI am\b/gi, "The client is")
-        .replace(/\bI have\b/gi, "The client has")
-        .replace(/\bI\b/gi, "The client")
-        .replace(/\bmy\b/gi, "the client's");
-      if (!claim || !supported(claim, quote.text)) {
+      const qualified = qualify(text, byId.get(quote.spanId)!, quote, claim);
+      quote = qualified.quote;
+      if (!qualified.valid || !supported(claim, quote.text)) {
         claim = null;
         drop("claim");
       }
+    }
+    if (decision === "content") {
+      if (/\blogo\b|लोगो/i.test(quote.text)) materials.add("logo");
+      if (/\b(?:text|copy)\b|लिखावट/i.test(quote.text)) materials.add("text");
+      if (/\b(?:photos?|images?|pictures?)\b|तस्वीर/i.test(quote.text))
+        materials.add("photos");
+      if (/\b(?:content|everything|all materials)\b|सामग्री/i.test(quote.text))
+        materials.add("all");
     }
     // Different features can settle the same decision. Merge repeated claims
     // and group open evidence by decision, without combining unrelated facts.
@@ -127,6 +134,7 @@ export function check(
       readings: null,
     };
     items.set(key, item);
+    keys.set(item.id, decision);
     if (decision && !decisions.has(decision)) decisions.set(decision, item);
   };
   for (const fact of data.facts) add(fact, fact.claim);
@@ -147,23 +155,36 @@ export function check(
       );
     vague.push({ quote, itemId: item?.id ?? null });
   }
-  const missing: BriefItem[] = required
-    .filter((id) => !decisions.has(id) && (!relevant.size || relevant.has(id)))
-    .map((id) => ({
-      id,
-      section: table[id][0],
-      topic: table[id][1],
-      claim: null,
-      label: "missing",
-      support: "unchecked",
-      quotes: [],
-      readings: null,
-    }));
-  // Include up to eight gaps in priority order, retaining all quoted items.
+  const remaining = ["text", "photos"].filter((part) => !materials.has(part));
+  if (
+    materials.size &&
+    !materials.has("all") &&
+    remaining.length &&
+    kind === "website"
+  )
+    relevant.add("copy");
+  const missing: BriefItem[] = [...relevant]
+    .filter((id) => !decisions.has(id))
+    .map((id) => {
+      keys.set(id, id);
+      return {
+        id,
+        section: table[id][0],
+        topic:
+          id === "copy" && remaining.length
+            ? "Who supplies " + remaining.join(" and ")
+            : table[id][1],
+        claim: null,
+        label: "missing",
+        quotes: [],
+        readings: null,
+        support: "unchecked",
+      };
+    });
   const ordered = missing.sort(
     (a, b) => table[b.id][2] * table[b.id][3] - table[a.id][2] * table[a.id][3],
   );
-  const all = [...items.values(), ...ordered.slice(0, 8)];
+  const all = [...items.values(), ...ordered];
   const review: Review = {
     version: 1,
     source: "model",

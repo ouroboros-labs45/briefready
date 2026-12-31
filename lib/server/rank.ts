@@ -38,9 +38,9 @@ export const table: Record<string, Decision> = {
     "Features",
     4,
     3,
-    "What should the site let visitors do?",
-    "Browse information",
-    "Submit a request",
+    "Which tools should the site include?",
+    "Static content only",
+    "An interactive form",
     "Interactive features affect development time.",
   ],
   size: [
@@ -62,6 +62,36 @@ export const table: Record<string, Decision> = {
     "One landing page",
     "Separate pages for each service",
     "Each page needs layout and content.",
+  ],
+  handoff: [
+    "done",
+    "Design files",
+    4,
+    3,
+    "Which files do you need?",
+    "Final files only",
+    "Final files and editable sources",
+    "Editable files affect handover.",
+  ],
+  attendance: [
+    "features",
+    "Event attendance",
+    5,
+    3,
+    "How should attendance work?",
+    "RSVP list",
+    "RSVP list and attendance check-in",
+    "Check-in changes the event workflow.",
+  ],
+  copy: [
+    "responsibilities",
+    "Who supplies text and photos",
+    3,
+    2,
+    "Who will supply the text and photos?",
+    "I will supply them",
+    "I need help preparing them",
+    "The remaining material affects scheduling.",
   ],
   deadline: [
     "dates",
@@ -96,8 +126,8 @@ export const table: Record<string, Decision> = {
   style: [
     "constraints",
     "Visual style or reference",
-    2,
-    2,
+    3,
+    3,
     "What style do you prefer?",
     "Clean and minimal",
     "Bold and colourful",
@@ -154,54 +184,116 @@ export const table: Record<string, Decision> = {
     "This defines handover.",
   ],
 };
-export const website = [
-  "goal",
-  "pages",
-  "features",
-  "content",
-  "deadline",
-  "budget",
-  "style",
-  "languages",
-  "hosting",
-  "approval",
-  "rounds",
-  "done",
-];
-export const general = [
-  "deliverable",
-  "size",
-  "content",
-  "deadline",
-  "budget",
-  "approval",
-  "done",
-];
-export function rank(items: BriefItem[]) {
-  const score = (item: BriefItem) =>
-    table[item.id] ? table[item.id][2] * table[item.id][3] : 1;
+export const baselines = {
+  website: ["goal", "pages", "features", "content", "deadline", "done"],
+  design: [
+    "deliverable",
+    "size",
+    "style",
+    "handoff",
+    "content",
+    "deadline",
+    "done",
+  ],
+  campus: ["attendance", "goal", "features", "content", "deadline", "done"],
+  general: [
+    "deliverable",
+    "size",
+    "content",
+    "deadline",
+    "budget",
+    "approval",
+    "done",
+  ],
+};
+export type Kind = keyof typeof baselines;
+export type Decisions = Map<string, string>;
+
+export function kindOf(text: string, website = false): Kind {
+  if (
+    /\b(?:campus|rsvp|attendance|event (?:tool|app|registration|portal)|check[- ]?in)\b|उपस्थिति/i.test(
+      text,
+    )
+  )
+    return "campus";
+  if (
+    website ||
+    /\b(?:web(?:site|page)?|site|landing page|e-?commerce|wordpress|shopify)\b|वेबसाइट|वेबपेज/i.test(
+      text,
+    )
+  )
+    return "website";
+  if (
+    /\b(?:logo|flyer|banner|poster|video|branding|reel|brochure|illustration|graphic design)\b|लोगो|वीडियो/i.test(
+      text,
+    )
+  )
+    return "design";
+  return "general";
+}
+
+export function rank(items: BriefItem[], decisions: Decisions) {
+  const seen = new Set<string>();
+  const score = (item: BriefItem) => {
+    const row = table[decisions.get(item.id) ?? ""];
+    return row ? row[2] * row[3] : 1;
+  };
   return items
-    .filter((i) => i.label !== "confirmed")
+    .filter((item) => item.label !== "confirmed")
     .sort((a, b) => score(b) - score(a))
+    .filter((item) => {
+      const key = decisions.get(item.id) || item.topic.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
     .slice(0, 5);
 }
+
+export function template(item: BriefItem, decisions: Decisions, kind: Kind) {
+  const row = table[decisions.get(item.id) ?? ""];
+  const text = row?.[4] ?? "What do you need for " + item.topic + "?";
+  const choices = row
+    ? [row[5], row[6]]
+    : ["Keep it basic", "Discuss the details"];
+  const why = row?.[7] ?? "This affects the scope of work.";
+  if (decisions.get(item.id) === "copy")
+    return { text: item.topic + "?", choices, why };
+  if (kind === "campus" && decisions.get(item.id) === "features")
+    return {
+      text: "What should organisers manage?",
+      choices: ["View registrations", "Manage schedules and reminders"],
+      why,
+    };
+  if (kind === "campus" && decisions.get(item.id) === "goal")
+    return {
+      text: "What is the event tool for?",
+      choices: ["Share event information", "Coordinate participation"],
+      why,
+    };
+  return { text, choices, why };
+}
+
 export function questions(
   items: BriefItem[],
+  decisions: Decisions,
+  kind: Kind,
   drafts: Map<string, { question: string; choices: string[] }> = new Map(),
 ): Question[] {
-  return rank(items).map((item, index) => {
-    const row = table[item.id];
+  const used = new Set<string>();
+  return rank(items, decisions).map((item, index) => {
+    const row = template(item, decisions, kind);
     const draft = drafts.get(item.id);
-    const text =
-      draft?.question ?? row?.[4] ?? "What do you need for " + item.topic + "?";
-    const choices =
-      draft?.choices ??
-      (row ? [row[5], row[6]] : ["Keep it basic", "Discuss the details"]);
+    const key = draft?.question.toLowerCase();
+    const useDraft = !!key && !used.has(key);
+    const text = useDraft ? draft!.question : row.text;
+    const choices = useDraft ? draft!.choices : row.choices;
+    used.add(text.toLowerCase());
     return {
       id: "q" + (index + 1),
       itemId: item.id,
       text,
-      why: row?.[7] ?? "This affects the scope of work.",
+      why: row.why,
       options: [...choices, "Something else / not sure"].map((text, i) => ({
         id: "ABCD"[i] as "A" | "B" | "C" | "D",
         text,

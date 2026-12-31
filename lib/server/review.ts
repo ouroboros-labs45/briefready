@@ -1,33 +1,42 @@
 import { Review } from "../contract";
 import { split } from "../split";
 import { read } from "./read";
-import { check } from "./check";
+import { check, clientText } from "./check";
 import { second } from "./second";
-import { questions } from "./rank";
+import { questions, kindOf, type Decisions } from "./rank";
 import { fallback } from "./fallback";
 
 export async function review(
   text: string,
   drop: (code: string) => void = () => {},
+  client?: string,
+  attempt?: () => void,
+  keys: Decisions = new Map(),
 ) {
   const chat = split(text);
+  chat.identify(client);
   let result: Review;
+  let website = false;
   try {
-    const data = await read(text, chat);
-    result = check(text, chat.spans, data, drop);
+    const data = await read(text, chat, client, attempt);
+    website = data.website;
+    result = check(text, chat.spans, data, drop, keys);
     if (!result.items.length) throw Error("empty");
   } catch {
     drop("read");
-    return Review.parse(fallback(text));
+    return Review.parse(fallback(text, client, keys));
   }
+  const kind = kindOf(clientText(text, chat.spans), website);
   try {
-    await second(result, drop);
+    await second(result, drop, keys, kind, attempt);
   } catch {
     drop("second");
-    result.questions = questions(result.items);
+    for (const item of result.items)
+      if (item.label === "confirmed") item.support = "weak";
+    result.questions = questions(result.items, keys, kind);
   }
   const parsed = Review.safeParse(result);
   if (parsed.success) return parsed.data;
   console.error("review_contract");
-  return Review.parse(fallback(text));
+  return Review.parse(fallback(text, client, keys));
 }

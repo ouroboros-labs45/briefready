@@ -5,6 +5,7 @@ const stamp =
 const name = /^([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._'’+-]{0,48}):\s*/u;
 const client = /^(client|customer|buyer|ग्राहक)$/iu;
 const builder = /^(me|you|builder|freelancer|developer|designer|मैं)$/iu;
+const unknown = /^(?:unknown(?: sender)?|anonymous|deleted user|system)$/iu;
 const heading =
   /^(?:budget|deadline|timeline|launch|delivery|pages?|sections?|features?|scope|subject|re|from|to|cc|style|colou?rs?|content|goals?|objective|overview|about|domain|hosting|project|business|company|brand|audience|services?|references?|languages?|design|notes?|ps|price|cost|time|date|requirements?|deliverables?|(?:we |i )?needs?|(?:we |i )?wants?|payment|logo|website|site|app|location|address|phone|email|contact|thanks|regards|https?)$/i;
 const bullet = /^(?:[•▪●*–—-]|\d+[.)])\s+/;
@@ -16,16 +17,17 @@ export function split(text: string) {
   const speakers = new Map<string, string>();
   let speaker = "";
   let offset = 0;
-  // "Timeline: Monday" in an email is a heading. Without a date stamp, a name must
-  // repeat, or every line must start with a name, before it counts as a speaker.
-  let labelled = true;
-  const counts = new Map<string, number>();
-  for (const line of text.split(/\r\n|\n|\r/)) {
-    const found = line.trimStart().match(name)?.[1].trim();
-    if (found) counts.set(found, (counts.get(found) ?? 0) + 1);
-    if (line.trim() && (!found || heading.test(found))) labelled = false;
+  // Two distinct prefixes can delimit a conversation even with unlabelled
+  // continuation lines. An email heading alone is insufficient.
+  const lines = text.split(/\r\n|\n|\r/);
+  const prefixes = new Set<string>();
+  for (const line of lines) {
+    const part = line.trimStart();
+    const found = part.replace(stamp, "").match(name)?.[1].trim();
+    if (found && (stamp.test(part) || !heading.test(found)))
+      prefixes.add(found);
   }
-  for (const line of text.split(/\r\n|\n|\r/)) {
+  for (const line of lines) {
     const start = offset;
     offset +=
       line.length + (text.startsWith("\r\n", offset + line.length) ? 2 : 1);
@@ -38,10 +40,9 @@ export function split(text: string) {
       (date ||
         client.test(prefix[1].trim()) ||
         builder.test(prefix[1].trim()) ||
-        ((labelled || counts.get(prefix[1].trim())! > 1) &&
-          !heading.test(prefix[1].trim())))
+        (prefixes.size >= 2 && !heading.test(prefix[1].trim())))
     ) {
-      speaker = prefix[1].trim();
+      speaker = unknown.test(prefix[1].trim()) ? "?" : prefix[1].trim();
       part = part.slice(prefix[0].length);
     } else if (date) speaker = "?";
     part = part.replace(bullet, "");
@@ -80,20 +81,19 @@ export function split(text: string) {
   );
   const explicit = [...speakers.values()].some((n) => client.test(n));
   const hasBuilder = [...speakers.values()].some((n) => builder.test(n));
-  const ambiguous = !explicit && names.length === 2 && !hasBuilder;
+  const ambiguous = !explicit && names.length >= 2;
   function identify(answer?: string) {
-    const selected =
-      ambiguous && answer && names.includes(answer) ? answer : undefined;
+    const selected = answer && names.includes(answer) ? answer : undefined;
     for (const span of spans) {
       const who = speakers.get(span.id)!;
-      const safe =
-        client.test(who) ||
-        who === selected ||
-        (!explicit &&
-          names.length <= 1 &&
-          who !== "?" &&
-          !builder.test(who) &&
-          (!hasBuilder || !!who));
+      const safe = selected
+        ? who === selected
+        : client.test(who) ||
+          (!explicit &&
+            !ambiguous &&
+            who !== "?" &&
+            !builder.test(who) &&
+            (who ? names.length === 1 : !hasBuilder && names.length === 0));
       span.speaker = safe ? "client" : "builder";
     }
   }
