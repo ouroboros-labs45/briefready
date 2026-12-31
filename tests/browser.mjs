@@ -1,0 +1,159 @@
+import { chromium } from "playwright";
+import { createServer } from "node:http";
+import { spawn } from "node:child_process";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+
+const message =
+  "We need a modern website for our pottery studio. I will send the logo.";
+const responses = [
+  {
+    client: "",
+    website: true,
+    relevant: ["content", "goal", "pages", "features", "style", "deadline"],
+    facts: [
+      {
+        section: "responsibilities",
+        topic: "Logo",
+        decision: "content",
+        spanId: "S2",
+        quote: "I will send the logo",
+        claim: "The client will send the logo",
+      },
+    ],
+    unclear: [
+      {
+        section: "constraints",
+        topic: "Style",
+        decision: "style",
+        spanId: "S1",
+        quote: "modern",
+      },
+    ],
+    vague: [
+      { topic: "Style", decision: "style", spanId: "S1", quote: "modern" },
+    ],
+  },
+  {
+    checks: [{ id: "content", support: "supported" }],
+    readings: [
+      { id: "goal", floor: "Show the studio", ceiling: "Book workshops" },
+    ],
+    questions: [
+      {
+        id: "goal",
+        question: "What should visitors do?",
+        choices: ["Find the studio", "Book a workshop"],
+      },
+    ],
+  },
+];
+let calls = 0;
+const server = createServer(async (req, res) => {
+  for await (const chunk of req) void chunk;
+  const result = responses[calls++];
+  res.writeHead(200, { "Content-Type": "application/json" });
+  res.end(
+    JSON.stringify({
+      candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }],
+    }),
+  );
+});
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+const base = "http://127.0.0.1:" + server.address().port;
+process.env.PLAYWRIGHT_BROWSERS_PATH ??= "0";
+let browser;
+try {
+  browser = await chromium.launch();
+  for (const model of [false, true]) {
+    const port = model ? 3419 : 3418;
+    const url = "http://127.0.0.1:" + port;
+    const app = spawn(
+      process.execPath,
+      [
+        "node_modules/next/dist/bin/next",
+        "start",
+        "-H",
+        "127.0.0.1",
+        "-p",
+        String(port),
+      ],
+      {
+        stdio: "inherit",
+        env: {
+          ...process.env,
+          GEMINI_API_KEY: model ? "fake" : "",
+          GEMINI_TEST_BASE_URL: base,
+        },
+      },
+    );
+    try {
+      for (let i = 0; i < 100; i++) {
+        if (app.exitCode !== null) throw Error("Next exited");
+        if (
+          await fetch(url).then(
+            (r) => r.ok,
+            () => false,
+          )
+        )
+          break;
+        await delay(100);
+      }
+      const page = await browser.newPage();
+      page.setDefaultTimeout(10000);
+      await page.goto(url);
+      await page.locator("textarea").fill(message);
+      const pending = page.waitForResponse((r) =>
+        r.url().endsWith("/api/review"),
+      );
+      await page.getByRole("button", { name: "Review request" }).click();
+      const result = await (await pending).json();
+      assert.equal(result.source, model ? "model" : "fallback");
+      await page.getByRole("button", { name: "Go to brief" }).waitFor();
+      if (model) {
+        await page
+          .getByText("The client will send the logo", { exact: true })
+          .first()
+          .waitFor();
+        await page
+          .locator("blockquote")
+          .filter({ hasText: "I will send the logo" })
+          .first()
+          .waitFor();
+      } else
+        await page
+          .getByText("The AI could not read this.", { exact: false })
+          .waitFor();
+      await page
+        .getByRole("button", { name: "Questions", exact: true })
+        .click();
+      await page
+        .getByText("Something else / not sure", { exact: false })
+        .first()
+        .waitFor();
+      if (model)
+        await page
+          .getByText("What should visitors do?", { exact: false })
+          .first()
+          .waitFor();
+      assert.equal(calls, model ? 2 : 0);
+      console.log(
+        result.source,
+        result.items.length,
+        "items",
+        result.questions.length,
+        "questions",
+        calls,
+        "model requests",
+      );
+      await page.close();
+    } finally {
+      app.kill();
+    }
+  }
+} finally {
+  await browser?.close();
+  server.close();
+}

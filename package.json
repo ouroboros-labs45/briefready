@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "check": "tsc --noEmit && eslint && vitest run"
+    "check": "tsc --noEmit && eslint && vitest run",
+    "try": "node scripts/try.mjs",
+    "test:browser": "PLAYWRIGHT_BROWSERS_PATH=0 node tests/browser.mjs"
   },
   "dependencies": {
     "next": "16.5.3",
