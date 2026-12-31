@@ -22,7 +22,10 @@ export function lines(s: State) {
   const bySpan = Map.groupBy(marks, (q) => q.spanId);
   let offset = 0;
   return [...spans, null].map((span) => {
-    const start = offset;
+    const start =
+      span && !s.review.text.slice(offset, span.start).trim()
+        ? span.start
+        : offset;
     const end = span?.end ?? s.review.text.length;
     offset = end;
     const ranges = span ? (bySpan.get(span.id) ?? []) : [];
@@ -36,6 +39,13 @@ export function lines(s: State) {
         const active = ranges.filter((q) => q.start <= from && q.end >= to);
         return {
           text: s.review.text.slice(from, to),
+          vague: s.review.vague.findIndex(
+            ({ quote }, n) =>
+              !s.dismissed.includes(n) &&
+              quote.spanId === span?.id &&
+              quote.start <= from &&
+              quote.end >= to,
+          ),
           ids: active.map((q) => q.id),
           solid: active.some((q) => q.solid),
         };

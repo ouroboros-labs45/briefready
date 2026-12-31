@@ -1,6 +1,13 @@
 import { useState } from "react";
-import { approve, editQuestion, items, match, questions } from "@/lib/state";
-import { valueOf } from "@/lib/output";
+import {
+  assign,
+  approve,
+  editQuestion,
+  items,
+  match,
+  questions,
+} from "@/lib/state";
+import { clientAnswer, valueOf, evidenceLines } from "@/lib/output";
 import type { Props } from "./review";
 import type { Question } from "@/lib/contract";
 
@@ -85,10 +92,12 @@ function QuestionRow({
 export function Questions({ s, update }: Props) {
   const [text, setText] = useState("");
   const list = questions(s);
+  const [manual, setManual] = useState<Record<number, string>>({});
   const matches = match(text, list);
   function changeQuestions(next: Props["s"], message: string) {
     if (text.trim()) {
       setText("");
+      setManual({});
       update(
         next,
         message + ". Paste the reply again to check the new questions.",
@@ -97,7 +106,7 @@ export function Questions({ s, update }: Props) {
   }
   return (
     <div className="split">
-      <section>
+      <section className="question-list">
         {list.map((q, index) => (
           <QuestionRow
             key={q.id}
@@ -116,15 +125,41 @@ export function Questions({ s, update }: Props) {
             rows={4}
             value={text}
             placeholder="1A, 2B, 3A"
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              setManual({});
+            }}
           />
         </label>
-        {matches.map(({ raw, question, reply }, n) => {
+        {matches.map(({ raw, question: matched, reply: answer }, n) => {
+          const question = matched ?? list.find((q) => q.id === manual[n]);
+          const reply = answer ?? (question && assign(raw, question));
           if (!reply || !question)
             return (
-              <p key={n} className="open">
+              <div key={n} className="open">
                 Unmatched · {raw}
-              </p>
+                {!/^\d/.test(raw) && list.some((q) => assign(raw, q)) && (
+                  <label>
+                    Choose a question
+                    <select
+                      value={manual[n] ?? ""}
+                      onChange={(e) =>
+                        setManual({ ...manual, [n]: e.target.value })
+                      }
+                    >
+                      <option value="">Choose…</option>
+                      {list.map(
+                        (q, i) =>
+                          assign(raw, q) && (
+                            <option key={q.id} value={q.id}>
+                              {i + 1}. {q.text}
+                            </option>
+                          ),
+                      )}
+                    </select>
+                  </label>
+                )}
+              </div>
             );
           const item = items(s).find((i) => i.id === question.itemId)!;
           const accepted =
@@ -137,7 +172,8 @@ export function Questions({ s, update }: Props) {
                 {raw} · {question.text}
               </b>
               <p>
-                {reply.optionId}. {reply.answer}
+                {reply.optionId && reply.optionId + ". "}
+                {clientAnswer(reply.answer)}
               </p>
               {accepted ? (
                 <strong
@@ -152,10 +188,13 @@ export function Questions({ s, update }: Props) {
               ) : (
                 <>
                   {item.value && (
-                    <p>
+                    <div>
                       Current · {valueOf(item)}{" "}
                       {item.label === "decision" && "· Decided by you"}
-                    </p>
+                      {evidenceLines(item).map((line, i) => (
+                        <blockquote key={i}>{line}</blockquote>
+                      ))}
+                    </div>
                   )}
                   <button
                     onClick={() =>
@@ -169,14 +208,16 @@ export function Questions({ s, update }: Props) {
                   </button>
                   {item.value && (
                     <button
-                      onClick={() =>
+                      onClick={() => {
+                        setManual({});
                         setText(
                           matches
                             .filter((_, i) => i !== n)
                             .map((m) => m.raw)
                             .join(", "),
-                        )
-                      }
+                        );
+                        document.querySelector("textarea")?.focus();
+                      }}
                     >
                       Keep current
                     </button>

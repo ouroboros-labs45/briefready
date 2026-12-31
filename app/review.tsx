@@ -2,6 +2,9 @@ import { useState, useMemo } from "react";
 import { Section } from "@/lib/contract";
 import {
   items,
+  approveAll,
+  unchecked,
+  weak,
   change,
   save,
   dismiss,
@@ -18,8 +21,11 @@ function Editor({
   update,
   item,
   close,
-}: Props & { item: Item; close: () => void }) {
-  const [label, setLabel] = useState(item.label);
+  suggestion,
+}: Props & { item: Item; close: () => void; suggestion?: string }) {
+  const [label, setLabel] = useState<Item["label"]>(
+    suggestion ? "decision" : item.label,
+  );
   const [error, setError] = useState("");
   const needsQuote = label === "confirmed" || label === "unclear";
   return (
@@ -82,7 +88,11 @@ function Editor({
       {(label === "confirmed" || label === "decision") && (
         <label>
           Wording
-          <input name="value" defaultValue={item.value} required />
+          <input
+            name="value"
+            defaultValue={suggestion ?? item.value}
+            required
+          />
         </label>
       )}
       {needsQuote && (
@@ -126,6 +136,7 @@ function Entry({
   select: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [suggestion, setSuggestion] = useState<string>();
   const source = s.review.items.find((i) => i.id === item.id);
   return (
     <article className={selected ? "selected" : ""} id={"entry-" + item.id}>
@@ -137,16 +148,26 @@ function Entry({
         ) : (
           <strong>{item.topic}</strong>
         )}
-        <button onClick={() => setEditing(!editing)} aria-expanded={editing}>
+        <button
+          onClick={() => {
+            setSuggestion(undefined);
+            setEditing(!editing);
+          }}
+          aria-expanded={editing}
+        >
           Edit
         </button>
       </div>
-      <p>
-        {valueOf(item)} {item.label === "decision" && <b> · Decided by you</b>}
-      </p>
-      {item.label === "confirmed" &&
-        source?.support === "weak" &&
-        !item.evidence && <b className="open">Check this quote</b>}
+      <div className="stamps">
+        <span className={"stamp " + item.label}>{labels[item.label]}</span>
+        {item.label === "confirmed" && (
+          <small>{item.approved ? "Approved" : "Not checked by you yet"}</small>
+        )}
+      </div>
+      {(item.topic !== item.value || item.evidence) && <p>{valueOf(item)}</p>}
+      {item.label === "confirmed" && weak(s, item) && (
+        <b className="open">Check this quote</b>
+      )}
       {(review || item.label === "confirmed") &&
         evidenceLines(item).map((line, n) => (
           <blockquote key={n}>{line}</blockquote>
@@ -156,40 +177,54 @@ function Entry({
           s={s}
           update={update}
           item={item}
-          close={() => setEditing(false)}
+          suggestion={suggestion}
+          close={() => {
+            setEditing(false);
+            setSuggestion(undefined);
+          }}
         />
       ) : (
         review && (
           <>
-            {item.label === "confirmed" &&
-              (item.approved ? (
-                <b>Approved</b>
-              ) : (
-                <button
-                  onClick={(e) => {
-                    e.currentTarget
-                      .closest("article")
-                      ?.querySelector("button")
-                      ?.focus();
-                    update(save(s, { ...item, approved: true }), "Approved");
-                  }}
-                >
-                  Approve
-                </button>
-              ))}
-            <button onClick={() => update(remove(s, item.id), "Item deleted")}>
+            {item.label === "confirmed" && !item.approved && (
+              <button
+                onClick={(e) => {
+                  e.currentTarget
+                    .closest("article")
+                    ?.querySelector("button")
+                    ?.focus();
+                  update(save(s, { ...item, approved: true }), "Approved");
+                }}
+              >
+                Approve
+              </button>
+            )}
+            <button
+              className="delete"
+              onClick={() => update(remove(s, item.id), "Item deleted")}
+            >
               Delete
             </button>
             {source?.readings && !item.value && (
-              <details>
-                <summary>AI suggestions</summary>
-                <p>
-                  <b>Lean reading</b> {source.readings.floor}
-                </p>
-                <p>
-                  <b>Ambitious reading</b> {source.readings.ceiling}
-                </p>
-              </details>
+              <div className="readings">
+                <small>AI suggestions, not what the client said</small>
+                <div>
+                  {(["floor", "ceiling"] as const).map((key) => (
+                    <section key={key}>
+                      <b>{key === "floor" ? "Lean" : "Ambitious"}</b>
+                      <p>{source.readings![key]}</p>
+                      <button
+                        onClick={() => {
+                          setSuggestion(source.readings![key]);
+                          setEditing(true);
+                        }}
+                      >
+                        Use {key === "floor" ? "Lean" : "Ambitious"}
+                      </button>
+                    </section>
+                  ))}
+                </div>
+              </div>
             )}
           </>
         )
@@ -210,7 +245,12 @@ export function Brief({
           {g.items.map((item) =>
             checklist ? (
               <p className="check" key={item.id}>
-                □ {item.topic} — {valueOf(item)}{" "}
+                □ {item.topic}{" "}
+                {(item.topic !== item.value || item.evidence) &&
+                  "— " + valueOf(item)}{" "}
+                {item.label === "confirmed" &&
+                  !item.approved &&
+                  "· Not checked by you yet"}
                 {item.label === "decision" && "· Decided by you"}
               </p>
             ) : (
@@ -235,6 +275,9 @@ export function ReviewScreen({ s, update }: Props) {
   const [adding, setAdding] = useState(false);
   const message = useMemo(() => lines(s), [s]);
   const list = items(s);
+  const pending = unchecked(s);
+  const [word, setWord] = useState<number>();
+  const [position, setPosition] = useState({ left: 0, top: 0 });
   function select(id: string, fromText: boolean) {
     setSelected(id);
     if (fromText)
@@ -273,7 +316,28 @@ export function ReviewScreen({ s, update }: Props) {
                     (part.ids.includes(selected) && selected ? " active" : "")
                   }
                 >
-                  {id ? (
+                  {part.vague >= 0 && !part.solid ? (
+                    <button
+                      aria-expanded={word === part.vague}
+                      onClick={(e) => {
+                        if (id) setSelected(id);
+                        const bounds = e.currentTarget.getBoundingClientRect();
+                        setPosition({
+                          left: Math.max(
+                            8,
+                            Math.min(bounds.left, window.innerWidth - 155),
+                          ),
+                          top: Math.min(bounds.bottom, window.innerHeight - 70),
+                        });
+                        setWord(part.vague);
+                        const popup = document.getElementById("word-menu");
+                        popup?.showPopover();
+                        popup?.querySelector("button")?.focus();
+                      }}
+                    >
+                      {part.text}
+                    </button>
+                  ) : id ? (
                     <button onClick={() => select(id, true)}>
                       {part.text}
                     </button>
@@ -285,25 +349,41 @@ export function ReviewScreen({ s, update }: Props) {
             })}
           </div>
         ))}
-        <div className="words">
-          {s.review.vague.map(({ quote }, n) =>
-            s.dismissed.includes(n) ? null : (
-              <button
-                key={n}
-                onClick={() => {
-                  document
-                    .querySelector<HTMLElement>(".message summary")
-                    ?.focus();
-                  update(dismiss(s, n), "Word dismissed");
-                }}
-              >
-                Dismiss “{quote.text}”
-              </button>
-            ),
-          )}
+        <div
+          popover="auto"
+          id="word-menu"
+          style={position}
+          onToggle={(e) => {
+            if (e.newState === "closed") setWord(undefined);
+          }}
+        >
+          <button
+            onClick={() => {
+              if (word === undefined) return;
+              document.getElementById("word-menu")?.hidePopover();
+              update(dismiss(s, word), "Word dismissed");
+              document.querySelector<HTMLElement>(".message summary")?.focus();
+            }}
+          >
+            Not vague
+          </button>
         </div>
       </details>
       <section>
+        {pending.length > 0 && (
+          <div className="row pending">
+            <b>Not checked by you yet · {pending.length}</b>
+            <button
+              disabled={pending.every((i) => weak(s, i))}
+              onClick={() => {
+                update(approveAll(s), "Checked items approved");
+                document.querySelector<HTMLElement>(".topic")?.focus();
+              }}
+            >
+              Approve all
+            </button>
+          </div>
+        )}
         {(["confirmed", "unclear", "missing", "decision"] as const).map(
           (label) => {
             const group = list.filter((i) => i.label === label);

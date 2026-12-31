@@ -84,6 +84,7 @@ function Start({ open }: { open: (s: State) => void }) {
 export default function Home() {
   const [s, setState] = useState<State>();
   const [tab, setTab] = useState("Review");
+  const [format, setFormat] = useState<(typeof formats)[number]>("WhatsApp");
   const [status, setStatus] = useState("");
   const [undo, setUndo] = useState<State>();
   const [reset, setReset] = useState(0);
@@ -92,6 +93,10 @@ export default function Home() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
+        const choice = formats.find(
+          (f) => f === localStorage.getItem(key + ".format"),
+        );
+        if (choice) setFormat(choice);
         const saved = restore(localStorage.getItem(key));
         if (saved) setState(saved);
       } catch {
@@ -122,6 +127,8 @@ export default function Home() {
   function clear() {
     try {
       localStorage.removeItem(key);
+      localStorage.removeItem(key + ".format");
+      setFormat("WhatsApp");
     } catch {
       setStatus("Couldn’t delete saved data");
       return;
@@ -132,7 +139,11 @@ export default function Home() {
     setReset(reset + 1);
     setStatus("Saved data deleted");
   }
-  async function clipboard(format: (typeof formats)[number]) {
+  function navigate(name: string) {
+    setTab(name);
+    setStatus("");
+  }
+  async function clipboard() {
     if (!s) return;
     try {
       await navigator.clipboard.writeText(copy(s, tab, format));
@@ -149,7 +160,10 @@ export default function Home() {
         <button onClick={clear}>Delete saved data</button>
       </header>
       {!s ? (
-        <Start key={reset} open={(next) => update(next, "Review ready")} />
+        <>
+          <Start key={reset} open={(next) => update(next, "Review ready")} />
+          <aside role="status">{status}</aside>
+        </>
       ) : (
         <>
           {s.review.source === "fallback" && (
@@ -162,7 +176,7 @@ export default function Home() {
               <button
                 key={name}
                 aria-current={tab === name ? "page" : undefined}
-                onClick={() => setTab(name)}
+                onClick={() => navigate(name)}
               >
                 {name}
               </button>
@@ -172,16 +186,44 @@ export default function Home() {
             <h1 ref={heading} tabIndex={-1}>
               {tab}
             </h1>
-            {tab !== "Review" && (
+            {tab === "Review" ? (
+              <button className="primary" onClick={() => navigate("Brief")}>
+                Go to brief
+              </button>
+            ) : (
               <div className="actions">
-                {formats.map((f) => (
-                  <button key={f} onClick={() => clipboard(f)}>
-                    Copy {f}
-                  </button>
-                ))}
+                <select
+                  aria-label="Copy format"
+                  value={format}
+                  onChange={(e) => {
+                    const choice = formats.find((f) => f === e.target.value);
+                    if (!choice) return;
+                    setFormat(choice);
+                    try {
+                      localStorage.setItem(key + ".format", choice);
+                    } catch {
+                      setStatus("Couldn’t save the format");
+                    }
+                  }}
+                >
+                  {["WhatsApp", "Email", "Markdown"].map((f) => (
+                    <option key={f}>{f}</option>
+                  ))}
+                </select>
+                <button className="primary" onClick={clipboard}>
+                  Copy {tab.toLowerCase()}
+                </button>
               </div>
             )}
           </div>
+          <aside role="status">
+            {status}
+            {undo && (
+              <button onClick={() => update(undo, "Item restored")}>
+                Undo
+              </button>
+            )}
+          </aside>
           {tab === "Review" ? (
             <ReviewScreen s={s} update={update} />
           ) : tab === "Questions" ? (
@@ -196,12 +238,6 @@ export default function Home() {
           )}
         </>
       )}
-      <aside role="status">
-        {status}
-        {undo && (
-          <button onClick={() => update(undo, "Item restored")}>Undo</button>
-        )}
-      </aside>
     </main>
   );
 }

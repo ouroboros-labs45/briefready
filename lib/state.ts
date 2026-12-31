@@ -233,7 +233,7 @@ export function approveAll(s: State) {
 }
 
 function parseReply(raw: string, question: Question): Reply | undefined {
-  const number = raw.match(/^([1-9]\d*)\s*(.*)$/s);
+  const number = raw.match(/^([1-9]\d*)\s*(.*)$/);
   const body = number?.[2].trim() ?? raw;
   const choice = body.match(/^\.?\s*([A-D])$/i);
   const option = question.options.find(
@@ -249,9 +249,9 @@ function parseReply(raw: string, question: Question): Reply | undefined {
       replyQuote: raw,
     };
   }
-  const other = body.match(/^\.?\s*([A-D])\s*[-–—:]\s*(.+)$/is);
+  const other = body.match(/^\.?\s*([A-D])\s*[-–—:]\s*(.+)$/i);
   if (other && other[1].toUpperCase() !== last?.id) return;
-  const words = other?.[2] ?? (number ? body.match(/^\.\s*(.+)$/s)?.[1] : body);
+  const words = other?.[2] ?? (number ? body.match(/^\.\s*(.+)$/)?.[1] : body);
   if (!words?.trim() || /^[A-D]$/i.test(words)) return;
   return {
     questionId: question.id,

@@ -47,9 +47,13 @@ summary {
   font-weight: 650;
 }
 button {
-  padding: 0.55rem 0.3rem;
-  text-decoration: underline;
+  padding: 0.55rem 0;
+  min-height: 44px;
   text-underline-offset: 4px;
+}
+button:hover,
+button:focus-visible {
+  text-decoration: underline;
 }
 button:hover,
 summary:hover,
@@ -80,7 +84,7 @@ nav [aria-current] {
   color: var(--red);
 }
 :focus-visible {
-  outline: 3px solid #9e2718;
+  outline: 3px solid var(--red);
   outline-offset: 3px;
 }
 h1,
@@ -120,7 +124,7 @@ textarea {
   display: block;
   width: 100%;
   min-width: 0;
-  border: 1px solid #817b70;
+  border: 1px solid var(--ink);
   background: var(--card);
   padding: 0.7rem;
   margin-top: 0.35rem;
@@ -147,7 +151,7 @@ input[type="checkbox"] {
 small {
   display: block;
   font-size: 0.94rem;
-  color: #58534b;
+  color: var(--ink);
   margin: 0.7rem 0;
 }
 .row {
@@ -172,16 +176,25 @@ small {
 }
 summary {
   font-size: 1.1rem;
+  min-height: 44px;
 }
 .sentence {
   white-space: pre-wrap;
-  line-height: 1.9;
+  font: 1.5rem/1.75 var(--serif);
+  display: block;
+  padding-left: 2.4rem;
+  position: relative;
   margin-top: 1rem;
 }
 .sentence b {
   font-size: 0.9rem;
-  color: #58534b;
-  display: block;
+  color: var(--ink);
+  position: absolute;
+  left: 0;
+  top: 0.55rem;
+  font-family: var(--text);
+  line-height: 1.25;
+  width: 2.2rem;
 }
 mark {
   background: transparent;
@@ -203,15 +216,7 @@ mark button {
 }
 mark.active,
 .selected {
-  background: #ffe1b8;
-}
-.words {
-  margin-top: 1rem;
-  border-top: 1px solid var(--rule);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  font-size: 0.94rem;
+  background: color-mix(in srgb, var(--red) 6%, var(--paper));
 }
 article,
 .check {
@@ -219,7 +224,8 @@ article,
   padding: 1rem 0;
 }
 article.selected {
-  padding-inline: 0.8rem;
+  box-shadow: -3px 0 var(--red);
+  padding-inline: 0.65rem;
 }
 article button + button {
   margin-left: 0.6rem;
@@ -231,7 +237,7 @@ article button + button {
 blockquote {
   border-left: 2px solid var(--rule);
   padding-left: 0.75rem;
-  color: #58534b;
+  color: var(--ink);
   margin: 0.5rem 0;
   white-space: pre-wrap;
 }
@@ -242,27 +248,128 @@ article summary {
   font-size: 1rem;
 }
 aside:not(:empty) {
-  position: fixed;
-  bottom: 1rem;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--ink);
-  color: var(--card);
-  padding: 0.6rem 1rem;
-  max-width: 90%;
-  z-index: 2;
+  padding: 0.55rem 0;
+  font-weight: 650;
+  border-top: 1px solid var(--rule);
 }
-aside button,
-aside button:hover {
-  color: #ff7a66;
-  margin-left: 0.6rem;
+aside button {
+  margin-left: 1rem;
+}
+.actions select {
+  width: auto;
+  margin: 0;
+  font-size: 0.95rem;
+  padding: 0.6rem;
+}
+.stamps {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+.stamp {
+  font-size: 0.8rem;
+  letter-spacing: 0.03em;
+  font-weight: 700;
+  line-height: 1.4;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid;
+}
+.stamp.unclear {
+  color: var(--red);
+}
+.stamp.missing {
+  color: var(--card);
+  background: var(--red);
+  border-color: var(--red);
+}
+.stamp.decision {
+  border-style: dashed;
+}
+.stamps small {
+  margin: 0;
+}
+.delete {
+  font-weight: 400;
+  font-size: 0.94rem;
+}
+.readings {
+  margin-top: 0.65rem;
+  border-top: 1px solid var(--rule);
+}
+.readings > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.2rem;
+}
+.readings section {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+}
+.readings button {
+  margin-top: auto;
+}
+.readings section + section {
+  padding-left: 1rem;
+  border-left: 1px solid var(--rule);
+}
+.readings b {
+  font: 1.12rem var(--serif);
+}
+.readings p {
+  margin: 0.35rem 0;
+  font-size: 1rem;
+}
+.pending {
+  border-bottom: 1px solid var(--rule);
+}
+#word-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0 1rem;
+  background: var(--card);
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  font-family: var(--text);
+}
+#word-menu button {
+  min-width: 100px;
+}
+.message button:not(#word-menu button) {
+  min-height: 44px;
+  line-height: 1.85;
+}
+.row h1 {
+  margin-right: auto;
+}
+.row button:not(.primary) {
+  text-align: left;
+}
+article button + button {
+  margin-left: 1rem;
 }
 @media (max-width: 760px) {
   main {
     padding-inline: 1rem;
   }
   header strong {
-    width: 100%;
+    font-size: 1.12rem;
+  }
+  header button {
+    font-size: 0.82rem;
+  }
+  header {
+    gap: 0.5rem;
+    flex-wrap: nowrap;
+  }
+  .sentence {
+    font-size: 1.25rem;
+  }
+  .reply {
+    grid-row: 1;
   }
   header {
     padding: 0.8rem 0;
@@ -280,6 +387,9 @@ aside button:hover {
   .actions {
     gap: 0.4rem;
   }
+  nav {
+    justify-content: space-between;
+  }
   nav button,
   .actions button {
     font-size: 0.96rem;
@@ -293,14 +403,27 @@ aside button:hover {
   .row h1 {
     margin-bottom: 0.4rem;
   }
-  aside:not(:empty) {
-    width: max-content;
+}
+@media (max-width: 480px) {
+  .readings > div {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
   }
-}
-
-aside {
-  pointer-events: none;
-}
-aside button {
-  pointer-events: auto;
+  .readings section + section {
+    border-left: 0;
+    padding-left: 0;
+    border-top: 1px solid var(--rule);
+    padding-top: 0.65rem;
+  }
+  .row .actions {
+    width: 100%;
+    justify-content: space-between;
+    margin-bottom: 0.65rem;
+  }
+  .row .primary {
+    padding: 0.7rem 0.9rem;
+  }
+  .row h1 {
+    margin: 0.8rem 0;
+  }
 }
