@@ -21,17 +21,19 @@ On the free tier, Google may use message text to improve its products and people
 
 ## How it works
 
-1. Server code splits the request into numbered spans with UTF-16 offsets and identifies speaker labels. Gemini reads the message as data, identifies the client in ambiguous two-person chats and proposes facts, vague words and relevant decisions.
-2. Code checks each quote against its client span, repairs spacing and quotation marks, checks details and adds up to eight missing decisions. A second Gemini call checks support and suggests readings and questions.
-3. Code ranks open decisions by how much work they affect, adds the open choice and validates the review with `lib/contract.ts`. You decide what to accept.
+1. Code splits the message into numbered spans with UTF-16 offsets. A client selected by name takes precedence. Gemini reads the message as data, identifies an ambiguous speaker when possible and proposes facts, vague words and relevant decisions.
+2. Code verifies exact client quotes, checks quantities and qualifiers, and adds open decisions for the kind of work. Gemini reviews each claim against its quotes and the full client sentences, then suggests readings and questions.
+3. Code ranks distinct decisions by impact and effort, adds the open choice and validates the review with `lib/contract.ts`. You decide what to accept.
 
-Each review uses at most two model calls. A call can retry once for invalid output or server errors and switch models on 429 or 503, so HTTP attempts can exceed two. If reading fails, local code uses a word list and templates with zero confirmed facts. If the second call fails, support stays unchecked and questions use templates.
+Each of the two model stages has a shared 20-second timeout. Only 404, 429 and 503 trigger a switch to another model. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
 
-Speaker inference, sentence boundaries and name checks are heuristic. A single named sender is treated as the client. Ambiguous chats can lose evidence, and a real quote can still be misinterpreted. The in-memory rate limit is per process.
+Speaker, name, quantity and date detection use heuristics. A single named sender is treated as the client. Ambiguous chats can lose evidence. A real quote can still be misinterpreted. The rate limit is per process.
 
-`npm run test:browser` needs a build first. It uses a local fake Gemini, never the real one, and skips if Chromium is not installed (`npx playwright install chromium`).
+`npm run test:browser` needs a build first. It uses a local fake Gemini and skips if Chromium is missing (`npx playwright install chromium`).
 
-`npm run try` runs the 12 made-up requests in `tests/requests/` three times each with a key, printing label changes and drop reasons. This can consume 72 model calls plus retries. Without a key it exits without sending requests.
+`npm run try -- Pottery Hindi --max-requests 12` runs selected made-up cases up to three times each. Without names it selects all 12. The default budget is 72 HTTP requests including model switches. Without a key it sends nothing.
+
+Use `--file /tmp/cases.json` to add cases stored outside the checkout. The JSON maps case names to strings or objects with `text`, optional `client` and optional `labels`. Labels can include `confirmed`, `unsupported` and `missing` lists of expected claims or decision keys, and a `firstQuestion` decision key. Matching is case-insensitive. Without an explicit unsupported list, confirmed items outside the expected list count as unsupported. The script prints counts and denominators and writes results to a private temporary directory outside the checkout. Comparisons cover source, item labels and the first question decision.
 
 ## Tools and disclosure
 
