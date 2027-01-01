@@ -19,9 +19,17 @@ const modelledHindi = new RegExp(
   `(?<![\\p{L}\\p{N}])${product}\\s+(?:jais[aei]|जैस[ाेी])\\s+(?:ek\\s+|एक\\s+)?(app(?:lication)?|marketplace|platform|ऐप)(?![\\p{L}\\p{M}])`,
   "gu",
 );
+// "A Swiggy-like app" and "a Swiggy-style app" mean the same.
+const modelledShort = new RegExp(
+  `(?<![\\p{L}\\p{N}])${product}[- ](?:like|style|type)\\s+(?:mobile\\s+)?(app(?:lication)?|marketplace|platform)(?![\\p{L}\\p{M}])`,
+  "gu",
+);
 /** Put the requested kind of product in place of the comparison. */
 const plain = (text: string) =>
-  text.replace(modelled, "mobile $1").replace(modelledHindi, "mobile $1");
+  text
+    .replace(modelled, "mobile $1")
+    .replace(modelledHindi, "mobile $1")
+    .replace(modelledShort, "mobile $1");
 
 // "We run a delivery app" says what they have, not what they need.
 const thingName =

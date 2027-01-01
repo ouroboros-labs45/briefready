@@ -71,12 +71,22 @@ it("warns about the obvious example, by time and by budget", () => {
     /^“Rs 10,000” looks tight/,
   );
 });
+it("warns when the claim is worded differently from the Hinglish quote", () => {
+  const work = "Bhai Swiggy jaisa app chahiye apne sheher ke liye.";
+  for (const claim of [
+    "Client wants a Swiggy-like app for their own city.",
+    "Client wants an app like Swiggy for their own city.",
+  ])
+    expect(warn(work, "Friday tak de dena.", "deadline", claim)).toBeDefined();
+});
 it.each([
   "Build an app like uber",
   "We want a marketplace like Amazon",
   "I need an app similar to Swiggy for my town",
   "Mujhe Uber jaisa app chahiye",
   "Zomato jaisi ek app banani hai",
+  "We need a Zomato-like app",
+  "Build an Uber-style mobile app",
   "We need an app on iOS and Android",
   "Need an app with live GPS for drivers",
   "I run a salon and need an Android app for booking",
@@ -91,6 +101,9 @@ it.each([
   "Also an app like Uber",
   "An app like Uber in phase 2",
   "Poster for an app like Uber",
+  "Poster for a Swiggy-like app",
+  "An Apple-like website",
+  "Maybe a Swiggy-like app",
   "A website like Apple",
   "A poster like Uber uses",
   "Pehle Uber jaisa app socha tha, ab sirf ek poster chahiye.",
