@@ -36,7 +36,7 @@ function gemini(key: string, model: string, prompt: Prompt): Call {
       systemInstruction: { parts: [{ text: prompt.system }] },
       contents: [{ role: "user", parts: [{ text: prompt.data }] }],
       generationConfig: {
-        temperature: 0.1,
+        temperature: 0,
         thinkingConfig: { thinkingLevel: "LOW" },
         responseFormat: {
           text: { mimeType: "APPLICATION_JSON", schema: prompt.schema },
@@ -81,7 +81,7 @@ function adaption(key: string, model: string, prompt: Prompt): Call {
         json_schema: { name: "review", schema: prompt.schema, strict: true },
       },
       reasoning_effort: "none",
-      temperature: 0.1,
+      temperature: 0,
       max_tokens: 8000,
     },
     read: (output) =>

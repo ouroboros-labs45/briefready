@@ -292,7 +292,7 @@ export type Decisions = Map<string, string>;
 
 export function kindOf(text: string, website = false): Kind {
   if (
-    /\b(?:rsvp|attendance|check[- ]?in|(?:event|fest|campus|college)\b.{0,30}\b(?:tool|app|portal|registrations?))\b|उपस्थिति/i.test(
+    /\b(?:rsvp|attendance|check[- ]?in|(?:event|fest|campus|college)\b.{0,30}\b(?:tool|app|portal|registrations?))\b|उपस्थिति|(?:कॉलेज|फेस्ट|कैंपस).{0,30}(?:पोर्टल|रजिस्ट्रेशन|पंजीकरण)/i.test(
       text,
     )
   )
