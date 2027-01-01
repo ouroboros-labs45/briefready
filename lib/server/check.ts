@@ -1,9 +1,15 @@
 import type { BriefItem, Quote, Review, Span } from "../contract";
 import type { Reading } from "./read";
-import { baselines, extras, kindOf, table, type Decisions } from "./rank";
+import { baselines, extras, kindFor, table, type Decisions } from "./rank";
 import { detailsMatch, quantities } from "./details";
 import { fixedDate, missingMonth } from "./dates";
-import { attributed, negative, qualify } from "./qualifiers";
+import {
+  attributed,
+  negative,
+  proposal,
+  qualify,
+  tentative,
+} from "./qualifiers";
 import {
   competingAnswers,
   correctedBy,
@@ -70,14 +76,14 @@ const due = /\b(?:deadline|due|launch|by|before|ready|needed|deliver\w*)\b/i;
 
 const firstPerson =
   /\b(?:i|me|my|mine|myself|we|us|our|ours|ourselves|main(?!\s+(?:goal|page|feature|purpose|menu)\b)|mera|meri|hum)\b|मैं|मेरा|मेरी|हम/iu;
-function supported(claim: string, quote: string) {
+function supported(claim: string, quote: string, named: string) {
   return (
     !claim.match(vagueWords) &&
     !commands.test(claim) &&
     !history.test(claim) &&
     !firstPerson.test(claim) &&
     detailsMatch(claim, quote) &&
-    namedScope(claim, quote) &&
+    namedScope(claim, quote, named) &&
     sameExclusion(claim, quote) &&
     !broaderExclusion(claim, quote)
   );
@@ -104,7 +110,7 @@ export function check(
   const decisions = new Map<string, BriefItem>();
   const vague: Review["vague"] = [];
   const seen = new Set<string>();
-  const kind = kindOf(clientText(text, spans), data.website);
+  const kind = kindFor(clientText(text, spans), data);
   const relevant = new Set([
     ...baselines[kind],
     ...data.relevant.filter((key) => extras[kind].includes(key)),
@@ -114,6 +120,13 @@ export function check(
   const removed = withdrawals(text, spans);
   const disputed = competingAnswers(text, spans);
   const corrected = new Set<string>();
+  // What the client asks to have made, in the statements that hold no doubt.
+  const made = data.facts
+    .filter((f) => f.decision === "deliverable")
+    .map((f) => byId.get(f.spanId))
+    .map((s) => (s?.speaker === "client" ? text.slice(s.start, s.end) : ""))
+    .filter((s) => !negative.test(s) && !tentative.test(s) && !proposal(s))
+    .join("\n");
   const add = (
     e: Reading["facts"][number] | Reading["unclear"][number],
     claim: string | null,
@@ -206,7 +219,7 @@ export function check(
         decision,
       );
       quote = qualified.quote;
-      if (day || !qualified.valid || !supported(claim, quote.text)) {
+      if (day || !qualified.valid || !supported(claim, quote.text, made)) {
         claim = null;
         drop("claim");
       } else {

@@ -3,9 +3,10 @@ import { split } from "../split";
 import { read } from "./read";
 import { check, clientText } from "./check";
 import { second } from "./second";
-import { questions, kindOf, type Decisions } from "./rank";
+import { questions, kindFor, type Decisions, type Kind } from "./rank";
 import { fallback } from "./fallback";
 import { conflict } from "./conflict";
+import { statements } from "./statements";
 
 export async function review(
   text: string,
@@ -17,18 +18,18 @@ export async function review(
   const chat = split(text);
   chat.identify(client);
   let result: Review;
-  let website = false;
+  let kind: Kind;
   const pending = new Map<string, string>();
   try {
-    const data = await read(text, chat, client, attempt);
-    website = data.website;
-    result = check(text, chat.spans, data, drop, keys, "model", pending);
+    const found = await read(text, chat, client, attempt);
+    const { spans, data } = statements(text, chat.spans, found);
+    kind = kindFor(clientText(text, spans), data);
+    result = check(text, spans, data, drop, keys, "model", pending);
     if (!result.items.length) throw Error("empty");
   } catch {
     drop("read");
     return Review.parse(fallback(text, client, keys));
   }
-  const kind = kindOf(clientText(text, chat.spans), website);
   try {
     await second(result, drop, keys, kind, attempt, pending);
   } catch {

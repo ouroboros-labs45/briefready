@@ -1,61 +1,13 @@
 import { expect, it } from "vitest";
-import { joints } from "../lib/run-on";
 import { split } from "../lib/split";
 import { fallback } from "../lib/server/fallback";
+import { statements } from "../lib/server/statements";
 import { check } from "../lib/server/check";
 import { detailsMatch } from "../lib/server/details";
-import { kindOf, questions } from "../lib/server/rank";
+import { kindFor, kindOf, questions } from "../lib/server/rank";
 
 const clinic =
   "ok so basically i want like a small website for my dental clinic four doctors each with a page and people should be able to book on whatsapp no payment stuff and my nephew said an app would be cool but lets see and it has to be live by end of march";
-const pieces = (text: string) =>
-  split(text).spans.map((s) => text.slice(s.start, s.end));
-
-it("cuts a long message without punctuation where a new statement starts", () => {
-  expect(pieces(clinic)).toEqual([
-    "ok so basically i want like a small website for my dental clinic four doctors each with a page",
-    "and people should be able to book on whatsapp",
-    "no payment stuff",
-    "and my nephew said an app would be cool but lets see",
-    "and it has to be live by end of march",
-  ]);
-});
-it("cuts Hinglish and Hindi after the verb", () => {
-  expect(
-    pieces(
-      "bhai mujhe apne gym ke liye ek website chahiye aur usme booking ka option bhi hona chahiye budget 20k hai lekin payment gateway nahi chahiye",
-    ),
-  ).toEqual([
-    "bhai mujhe apne gym ke liye ek website chahiye",
-    "aur usme booking ka option bhi hona chahiye",
-    "budget 20k hai",
-    "lekin payment gateway nahi chahiye",
-  ]);
-  expect(
-    pieces(
-      "मुझे अपनी दुकान के लिए पांच पेज की वेबसाइट चाहिए और उसमें फोटो गैलरी भी होनी चाहिए लेकिन ऑनलाइन पेमेंट नहीं चाहिए",
-    ),
-  ).toHaveLength(3);
-});
-it.each([
-  // short, or already punctuated
-  "i need a website and it should have a menu",
-  "We need a website for our clinic, and it should have four pages and people should be able to book there",
-  // one list
-  "i need a logo and a flyer and a banner and a poster and a menu card for my new cafe in pune",
-  // a condition, a doubt, an old plan or another person's idea reaches further
-  "if the budget is enough for everything we would like an app and it should have live chat and people should pay there",
-  "maybe we could also try an app next year and it should have live chat and people should pay there too",
-  "my nephew said we should have an app with everything and it should have live chat and people should pay there",
-  "earlier i thought of an app for all our customers and it should have live chat and people should pay there",
-  "pehle socha tha ek app banayenge sab customers ke liye jisme chat chahiye aur payment bhi hona chahiye tha",
-  // a question covers all of it
-  "can you make a website for my clinic with four pages and it should have booking by friday for 10k?",
-  // the doubt belongs to what came before
-  "i want a big online store for all of my handmade candles and gift boxes but maybe later this year",
-])("leaves this whole: %s", (text) => {
-  expect(joints(text)).toEqual([]);
-});
 it("reads each as one per person, and nothing more", () => {
   const quote = "four doctors each with a page";
   expect(detailsMatch("Four doctor pages, one per doctor.", quote)).toBe(true);
@@ -63,17 +15,6 @@ it("reads each as one per person, and nothing more", () => {
   expect(detailsMatch("Two pages per doctor.", quote)).toBe(false);
   expect(detailsMatch("One page.", quote)).toBe(false);
   expect(detailsMatch("One page per doctor.", "four doctors")).toBe(false);
-});
-it("keeps a leading condition away from the work before it", () => {
-  expect(
-    pieces(
-      "i run a tuition centre and i want a poster for new admissions and if the budget allows we would also like a short video and it should have student interviews",
-    ),
-  ).toEqual([
-    "i run a tuition centre",
-    "and i want a poster for new admissions",
-    "and if the budget allows we would also like a short video and it should have student interviews",
-  ]);
 });
 it("drops an old length once the client corrects it", () => {
   const result = read(
@@ -91,20 +32,13 @@ it("does not treat a refused website or a two page menu as website work", () => 
   expect(kindOf("Menu card chahiye, 2 page ka")).not.toBe("website");
   expect(kindOf("A website with no shop")).toBe("website");
 });
-it("keeps a condition with the work it limits", () => {
-  const text =
-    "i want a small website for my dental clinic in pune and we need an app but only if it is cheap";
-  expect(pieces(text).at(-1)).toBe(
-    "and we need an app but only if it is cheap",
-  );
-});
-
 const read = (
   text: string,
   facts: [string, string, string][],
   unclear: [string, string][] = [],
 ) => {
-  const { spans } = split(text);
+  const chat = split(text);
+  let spans = chat.spans;
   const at = (quote: string) =>
     spans.find((s) => text.slice(s.start, s.end).includes(quote))!.id;
   const entry = (quote: string, decision: string) => ({
@@ -115,20 +49,16 @@ const read = (
     section: "project" as const,
   });
   const keys = new Map<string, string>();
-  const review = check(
-    text,
-    spans,
-    {
-      client: "",
-      website: false,
-      relevant: [],
-      vague: [],
-      unclear: unclear.map(([q, d]) => entry(q, d)),
-      facts: facts.map(([q, claim, d]) => ({ ...entry(q, d), claim })),
-    },
-    undefined,
-    keys,
-  );
+  const cut = statements(text, spans, {
+    client: "",
+    website: false,
+    relevant: [],
+    vague: [],
+    unclear: unclear.map(([q, d]) => entry(q, d)),
+    facts: facts.map(([q, claim, d]) => ({ ...entry(q, d), claim })),
+  });
+  spans = cut.spans;
+  const review = check(text, spans, cut.data, undefined, keys);
   review.questions = questions(review.items, keys, "design");
   return review;
 };
@@ -197,4 +127,210 @@ it.each([
   expect(
     fallback(text).items.some((i) => i.topic.startsWith("Conflicting")),
   ).toBe(false);
+});
+
+// The quote never holds the doubt. Code has to find it outside the quote.
+it.each([
+  [
+    "a condition before",
+    "we need a flyer for the shop if the price is under 5k we also want a banner for the gate",
+    ["a flyer for the shop", "under 5k", "a banner for the gate"],
+    "a banner for the gate",
+  ],
+  [
+    "a condition after",
+    "we need a flyer for the shop and a banner for the gate if the price is under 5k please use blue",
+    ["a flyer for the shop", "a banner for the gate", "under 5k", "use blue"],
+    "a banner for the gate",
+  ],
+  [
+    "a condition after, quoted alone",
+    "make a flyer for the shop we want a banner if the price is under 5k i want blue colours",
+    [
+      "make a flyer for the shop",
+      "we want a banner",
+      "if the price is under 5k",
+      "i want blue colours",
+    ],
+    "we want a banner",
+  ],
+  [
+    "maybe before",
+    "make a flyer for the shop maybe a banner too use blue colours",
+    ["make a flyer for the shop", "a banner", "use blue colours"],
+    "a banner",
+  ],
+  [
+    "maybe after",
+    "make a flyer for the shop with a banner maybe use blue colours",
+    ["make a flyer for the shop", "a banner", "use blue colours"],
+    "a banner",
+  ],
+  [
+    "not sure after",
+    "make a flyer for the shop and a banner for the gate not sure about that use blue colours",
+    ["make a flyer for the shop", "a banner for the gate", "use blue colours"],
+    "a banner for the gate",
+  ],
+  [
+    "another person",
+    "make a flyer for the shop my brother said put a banner on the gate use blue colours",
+    ["make a flyer for the shop", "a banner on the gate", "use blue colours"],
+    "a banner on the gate",
+  ],
+  [
+    "another person, listing",
+    "make a flyer for the shop my brother said we should add a banner and a standee use blue colours",
+    ["make a flyer for the shop", "a banner", "a standee", "use blue colours"],
+    "a standee",
+  ],
+  [
+    "an old plan",
+    "make a flyer for the shop earlier we thought of a banner but now it is too late use blue colours",
+    ["make a flyer for the shop", "a banner", "use blue colours"],
+    "a banner",
+  ],
+  [
+    "a question",
+    "make a flyer for the shop can you also do a banner use blue colours",
+    ["make a flyer for the shop", "a banner", "use blue colours"],
+    "a banner",
+  ],
+  [
+    "a refusal before",
+    "make a flyer for the shop do not add a banner use blue colours",
+    ["make a flyer for the shop", "a banner", "use blue colours"],
+    "a banner",
+  ],
+  [
+    "a refusal, listing",
+    "make a flyer for the shop no banner or standee use blue colours",
+    ["make a flyer for the shop", "banner", "standee", "use blue colours"],
+    "standee",
+  ],
+  [
+    "Hinglish refusal after",
+    "dukaan ka flyer banana hai banner nahi chahiye blue color me karna",
+    ["dukaan ka flyer banana hai", "banner", "blue color me karna"],
+    "banner",
+  ],
+  [
+    "Hinglish doubt after",
+    "dukaan ka flyer banana hai banner bhi lagega baad me dekhte hain blue color me karna",
+    ["dukaan ka flyer banana hai", "banner bhi lagega", "blue color me karna"],
+    "banner bhi lagega",
+  ],
+  [
+    "Hinglish condition",
+    "dukaan ka flyer banana hai agar paise bache to banner bhi banana blue color me karna",
+    [
+      "dukaan ka flyer banana hai",
+      "paise bache",
+      "banner bhi banana",
+      "blue color me karna",
+    ],
+    "banner bhi banana",
+  ],
+  [
+    "Hinglish other person",
+    "dukaan ka flyer banana hai mera bhai bol raha tha banner bhi bana lo blue color me karna",
+    ["dukaan ka flyer banana hai", "banner bhi bana lo", "blue color me karna"],
+    "banner bhi bana lo",
+  ],
+  [
+    "Hindi doubt",
+    "दुकान का पर्चा बनाना है शायद बैनर भी लगेगा नीले रंग में करना",
+    ["दुकान का पर्चा बनाना है", "बैनर भी लगेगा", "नीले रंग में करना"],
+    "बैनर भी लगेगा",
+  ],
+  [
+    "Hindi condition",
+    "दुकान का पर्चा बनाना है अगर पैसे बचे तो बैनर भी बनाना नीले रंग में करना",
+    ["दुकान का पर्चा बनाना है", "पैसे बचे", "बैनर भी बनाना", "नीले रंग में करना"],
+    "बैनर भी बनाना",
+  ],
+  [
+    "terms in a question",
+    "can you make a flyer for the shop with a big photo by friday for 10k please",
+    ["make a flyer for the shop", "a big photo", "by friday", "10k"],
+    "10k",
+  ],
+])("keeps %s with its own statement", (_, text, quotes, doubted) => {
+  const result = read(
+    text,
+    quotes.map(
+      (q) => [q, `The point is ${q}.`, ""] as [string, string, string],
+    ),
+  );
+  const open = result.items.filter(
+    (i) => i.label === "confirmed" && i.claim!.includes(doubted),
+  );
+  expect(open).toEqual([]);
+  // The doubt must not reach everything else.
+  expect(confirmed(result).length).toBeGreaterThanOrEqual(
+    /^(?:can you|we need)|agar/.test(text) ? 0 : 1,
+  );
+});
+it("leaves an ordinary sentence and a question whole", () => {
+  for (const text of [
+    "We need a website with booking, and no online payment.",
+    "can you make a site with four pages and no blog by friday for 10k?",
+  ]) {
+    const { spans } = split(text);
+    const fact = (quote: string) => ({
+      quote,
+      spanId: "S1",
+      topic: "x",
+      decision: "",
+      section: "project" as const,
+      claim: quote,
+    });
+    const facts = text.startsWith("We")
+      ? [fact("a website"), fact("booking")]
+      : [fact("four pages"), fact("10k")];
+    expect(
+      statements(text, spans, {
+        client: "",
+        website: false,
+        relevant: [],
+        vague: [],
+        unclear: [],
+        facts,
+      }).spans,
+    ).toEqual(spans);
+  }
+});
+it("does not ask website questions about a poster", () => {
+  const item = {
+    id: "features",
+    section: "features" as const,
+    topic: "Features",
+    claim: null,
+    label: "unclear" as const,
+    quotes: [],
+    support: "unchecked" as const,
+    readings: null,
+  };
+  for (const key of ["features", "pages", "goal"]) {
+    const text = questions(
+      [{ ...item, id: key }],
+      new Map([[key, key]]),
+      "design",
+    )[0];
+    expect(JSON.stringify(text)).not.toMatch(/site|visitor|landing/i);
+  }
+  const poster = [
+    { decision: "deliverable", claim: "The client wants a gym poster." },
+  ];
+  expect(
+    kindFor("gym poster, no website for now", { website: true, facts: poster }),
+  ).toBe("design");
+  expect(
+    kindFor("site with posters", {
+      website: true,
+      facts: [
+        { decision: "deliverable", claim: "The client needs a website." },
+      ],
+    }),
+  ).toBe("website");
 });

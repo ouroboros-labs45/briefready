@@ -291,6 +291,19 @@ export const extras: Record<keyof typeof baselines, string[]> = {
 export type Kind = keyof typeof baselines;
 export type Decisions = Map<string, string>;
 
+/** The stated deliverable decides: a poster stays a poster even when a website is mentioned. */
+export function kindFor(
+  text: string,
+  data: { website: boolean; facts: { decision: string; claim: string }[] },
+): Kind {
+  const made = data.facts
+    .filter((f) => f.decision === "deliverable")
+    .map((f) => f.claim)
+    .join("\n");
+  return kindOf(made) === "design" && !/\b(?:app|shop|store)\b/i.test(made)
+    ? "design"
+    : kindOf(text, data.website);
+}
 export function kindOf(text: string, website = false): Kind {
   // "No website" does not make it a website project.
   text = text.replace(
@@ -451,6 +464,19 @@ export function template(item: BriefItem, decisions: Decisions, kind: Kind) {
       text: "What should this help you do?",
       choices: ["Tell people about us", "Bring in new customers"],
       why: "The goal guides what we make first.",
+    };
+  // "On the site" and "landing page" make no sense for a poster or a video.
+  if (key === "features" && kind !== "website")
+    return {
+      text: "What else must it include?",
+      choices: ["Only what I listed", "More, which I’ll list"],
+      why: "Each addition changes the work.",
+    };
+  if (key === "pages" && kind !== "website")
+    return {
+      text: "How many pages do you need?",
+      choices: ["Just one", "Several"],
+      why,
     };
   return { text, choices, why };
 }

@@ -11,13 +11,13 @@ export const reply = (text: string) =>
 // Another person's idea, passed on by the client, is not yet a request.
 // "Our school wants a website" is one, so wanting alone does not count.
 export const attributed =
-  /\b(?:(?:my|our|the)\s+(?!client\b)(?:[a-z]+\s+){1,3}|(?:he|she|they|someone)\s+)(?:(?:thinks?|feels?|suggests?|suggested|recommends?|recommended|proposed)\s+(?:that\s+)?(?:we|i|it|adding|having|using|to|an?|the)\b|(?:says?|said|thinks?)\s+(?:that\s+)?(?:we|i|you)\s+(?:should|could)\b|(?:says?|said|thinks?)\s+(?:that\s+)?(?:an?|the)\s+(?:[a-z]+\s+){1,3}(?:would|could|should|might)\b)|\bmer[aie]\s+(?:[a-z]+\s+){1,2}(?:bol|keh)\s+rah[aie]\s+th[aie]\b/i;
-const tentative =
-  /\b(?:maybe|perhaps|possibly|probably|might|not sure|unsure|thinking (?:of|about)|let['’]?s see|we(?:['’]ll| will) see|dekhte hain?|dekhenge|shayad)\b|शायद|पहले.*सोचा/iu;
+  /\b(?:(?:my|our|the)\s+(?!client\b)(?:[a-z]+\s+){1,3}|(?:he|she|they|someone)\s+)(?:(?:thinks?|feels?|suggests?|suggested|recommends?|recommended|proposed)\s+(?:that\s+)?(?:we|i|it|adding|having|using|to|an?|the)\b|(?:says?|said|thinks?)\s+(?:that\s+)?(?:we|i|you)\s+(?:should|could)\b|(?:says?|said)\s+(?:to\s+)?(?:put|add|make|use|include|get|do|try|keep)\b|(?:says?|said|thinks?)\s+(?:that\s+)?(?:an?|the)\s+(?:[a-z]+\s+){1,3}(?:would|could|should|might)\b)|\bmer[aie]\s+(?:[a-z]+\s+){1,2}(?:bol|keh)\s+rah[aie]\s+th[aie]\b/i;
+export const tentative =
+  /\b(?:maybe|perhaps|possibly|probably|might|not sure|unsure|thinking (?:of|about)|let['’]?s see|we(?:['’]ll| will) see|dekhte hain?|dekhenge|sochenge|shayad|idk|depends?|undecided|(?:not|nothing(?: is)?) decided|pakka nahi|(?:was|were) (?:gonna|going to)|(?:earlier|initially|originally|at first|i|we) (?:i |we )?(?:had )?thought|pehle.{0,40}socha)\b|शायद|पहले.*सोचा|पक्का नहीं|देखते हैं|देखेंगे|सोचेंगे/iu;
 // "My colleague will approve, not me" settles who approves.
 const contrast = /,\s*not\s+([\p{L}\p{N} ]{1,24})[.!]?$/iu;
-const conditional =
-  /\b(?:only if|unless|provided that|if|subject to)\b|अगर|यदि/iu;
+export const conditional =
+  /\b(?:only if|unless|provided that|if|agar|subject to)\b|अगर|यदि/iu;
 
 // A request to perform work can be phrased as a question. A proposed
 // price, schedule or optional extra still needs an answer.

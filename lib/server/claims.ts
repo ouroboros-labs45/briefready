@@ -46,8 +46,9 @@ const scope: [RegExp, RegExp][] = [
   [/\bblogs?\b/i, /blog|article|post|news/i],
   [/\bdashboards?\b/i, /dashboard|admin|panel/i],
 ];
+const work = /^(?:reels?|posts?|blogs?)$/i;
 /** Claims from Hindi and Hinglish quotes rely on the second check, since the words differ. */
-export function namedScope(claim: string, quote: string) {
+export function namedScope(claim: string, quote: string, named = "") {
   if (
     /\binsta(?:gram)?\b/i.test(quote) &&
     /\breels?\b/i.test(claim) &&
@@ -56,7 +57,13 @@ export function namedScope(claim: string, quote: string) {
     return false;
   return (
     translated.test(quote) ||
-    scope.every(([term, source]) => !term.test(claim) || source.test(quote))
+    scope.every(
+      ([term, source]) =>
+        !term.test(claim) ||
+        source.test(quote) ||
+        // "Around 800 words each" is about the blog posts asked for before it.
+        (work.test(claim.match(term)![0]) && source.test(named)),
+    )
   );
 }
 

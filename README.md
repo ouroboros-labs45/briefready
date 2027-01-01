@@ -89,7 +89,7 @@ Browser tests cover screen sizes from 360 to 1280 pixels, focus and labels. Stat
 - Without AI, nothing is confirmed. You get the client's details as quotes, and standard questions.
 - It can ask how many pieces you need when the message already shows it, if the list is longer than a pair such as "a logo and a two sided flyer".
 - Two different totals in one message ("Budget is Rs 12000. Budget is Rs 18000.", or 3 posters and then 5 in total) are shown as Unclear with both quotes. Code catches this only when each is stated plainly in its own sentence.
-- A long message without punctuation is cut into statements at clear joints ("and it should have…"). When code is unsure it stays whole, and then one doubt in it can leave several points Unclear.
+- A long message without punctuation is cut between the facts the AI quotes, and a doubt counts only where it stands. When it is not clear which fact a doubt belongs to, those facts stay together and stay Unclear.
 - Another person's idea ("my sister thinks we should add a blog") stays open until the client decides, but only common English phrasings are caught by code.
 - It reads text only. Paste what matters from images, voice notes or PDFs.
 

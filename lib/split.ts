@@ -1,5 +1,4 @@
 import type { Span } from "./contract";
-import { joints } from "./run-on";
 
 export const stamp =
   /^(?:\[\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]\s*|\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s+-\s*)/iu;
@@ -167,7 +166,7 @@ export function split(text: string) {
       const raw = part.slice(cursor, end).trimStart();
       const value = raw.trimEnd();
       const left = base + end - raw.length;
-      const cuts = value ? [0, ...joints(value), value.length] : [];
+      const cuts = value ? [0, value.length] : [];
       for (const [n, from] of cuts.slice(0, -1).entries()) {
         const id = "S" + (spans.length + 1);
         spans.push({
