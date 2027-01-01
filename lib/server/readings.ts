@@ -36,6 +36,7 @@ const scopeKeys = new Set([
 /** Build once, after the support check. A mismatch can only remove a suggestion. */
 export function readingGuard(review: Review, keys: Decisions) {
   const required = new Set<string>();
+  const needs = new Set<string>();
   const forbidden = new Set<string>();
   function exclude(text: string) {
     // A modifier alone is not the excluded work ("no online payments").
@@ -77,6 +78,13 @@ export function readingGuard(review: Review, keys: Decisions) {
     )
       continue;
     for (const term of terms(item.claim)) required.add(term);
+    // "A class booking page" is a booking, "a gallery with 12 photos" a gallery.
+    for (const part of item.claim.split(/,|&|\band\b/i)) {
+      const name = terms(part.split(/\b(?:with|of|for|in|from|to)\b/i)[0]).at(
+        -1,
+      );
+      if (name) needs.add(name);
+    }
   }
   return (reading: string, key: string) => {
     const offered = new Set(terms(reading));
@@ -105,9 +113,11 @@ export function readingGuard(review: Review, keys: Decisions) {
     )
       return false;
     if (!scopeKeys.has(key)) return true;
-    return (
-      !negative.test(reading) &&
-      [...required].every((word) => offered.has(word))
-    );
+    if (negative.test(reading)) return false;
+    // A goal or a list of pages names each need, but not its details:
+    // "Home, class booking, gallery" still covers "a gallery with 12 photos".
+    if (key === "goal" || key === "pages")
+      return [...needs].every((word) => offered.has(word));
+    return [...required].every((word) => offered.has(word));
   };
 }

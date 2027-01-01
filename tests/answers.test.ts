@@ -1,3 +1,4 @@
+import { template } from "../lib/server/rank";
 import { afterEach, expect, it, vi } from "vitest";
 import { privacyLine } from "../lib/server/model";
 import { Review } from "../lib/contract";
@@ -78,6 +79,17 @@ const date = () =>
     "This month",
     "Next month",
   ]);
+it("asks about the client's own number, even inside a question", () => {
+  const item = {
+    ...date().review.items[0],
+    quotes: [
+      { text: "Can you build it for 60k?", spanId: "S1", start: 0, end: 25 },
+    ],
+  };
+  const row = template(item, new Map([[item.id, "budget"]]), "website");
+  expect(row.text).toContain("Can you build it for 60k?");
+  expect(row.text).toContain("Is that the most you want to spend?");
+});
 function answer(s: ReturnType<typeof date>, text: string) {
   const question = s.questions[0];
   const reply = match(text, [question])[0].reply ?? assign(text, question)!;

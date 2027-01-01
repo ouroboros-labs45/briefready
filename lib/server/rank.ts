@@ -372,17 +372,21 @@ function given(item: BriefItem, key: string) {
   if (
     !Object.hasOwn(followUps, key) ||
     item.quotes.length !== 1 ||
-    said.length > 120 ||
-    attributed.test(said) ||
-    tentative.test(said) ||
-    conditional.test(said) ||
-    said.includes("?")
+    said.length > 120
   )
     return false;
+  // "Do you need anything beyond that?" treats open work as agreed. Asking
+  // whether "60k?" is the limit does not, and keeps the client's number.
   if (
     ["features", "deliverable", "pages", "handoff", "attendance"].includes(key)
   )
-    return !negative.test(said);
+    return !(
+      negative.test(said) ||
+      attributed.test(said) ||
+      tentative.test(said) ||
+      conditional.test(said) ||
+      said.includes("?")
+    );
   if (key === "deadline") return fixedDate.test(said);
   return /\p{N}|lakh|लाख/iu.test(said);
 }
