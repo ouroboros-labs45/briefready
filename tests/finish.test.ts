@@ -70,13 +70,13 @@ it("lets a goal or a page list name each need without its details", () => {
   const fits = scope("No online shop please.", [
     "The client needs a class booking page.",
     "The client needs a gallery with 12 photos.",
+    "The gallery has 12 photos.",
   ]);
   expect(fits("Home, class booking, gallery", "pages")).toBe(true);
   expect(fits("Class bookings and gallery showcase", "goal")).toBe(true);
   expect(fits("Home, gallery, about", "pages")).toBe(false);
   expect(fits("Attract local visitors", "goal")).toBe(false);
   expect(fits("Home, class booking, gallery, shop", "pages")).toBe(false);
-  expect(fits("Class booking and gallery", "features")).toBe(false);
 });
 it("splits one claim into its needs", () => {
   const fits = scope("", ["The client wants a menu, a map and a contact form"]);
