@@ -28,6 +28,7 @@ import {
   source as origin,
 } from "@/lib/output";
 import { lines } from "@/lib/marks";
+import { LaterRequest } from "./later";
 
 function Word(props: ComponentProps<"span">) {
   return (
@@ -366,6 +367,9 @@ export function Brief({
         <p className="before-quote">
           <strong>Settle before quoting</strong> · {topics.join(" · ")}
         </p>
+      )}
+      {!checklist && items(s).some((i) => status(s, i).approved) && (
+        <LaterRequest s={s} />
       )}
       {groups(s, checklist).map((g) => (
         <div key={g.title}>

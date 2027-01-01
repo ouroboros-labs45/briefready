@@ -1716,3 +1716,48 @@ button.secondary {
   margin: 0;
   font-size: 0.92rem;
 }
+
+.later-request {
+  border-bottom: 1px solid var(--ink);
+}
+.later-request summary {
+  line-height: 44px;
+  font-size: 1rem;
+}
+.later-request[open] {
+  padding-bottom: 1rem;
+}
+.later-request form {
+  max-width: 48rem;
+}
+.later-request button + button {
+  min-width: 44px;
+  margin-inline-start: 1rem;
+}
+.later-request [role="status"] {
+  margin-top: 1rem;
+  font-size: 0.96rem;
+}
+.later-request li strong {
+  color: var(--red);
+}
+.later-request li {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--rule);
+}
+.later-request blockquote {
+  margin-top: 0.4rem;
+  font-family: var(--serif);
+}
+.later-request li > div + div {
+  font-size: 0.95rem;
+}
+@media (max-width: 620px) {
+  .later-request li {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+}

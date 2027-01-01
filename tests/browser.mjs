@@ -1076,6 +1076,46 @@ try {
     );
     assert.ok(!brief.includes("Simple type and a neutral palette"));
   });
+  for (const width of [360, 390, 1280]) {
+    await test("Compare a later request locally " + width, async () => {
+      const p = await page(width);
+      try {
+        await bakery(p);
+        await click(p, "Brief");
+        assert.equal(await p.locator(".later-request").count(), 0);
+        await click(p, "Review");
+        await click(p, "Approve all");
+        await click(p, "Brief");
+        const draft = () => p.evaluate(() => localStorage.getItem("briefready.v1"));
+        const before = await draft();
+        const requests = [];
+        p.on("request", r => requests.push(r.url()));
+        await p.locator(".later-request summary").click();
+        const box = p.getByLabel("Later client message");
+        await box.fill("Works on phones. Remove phone support. Add a gallery.");
+        await click(p, "Compare with brief");
+        const panel = p.locator(".later-request");
+        await panel.locator('[role="status"]:focus').waitFor();
+        assert.deepEqual(await panel.locator("li strong").allTextContents(), [
+          "Approved wording", "Possible change", "Possible addition",
+        ]);
+        assert.match(await panel.locator("li").nth(1).innerText(), /Remove phone support[\s\S]*“work on phones”/);
+        await shot(p, width + "-later");
+        assert.ok(!requests.some(url => url.includes("/api/")));
+        assert.equal(await draft(), before);
+        const copied = await copy(p, "Brief");
+        assert.doesNotMatch(copied, /Add a gallery/);
+        await p.emulateMedia({ media: "print" });
+        assert.equal(await panel.isVisible(), false);
+        await p.emulateMedia({ media: null });
+        await click(p, "Clear message");
+        assert.equal(await box.inputValue(), "");
+        assert.equal(await panel.locator("li").count(), 0);
+      } finally {
+        await p.close();
+      }
+    });
+  }
   await test("Brief prints as a clean A4 PDF with the words", async () => {
     const p = await page(794);
     await bakery(p);
