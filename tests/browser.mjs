@@ -1084,6 +1084,9 @@ try {
     await p.getByLabel("Label", { exact: true }).selectOption("decision");
     await p.getByLabel("Wording").fill("नीला रंग, साफ़ और सरल");
     await click(p, "Save item");
+    await edit(p, "pages");
+    await p.getByLabel("Topic", { exact: true }).fill("Mobile support");
+    await click(p, "Save item");
     await edit(p, "project");
     await p.getByRole("button", { name: "Approve" }).first().click();
     await p.emulateMedia({ media: "print" });
@@ -1095,6 +1098,11 @@ try {
     const words = await p.evaluate(() => document.querySelector(".brief")?.innerText ?? "");
     assert.match(words, /Confirmed|Unclear|Missing|Needs your OK|Decided by you/);
     assert.match(words, /“/);
+    assert.match(words, /Not approved yet/);
+    assert.equal(await p.locator(".brief .again").evaluate(el => getComputedStyle(el).opacity), "1");
+    assert.doesNotMatch(words, /Settle before quoting/);
+    assert.doesNotMatch(words, /Needs your OK|Check this quote/);
+    assert.equal(await p.locator(".pending-confirmation").count(), (words.match(/Not approved yet/g) ?? []).length);
     // Only points still waiting for approval carry the unapproved line.
     const marks = await p.evaluate(() =>
       [...document.querySelectorAll(".brief article")].map((a) => ({

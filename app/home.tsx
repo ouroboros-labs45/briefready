@@ -583,7 +583,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
               </div>
             )}
             {s.review.source === "fallback" && (
-              <section>
+              <section className="screen-only">
                 <p role="alert">
                   Our AI isn’t available right now. We marked vague words and
                   listed common questions. Nothing is confirmed yet. Try again
@@ -610,12 +610,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                   Go to brief
                 </button>
               ) : (
-                <div className={tab === "Questions" ? "actions share-questions" : "actions"}>
-                  {tab === "Brief" && (
-                    <button onClick={() => window.print()}>
-                      Print or save as PDF
-                    </button>
-                  )}
+                <div className={tab === "Checklist" ? "actions" : "actions share-actions"}>
                   <select
                     aria-label="Copy format"
                     value={format}
@@ -641,6 +636,11 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                   >
                     Copy {tab.toLowerCase()}
                   </button>
+                  {tab === "Brief" && (
+                    <button className="secondary" onClick={() => window.print()}>
+                      Print or save as PDF
+                    </button>
+                  )}
                   {tab === "Questions" && (
                     <button
                       className="secondary"
@@ -670,7 +670,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
               )}
             </div>
             {manualCopy && (
-              <label>
+              <label className="screen-only">
                 Text to copy
                 <textarea
                   id="copy-text"

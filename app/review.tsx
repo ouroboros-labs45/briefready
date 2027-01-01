@@ -194,6 +194,14 @@ function Editor({
     </form>
   );
 }
+function PendingLabel({ check = false }: { check?: boolean }) {
+  return (
+    <>
+      <span className="screen-only">{check ? "Check quote" : "Needs your OK"}</span>
+      <span className="print-only">Not approved yet</span>
+    </>
+  );
+}
 function Entry({
   s,
   update,
@@ -251,15 +259,8 @@ function Entry({
               (effective.pending ? " pending-confirmation" : "")
             }
           >
-            {effective.pending
-              ? effective.check
-                ? "Check quote"
-                : "Needs your OK"
-              : itemLabel(item)}
+            {effective.pending ? <PendingLabel check={effective.check} /> : itemLabel(item)}
           </span>
-          {effective.pending && !effective.check && (
-            <span className="print-only">To be confirmed</span>
-          )}
         </div>
         <div className="entry-tools">
           {review && openConflict(item) && !editing && (
@@ -299,9 +300,9 @@ function Entry({
         (!review || item.value || openConflict(item)) && (
           <p className={item.value ? "value" : "value open"}>{valueOf(item)}</p>
         )}
-      {effective.check && <b className="open">Check this quote</b>}
+      {effective.check && <b className="open screen-only">Check this quote</b>}
       {item.wording && (
-        <p className="open">
+        <p className="open screen-only">
           You changed this wording. Check it still matches the quote.
         </p>
       )}
@@ -387,14 +388,9 @@ export function Brief({
                         (status(s, item).pending ? " pending-confirmation" : "")
                       }
                     >
-                      {status(s, item).pending
-                        ? "Needs your OK"
-                        : itemLabel(item)}
+                      {status(s, item).pending ? <PendingLabel /> : itemLabel(item)}
                     </span>
                     {item.manual && " · Added by you"}
-                    {status(s, item).pending && (
-                      <span className="print-only"> To be confirmed</span>
-                    )}
                     {item.evidence ? (
                       evidenceLines(item).map((line) => (
                         <small key={line}>{line}</small>
