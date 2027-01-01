@@ -12,7 +12,7 @@ export const reply = (text: string) =>
 // Another person's idea, passed on by the client, is not yet a request.
 // "Our school wants a website" is one, so wanting alone does not count.
 export const attributed =
-  /\b(?:(?:my|our|the)\s+(?!client\b)(?:[a-z]+\s+){1,3}|(?:he|she|they|someone)\s+)(?:(?:thinks?|feels?|suggests?|suggested|recommends?|recommended|proposed)\s+(?:that\s+)?(?:we|i|it|adding|having|using|to|an?|the)\b|(?:says?|said|thinks?)\s+(?:that\s+)?(?:we|i|you)\s+(?:should|could)\b|(?:says?|said)\s+(?:to\s+)?(?:put|add|make|use|include|get|do|try|keep)\b|(?:says?|said|thinks?)\s+(?:that\s+)?(?:an?|the)\s+(?:[a-z]+\s+){1,3}(?:would|could|should|might)\b)|\bmer[aie]\s+(?:[a-z]+\s+){1,2}(?:bol|keh)\s+rah[aie]\s+th[aie]\b/i;
+  /\b(?:(?:my|our|the)\s+(?!client\b)(?:[a-z]+\s+){1,3}|(?:he|she|they|someone)\s+)(?:(?:thinks?|feels?|suggests?|suggested|recommends?|recommended|proposed)\s+(?:that\s+)?(?:we|i|it|adding|having|using|to|an?|the)\b|(?:says?|said|thinks?)\s+(?:that\s+)?(?:we|i|you)\s+(?:should|could)\b|(?:says?|said)\s+(?:to\s+)?(?:put|add|make|use|include|get|do|try|keep)\b|(?:says?|said|thinks?)\s+(?:that\s+)?(?:an?|the)\s+(?:[a-z]+\s+){1,3}(?:would|could|should|might)\b)|\bmer[aie]\s+(?:[a-z]+\s+){1,2}(?:bol|keh)\s+rah[aie]\s+(?:th[aie]|hai[n]?)\b|मेर[ाीे]\s+[\p{L}\p{M}]+\s+(?:बोल|कह)\s+रह[ाीे]\s+(?:है|था|थी|थे)/iu;
 export const tentative =
   /\b(?:maybe|perhaps|possibly|probably|might|not sure|unsure|thinking (?:of|about)|let['’]?s see|we(?:['’]ll| will) see|dekhte hain?|dekhenge|sochenge|shayad|idk|depends?|undecided|(?:not|nothing(?: is)?) decided|pakka nahi)\b|शायद|पहले.*सोचा|पक्का नहीं|देखते हैं|देखेंगे|सोचेंगे/iu;
 const abandoned =

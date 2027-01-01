@@ -624,6 +624,11 @@ mark.active {
 .proof button {
   flex: none;
 }
+.unclear-reason {
+  color: #575045;
+  font-size: 0.94rem;
+  margin-block: 0.3rem;
+}
 .proof blockquote {
   border: 0;
   padding: 0;
@@ -1377,6 +1382,7 @@ form .delete {
   .history-link,
   .next-step,
   .print-row,
+  .unclear-reason,
   .readings,
   [role="status"],
   form,

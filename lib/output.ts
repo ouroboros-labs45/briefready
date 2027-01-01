@@ -1,3 +1,5 @@
+import { missingMonth } from "./server/dates";
+import { attributed, conditional, tentative } from "./server/qualifiers";
 import { type Question } from "./contract";
 import { items, questions, status, type State, type Item } from "./state";
 
@@ -20,6 +22,32 @@ export const clientAnswer = (answer: string) =>
 export function openConflict(item: Item) {
   return item.id === "conflict" && item.label === "unclear";
 }
+/** Explain the visible evidence without changing the label or the saved draft. */
+export function unclearReason(item: Item) {
+  if (item.label !== "unclear") return;
+  const words = item.quotes.map((q) => q.text);
+  if (openConflict(item)) return "The work may not fit this limit.";
+  if (item.topic.startsWith("Conflicting ") && words.length > 1)
+    return "The message gives different answers.";
+  if (words.some((text) => attributed.test(text)))
+    return "Someone else suggested this.";
+  if (item.section === "dates" && words.some(missingMonth))
+    return "The day is given without a month.";
+  if (words.some((text) => conditional.test(text)))
+    return "This depends on a condition.";
+  if (words.some((text) => text.includes("?")))
+    return "The client asked a question.";
+  if (words.some((text) => tentative.test(text)))
+    return "The client is still considering this.";
+  if (words.some((text) => /\b(?:or|ya)\b| या /iu.test(text)))
+    return "The client mentions alternatives.";
+  if (words.every((text) => /^(?:quickly|asap|jaldi|soon|urgent|जल्दी)$/iu.test(text)))
+    return "These words give no date.";
+  if (words.every((text) => /^(?:modern|simple|premium|professional|clean|stylish|sleek|classy|सुंदर)$/iu.test(text)))
+    return "These words could describe different styles.";
+  return "The wording leaves the decision open.";
+}
+
 export function itemLabel(item: Item) {
   return openConflict(item) ? "To settle" : labels[item.label];
 }

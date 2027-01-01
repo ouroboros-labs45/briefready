@@ -17,6 +17,7 @@ import {
 import {
   labels,
   itemLabel,
+  unclearReason,
   openConflict,
   headings,
   evidenceLines,
@@ -214,6 +215,7 @@ function Entry({
   const [editing, setEditing] = useState(false);
 
   const effective = status(s, item);
+  const reason = unclearReason(item);
 
   return (
     <article className={selected ? "selected" : ""} id={"entry-" + item.id}>
@@ -304,6 +306,7 @@ function Entry({
       )}
       <div className="proof">
         <div>
+          {reason && <p className="unclear-reason">{reason}</p>}
           {evidenceLines(item).map((line, n) => (
             <blockquote key={n}>
               {!item.evidence && <b>[{item.quotes[n].spanId}] </b>}
