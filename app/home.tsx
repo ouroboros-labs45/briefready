@@ -611,6 +611,11 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                 </button>
               ) : (
                 <div className="actions">
+                  {tab === "Brief" && (
+                    <button onClick={() => window.print()}>
+                      Print or save as PDF
+                    </button>
+                  )}
                   <select
                     aria-label="Copy format"
                     value={format}

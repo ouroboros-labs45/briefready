@@ -39,7 +39,6 @@ function fnv(text: string) {
 }
 const b64 = (bytes: Buffer) => bytes.toString("base64url");
 const raw = (payload: unknown) => "u" + b64(Buffer.from(JSON.stringify(payload), "utf8"));
-const packed = (payload: unknown) => "z" + b64(deflateRawSync(Buffer.from(JSON.stringify(payload), "utf8")));
 const signed = (body: string) => "#" + body + "." + fnv(body);
 const goodQuestion = [["Ok?", ["Yes", "No", 0]]];
 const good = (questions: unknown[] = goodQuestion) => [1, 1, questions];

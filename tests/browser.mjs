@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { existsSync, globSync, mkdirSync } from "node:fs";
+import { existsSync, globSync, mkdirSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
@@ -1076,6 +1076,48 @@ try {
     );
     assert.ok(!brief.includes("Simple type and a neutral palette"));
   });
+  await test("Brief prints as a clean A4 PDF with the words", async () => {
+    const p = await page(794);
+    await bakery(p);
+    await click(p, "Brief");
+    await edit(p, "style");
+    await p.getByLabel("Label", { exact: true }).selectOption("decision");
+    await p.getByLabel("Wording").fill("नीला रंग, साफ़ और सरल");
+    await click(p, "Save item");
+    await edit(p, "project");
+    await p.getByRole("button", { name: "Approve" }).first().click();
+    await p.emulateMedia({ media: "print" });
+    const shown = await p.evaluate(() =>
+      [...document.querySelectorAll("button, select, input, textarea, nav, footer, [role=status]")]
+        .filter((el) => getComputedStyle(el).display !== "none").length,
+    );
+    assert.equal(shown, 0, "controls and status lines are hidden in print");
+    const words = await p.evaluate(() => document.querySelector(".brief")?.innerText ?? "");
+    assert.match(words, /Confirmed|Unclear|Missing|Needs your OK|Decided by you/);
+    assert.match(words, /“/);
+    // Only points still waiting for approval carry the unapproved line.
+    const marks = await p.evaluate(() =>
+      [...document.querySelectorAll(".brief article")].map((a) => ({
+        waiting: !!a.querySelector(".stamp.pending-confirmation"),
+        line: !!a.querySelector(".print-only") && getComputedStyle(a.querySelector(".print-only")).display !== "none",
+      })),
+    );
+    assert.ok(marks.some((m) => m.waiting) && marks.some((m) => !m.waiting), "both kinds on the page");
+    for (const m of marks) assert.equal(m.line, m.waiting, JSON.stringify(m));
+    const pdf = await p.pdf({ format: "A4", printBackground: true });
+    assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
+    const pages = pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g)?.length ?? 0;
+    assert.ok(pages >= 1 && pages <= 3, "pages " + pages);
+    const dir = process.env.BRIEFREADY_PDF_DIR;
+    if (dir) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(dir + "/brief-print-sample.pdf", pdf);
+      await p.screenshot({ path: dir + "/brief-print-sample.png", fullPage: true });
+    }
+    await p.emulateMedia({ media: null });
+    await p.close();
+  });
+
   for (const width of [360, 390, 768, 1280]) {
     await test("Round two " + width, () => roundTwo(width));
     await test("Bakery " + width, () => path(width));

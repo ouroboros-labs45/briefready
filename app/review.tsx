@@ -254,6 +254,9 @@ function Entry({
                 : "Needs your OK"
               : itemLabel(item)}
           </span>
+          {effective.pending && !effective.check && (
+            <span className="print-only">To be confirmed</span>
+          )}
         </div>
         <div className="entry-tools">
           {review && openConflict(item) && !editing && (
@@ -379,6 +382,9 @@ export function Brief({
                         : itemLabel(item)}
                     </span>
                     {item.manual && " · Added by you"}
+                    {status(s, item).pending && (
+                      <span className="print-only"> To be confirmed</span>
+                    )}
                     {item.evidence ? (
                       evidenceLines(item).map((line) => (
                         <small key={line}>{line}</small>
