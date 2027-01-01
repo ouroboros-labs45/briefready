@@ -171,6 +171,33 @@ try {
     await p.close();
   });
 
+  await test("Answers reset when the address changes to another link", async () => {
+    const p = await newPage();
+    await bakery(p);
+    const first = await copyLink(p);
+    await click(p, "Edit question");
+    await p.getByLabel("Question 1").fill("Which site style do you want?");
+    await click(p, "Save question");
+    const second = await copyLink(p);
+    const c = await newPage(390, p.context());
+    await clientPage(c, first);
+    await c.locator("fieldset").first().getByRole("radio").first().check();
+    assert.equal(await c.locator('input[type="radio"]:checked').count(), 1);
+    // Same tab, new link: only the fragment changes.
+    await c.evaluate((hash) => {
+      location.hash = hash;
+    }, second.slice(second.indexOf("#")));
+    await c.getByText("Which site style do you want?").waitFor();
+    assert.equal(await c.locator('input[type="radio"]:checked').count(), 0, "answers kept");
+    // A full visit to another link also starts clean.
+    await c.locator("fieldset").first().getByRole("radio").first().check();
+    await c.goto(first);
+    await c.locator("fieldset").first().waitFor();
+    assert.equal(await c.locator('input[type="radio"]:checked').count(), 0);
+    await c.close();
+    await p.close();
+  });
+
   await test("Client page works by keyboard only", async () => {
     const p = await newPage();
     await bakery(p);
