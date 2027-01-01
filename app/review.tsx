@@ -295,7 +295,7 @@ export function Brief({
   checklist,
 }: Props & { checklist: boolean }) {
   return (
-    <section className="brief">
+    <section className={"brief paper " + (checklist ? "checklist" : "")}>
       {groups(s, checklist).map((g) => (
         <div key={g.title}>
           <h2>{g.title}</h2>
@@ -303,19 +303,37 @@ export function Brief({
           {g.items.map((item) =>
             checklist ? (
               <p className="check" key={item.id}>
-                <span aria-hidden="true">□</span> {item.topic}
-                {(item.topic !== item.value || item.evidence) &&
-                  ": " + valueOf(item)}
-                {[
-                  origin(item, s.review.source === "fallback"),
-                  (item.label === "unclear" || item.label === "missing") &&
-                    itemLabel(item),
-                  status(s, item).pending && "Confirmed · needs your OK",
-                  item.manual && "Added by you",
-                  item.label === "decision" && "Decided by you",
-                ]
-                  .filter(Boolean)
-                  .map((part) => " · " + part)}
+                <span aria-hidden="true">□</span>
+                <span>
+                  <strong>{item.topic}</strong>
+                  {(item.topic !== item.value || item.evidence) && (
+                    <> · {valueOf(item)}</>
+                  )}{" "}
+                  <span
+                    className={
+                      "stamp " +
+                      item.label +
+                      (status(s, item).pending ? " pending-confirmation" : "")
+                    }
+                  >
+                    {status(s, item).pending
+                      ? "Needs your OK"
+                      : itemLabel(item)}
+                  </span>
+                  {item.manual && " · Added by you"}
+                  {item.evidence ? (
+                    evidenceLines(item).map((line) => (
+                      <small key={line}>{line}</small>
+                    ))
+                  ) : (
+                    <small>
+                      {origin(item, s.review.source === "fallback")}
+                      {item.label === "confirmed" &&
+                        " " +
+                          item.quotes.map((q) => "“" + q.text + "”").join(", ")}
+                    </small>
+                  )}
+                </span>
               </p>
             ) : (
               <Entry

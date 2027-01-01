@@ -872,6 +872,21 @@ try {
     await fixture(p, true);
     assert.equal(await p.getByText("Review ready").count(), 0);
   });
+  await review("copied questions and empty list", async (p) => {
+    await click(p, "Questions");
+    await copy(p, "Questions");
+    await click(p, "Edit question");
+    assert.ok(await p.getByLabel("Option C").evaluate((el) => el.readOnly));
+    await p.getByLabel("Question 1").fill("What else should we do?");
+    await click(p, "Save question");
+    await p.getByText("Questions this reply answers").click();
+    await p
+      .locator(".snapshot")
+      .getByText(/What should the site do/)
+      .waitFor();
+    for (let n = 0; n < 3; n++) await click(p, "Remove");
+    assert.ok(await button(p, "Copy questions").isDisabled());
+  });
   await review("comparison and decision", async (p) => {
     const choice = p.getByLabel("Compare an open point");
     assert.equal(await choice.inputValue(), "goal");

@@ -173,7 +173,11 @@ export function copy(s: State, tab: string, format: (typeof formats)[number]) {
           return (
             (checklist ? "[ ] " : format === "Markdown" ? "- " : "") +
             i.topic +
-            (i.topic === i.value && !i.evidence ? "" : ": " + valueOf(i)) +
+            (effective.pending
+              ? ": To be confirmed"
+              : i.topic === i.value && !i.evidence
+                ? ""
+                : ": " + valueOf(i)) +
             (i.manual ? " (Added by you)" : "") +
             origin +
             stamp +

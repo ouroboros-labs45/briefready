@@ -13,7 +13,12 @@ import {
   draftMatches,
   questions,
 } from "@/lib/state";
-import { clientAnswer, valueOf, evidenceLines } from "@/lib/output";
+import {
+  clientAnswer,
+  valueOf,
+  evidenceLines,
+  questionLines,
+} from "@/lib/output";
 import type { Props } from "./review";
 import type { Question } from "@/lib/contract";
 
@@ -58,9 +63,15 @@ function QuestionRow({
           {q.options.map((o) => (
             <label key={o.id}>
               Option {o.id}
-              <input required name={o.id} defaultValue={o.text} />
+              <input
+                required
+                name={o.id}
+                defaultValue={o.text}
+                readOnly={o === q.options.at(-1)}
+              />
             </label>
           ))}
+          <small>The last option always leaves the answer open.</small>
           <button className="primary">Save question</button>{" "}
           <button
             type="button"
@@ -83,11 +94,13 @@ function QuestionRow({
             {index + 1}. {q.text}
           </h3>
           {q.options.map((o) => (
-            <p key={o.id}>
-              {o.id}. {o.text}
+            <p className="option" key={o.id}>
+              <b>{o.id}.</b> {o.text}
             </p>
           ))}
-          <small>Why this matters · {q.why}</small>
+          <small>
+            <b>Why ask?</b> {q.why}
+          </small>
           <div>
             <button onClick={() => setEditing(true)}>Edit question</button>{" "}
             <button
@@ -129,6 +142,7 @@ export function Questions({ s, update }: Props) {
     return () => box.removeEventListener("beforeinput", before);
   }, []);
   const list = questions(s);
+  const [showSnapshot, setShowSnapshot] = useState(false);
   const [manual, setManual] = useState<Record<number, string>>({});
   const sent = sentQuestions(s);
   const round = selectedRound(s);
@@ -141,55 +155,78 @@ export function Questions({ s, update }: Props) {
   };
   return (
     <>
-      <a
-        className="reply-link"
-        href="#reply"
-        onClick={(e) => {
-          e.preventDefault();
-          const field = document.getElementById("reply");
-          field?.focus({ preventScroll: true });
-          field?.scrollIntoView({ block: "center" });
-        }}
-      >
-        Got a reply?
-      </a>
-      {s.rounds && (
-        <label>
-          Reply round
-          <select
-            value={round}
-            onChange={(e) => switchRound(Number(e.target.value))}
-          >
-            {round === 0 && <option value="0">Current questions</option>}
-            {s.rounds.map((r, n) => (
-              <option key={n} value={n + 1}>
-                Round {n + 1} ·{" "}
-                {new Date(r.date + "T12:00").toLocaleDateString("en-IN", {
-                  day: "numeric",
-                  month: "short",
-                })}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      <div className="row question-guide">
+        <p>Only questions and choices are copied. You send them.</p>
+        <a
+          className="reply-link"
+          href="#reply"
+          onClick={(e) => {
+            e.preventDefault();
+            const field = document.getElementById("reply");
+            field?.focus({ preventScroll: true });
+            field?.scrollIntoView({ block: "center" });
+          }}
+        >
+          Got a reply?
+        </a>
+      </div>
       {changed(s) && (
         <p>
           <span>
             Changed since you copied. Replies still match the copied version.
           </span>{" "}
-          Copy questions again to use this list.
+          {!!list.length && "Copy questions again to use this list."}
         </p>
       )}
-      <div className="split">
-        <section className="question-list">
-          {!list.length && <p>All questions are settled.</p>}
+      <div className="split correspondence">
+        <section className="question-list paper">
+          {!list.length && (
+            <p>
+              {s.questions.length
+                ? "All questions are settled."
+                : "No questions to copy."}
+            </p>
+          )}
           {list.map((q, index) => (
             <QuestionRow key={q.id} q={q} index={index} s={s} update={update} />
           ))}
         </section>
         <section className="reply">
           <h2>Client’s reply</h2>
+          {s.rounds && (
+            <label>
+              Reply round
+              <select
+                value={round}
+                onChange={(e) => switchRound(Number(e.target.value))}
+              >
+                {round === 0 && <option value="0">Current questions</option>}
+                {s.rounds.map((r, n) => (
+                  <option key={n} value={n + 1}>
+                    Round {n + 1} ·{" "}
+                    {new Date(r.date + "T12:00").toLocaleDateString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                    })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {(changed(s) || round < latest) && sent.length > 0 && (
+            <details
+              className="snapshot"
+              onToggle={(e) => setShowSnapshot(e.currentTarget.open)}
+            >
+              <summary>Questions this reply answers</summary>
+              {showSnapshot &&
+                sent.map((question, n) => (
+                  <p key={question.id}>
+                    {questionLines(question, n).join("\n")}
+                  </p>
+                ))}
+            </details>
+          )}
           <label>
             Paste their answer
             <textarea
@@ -213,6 +250,10 @@ export function Questions({ s, update }: Props) {
               }}
             />
           </label>
+          <small>
+            Use codes like 1A or a numbered answer like “2. Friday”. Check each
+            match before approving.
+          </small>
           {text && latest > round && (
             <p>
               {round ? "Reply for round " + round : "Reply from before copying"}

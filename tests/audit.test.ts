@@ -114,3 +114,14 @@ it("switches models after a silent attempt within the same stage", async () => {
   expect(fetch.mock.calls[0][0]).not.toBe(fetch.mock.calls[1][0]);
   expect(fetch).toHaveBeenCalledTimes(3);
 });
+
+it("copies the exact evidence but withholds an unapproved interpretation", () => {
+  for (const tab of ["Brief", "Checklist"]) {
+    const text = copy(start(sample), tab, "WhatsApp");
+    expect(text).toContain(
+      "Mobile support: To be confirmed (not approved yet)",
+    );
+    expect(text).toContain("“work on phones”");
+    expect(text).not.toContain("Works on phones");
+  }
+});

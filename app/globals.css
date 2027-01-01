@@ -113,13 +113,6 @@ h3 {
   font-size: 1.2rem;
   margin-bottom: 0.6rem;
 }
-.start {
-  max-width: 750px;
-  margin: clamp(2rem, 7vh, 6rem) auto;
-}
-.start > p {
-  margin-bottom: 1.7rem;
-}
 label {
   display: block;
   font-weight: 650;
@@ -140,10 +133,6 @@ textarea {
 }
 textarea {
   resize: vertical;
-}
-.start textarea {
-  padding: 1.25rem;
-  line-height: 1.7;
 }
 .mask {
   display: flex;
@@ -253,7 +242,7 @@ article.selected {
   padding-inline: 0.65rem;
 }
 article button + button {
-  margin-left: 0.6rem;
+  margin-left: 1rem;
 }
 .topic {
   text-align: left;
@@ -342,9 +331,6 @@ article summary {
 .row button:not(.primary) {
   text-align: left;
 }
-article button + button {
-  margin-left: 1rem;
-}
 @media (min-width: 1000px) {
   .brief {
     columns: 2;
@@ -397,12 +383,6 @@ article button + button {
   nav button,
   .actions button {
     font-size: 0.96rem;
-  }
-  .start {
-    margin: 1.4rem auto;
-  }
-  .start textarea {
-    height: 13rem;
   }
   .row h1 {
     margin-bottom: 0.4rem;
@@ -475,15 +455,6 @@ mark [role="button"] {
   margin-left: 1rem;
 }
 
-.preview {
-  border-left: 2px solid var(--ink);
-  padding-left: 1rem;
-  font-family: var(--serif);
-  font-size: 1.2rem;
-}
-.preview small {
-  font-family: var(--text);
-}
 .examples,
 .counts {
   display: flex;
@@ -810,5 +781,294 @@ article.selected:has(.entry-title) {
 @media (max-width: 400px) {
   .counts {
     gap: 0.6rem;
+  }
+}
+
+/* Paste and first review */
+.start {
+  max-width: 1120px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+  column-gap: clamp(2rem, 6vw, 6rem);
+  align-items: start;
+  margin: clamp(2rem, 5vh, 4rem) auto 0;
+}
+.intro h1 {
+  margin: 0 0 0.95rem;
+  width: fit-content;
+  font-size: clamp(2.35rem, 4.6vw, 3.85rem);
+  letter-spacing: -0.035em;
+  position: relative;
+}
+.intro h1::after {
+  content: "";
+  position: absolute;
+  height: 3px;
+  bottom: -0.25rem;
+  left: 0.15rem;
+  right: 0.1rem;
+  background: var(--red);
+  transform: rotate(-0.7deg);
+}
+.intro p {
+  font-size: 1.2rem;
+  max-width: 48ch;
+  line-height: 1.45;
+  margin: 1.25rem 0 0.6rem;
+}
+.compose {
+  grid-column: 1;
+}
+.start textarea {
+  padding: 1rem;
+  line-height: 1.55;
+}
+.start textarea::placeholder {
+  color: #6a6358;
+}
+.start .mask {
+  font-size: 1rem;
+}
+.start small {
+  line-height: 1.45;
+}
+.start .actions {
+  margin-top: 1.2rem;
+}
+.preview {
+  grid-area: 1/2/3/3;
+  align-self: center;
+  padding: clamp(1.4rem, 3vw, 2.5rem);
+  border: 0;
+  position: relative;
+  font: 1.075rem/1.45 var(--text);
+}
+.preview::before,
+.question-list::before {
+  content: "";
+  position: absolute;
+  width: 5rem;
+  height: 1.3rem;
+  top: -0.6rem;
+  left: calc(50% - 2.5rem);
+  background: #c8301f38;
+  transform: rotate(-4deg);
+}
+.preview > b {
+  font-size: 0.94rem;
+}
+.preview > p {
+  font: clamp(1.3rem, 2vw, 1.8rem)/1.55 var(--serif);
+  margin: 0.9rem 0 1.4rem;
+}
+.preview > div {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  align-items: center;
+  border-top: 1px solid var(--rule);
+  gap: 0.4rem;
+  padding: 0.85rem 0;
+}
+.preview .stamp {
+  justify-self: start;
+}
+.preview strong {
+  display: block;
+  border-top: 1px dashed var(--rule);
+  padding-top: 1.25rem;
+  margin-top: 0.3rem;
+}
+.preview small {
+  margin: 0.3rem 0 0;
+}
+.start .examples {
+  grid-column: 1/-1;
+  margin: 2rem 0 0;
+  border-top: 1px solid var(--rule);
+  padding-top: 0.6rem;
+}
+.examples button {
+  text-decoration: underline;
+  text-decoration-color: var(--red);
+}
+.sample-note {
+  font-size: 0.95rem;
+  gap: 0.3rem;
+}
+.sample-note button {
+  font-weight: 600;
+}
+.brief,
+.question-list {
+  padding: clamp(1.2rem, 2.5vw, 2.2rem);
+  margin-top: 1rem;
+}
+.brief h2 {
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+.brief > div:first-child h2 {
+  margin-top: 0;
+}
+.brief article,
+.check {
+  break-inside: avoid;
+}
+.check {
+  display: flex;
+  gap: 0.6rem;
+  align-items: start;
+  padding: 0.8rem 0;
+  line-height: 1.5;
+}
+.check > [aria-hidden] {
+  font-size: 1.55rem;
+  line-height: 1;
+}
+.check .stamp {
+  display: inline-block;
+  vertical-align: middle;
+  letter-spacing: 0;
+}
+.check small {
+  margin: 0.15rem 0 0;
+  color: #575045;
+}
+.check small:empty {
+  display: none;
+}
+.question-guide {
+  margin: 0 0 1rem;
+}
+.correspondence {
+  grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr);
+  margin-top: 1.2rem;
+}
+.question-list {
+  position: relative;
+  margin: 0;
+}
+.question-list article:first-child {
+  padding-top: 0;
+  border: 0;
+}
+.question-list article:last-child {
+  padding-bottom: 0;
+}
+.question-list h3 {
+  line-height: 1.35;
+}
+.question-list small {
+  color: #575045;
+  margin: 0.75rem 0 0.1rem;
+}
+.question-list button:not(.primary) {
+  font-size: 0.95rem;
+}
+.option {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.12rem 0;
+}
+.option b {
+  min-width: 1.25rem;
+}
+.reply {
+  top: 4rem;
+  max-height: calc(100dvh - 5rem);
+  border: 0;
+  background: transparent;
+  padding: 0 0.6rem 0.6rem;
+}
+.reply h2 {
+  margin: 0;
+}
+.reply > label {
+  margin: 0.6rem 0;
+}
+.reply select {
+  width: 100%;
+}
+.snapshot {
+  border-block: 1px solid var(--rule);
+  margin: 1rem 0;
+}
+.snapshot summary {
+  padding: 0.5rem 0;
+}
+.snapshot p {
+  white-space: pre-wrap;
+  margin-bottom: 0.8rem;
+  font-size: 0.95rem;
+}
+.question-list input[readonly] {
+  background: var(--paper);
+}
+@media (max-width: 760px) {
+  .start,
+  .correspondence {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .start {
+    margin-top: 1.6rem;
+  }
+  .intro h1 {
+    font-size: clamp(1.95rem, 8.9vw, 2.45rem);
+  }
+  .intro p {
+    font-size: 1.05rem;
+  }
+  .start textarea {
+    height: 10.5rem;
+  }
+  .start .mask {
+    font-size: 0.94rem;
+  }
+  .start .actions button {
+    width: 100%;
+  }
+  .start .examples {
+    margin-top: 1.3rem;
+    gap: 0.25rem;
+  }
+  .start .examples > div {
+    flex-basis: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .examples button {
+    text-align: left;
+    font-size: 0.95rem;
+  }
+  .examples small {
+    text-align: right;
+    font-size: 0.86rem;
+  }
+  .preview {
+    grid-area: 4/1;
+    margin-top: 2rem;
+  }
+  .sample-note {
+    font-size: 0.85rem;
+  }
+  .sample-note button {
+    font-size: 0.83rem;
+  }
+  .brief {
+    margin-top: 0.5rem;
+  }
+  .question-guide {
+    gap: 0;
+    font-size: 1rem;
+    margin-bottom: 0.5rem;
+  }
+  .reply {
+    max-height: none;
+    padding: 0;
+  }
+  .message {
+    max-height: 15.5rem;
   }
 }
