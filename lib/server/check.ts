@@ -5,7 +5,13 @@ import { detailsMatch } from "./details";
 import { fixedDate, missingMonth } from "./dates";
 import { negative, qualify } from "./qualifiers";
 import { correctedBy, namedScope, sameExclusion } from "./claims";
-import { covers, retire, withdrawals } from "./scope";
+import {
+  affectsWork,
+  broaderExclusion,
+  covers,
+  settlesWork,
+  withdrawals,
+} from "./scope";
 
 export const vagueWords =
   /(\b(?:modern|simple|premium|quickly|asap|jaldi|ach+h?a|badhiya|user[- ]friendly|professional|fast|beautiful|nice|clean|sleek|urgent|soon|easy|cheap|affordable|attractive|basic|best|stylish|classy|jaldi se|accha)\b|जल्दी|अच्छा|बढ़िया|सुंदर)/giu;
@@ -60,7 +66,8 @@ function supported(claim: string, quote: string) {
     !firstPerson.test(claim) &&
     detailsMatch(claim, quote) &&
     namedScope(claim, quote) &&
-    sameExclusion(claim, quote)
+    sameExclusion(claim, quote) &&
+    !broaderExclusion(claim, quote)
   );
 }
 
@@ -78,6 +85,7 @@ export function check(
   drop: (code: string) => void = () => {},
   keys: Decisions = new Map(),
   source: Review["source"] = "model",
+  pending?: Map<string, string>,
 ): Review {
   const byId = new Map(spans.map((s) => [s.id, s]));
   const items = new Map<string, BriefItem>();
@@ -114,12 +122,9 @@ export function check(
         missingMonth(quote.text));
     if (!decision && /\bbudget\b/i.test(claim ?? e.topic)) decision = "budget";
     if (
-      removed.some(
-        (r) =>
-          r.spanId === e.spanId &&
-          r.quote.includes(quote!.text) &&
-          (!claim || negative.test(claim)),
-      )
+      claim &&
+      negative.test(claim) &&
+      removed.some((r) => r.spanId === e.spanId)
     )
       decision = "exclusions";
     if (day || (!decision && claim && fixedDate.test(claim) && due.test(claim)))
@@ -243,41 +248,54 @@ export function check(
     keys.set(item.id, decision);
     if (decision && !decisions.has(decision)) decisions.set(decision, item);
   };
-  for (const entry of [...data.facts, ...data.unclear]) {
-    if (!locate(text, byId.get(entry.spanId), entry.quote)) {
-      drop("quote");
-      continue;
-    }
-    for (const current of retire(entry, removed, spans, text)) {
-      const claim = "claim" in current ? current.claim : null;
-      if (
-        removed.some(
-          (r) =>
-            r.spanId === current.spanId &&
-            r.quote.includes(current.quote) &&
-            current.quote.includes(r.word),
-        ) &&
-        (!claim || !negative.test(claim))
-      )
-        continue;
-      add(current, claim);
-    }
-  }
-  for (const { spanId, quote, word } of removed) {
+  for (const fact of data.facts) add(fact, fact.claim);
+  for (const unclear of data.unclear) {
+    const span = byId.get(unclear.spanId);
     if (
-      [...items.values()].some((i) =>
-        i.quotes.some((q) => q.spanId === spanId && q.text.includes(word)),
+      span &&
+      /पहले.*सोचा/u.test(text.slice(span.start, span.end)) &&
+      [...items.values()].some(
+        (i) =>
+          i.label === "confirmed" &&
+          keys.get(i.id) === unclear.decision &&
+          i.quotes.some(
+            (q) =>
+              q.start > span.end && /अब\s+(?:सिर्फ|केवल|बस).*चाहिए/u.test(q.text),
+          ),
       )
     )
       continue;
-    const exclusion = {
-      spanId,
-      quote,
-      topic: "Not included",
-      decision: "exclusions",
-      section: "features" as const,
-    };
-    add(exclusion, source === "model" ? "No " + word : null);
+    add(unclear, null);
+  }
+  // An apparent withdrawal can only lower confidence. Only a separately
+  // validated model fact can settle it, and only for the same work.
+  for (const { spanId, word } of removed) {
+    const later = byId.get(spanId)!;
+    const exclusion = [...items.values()].find((i) =>
+      settlesWork(i, word, spanId),
+    );
+    for (const [key, item] of items) {
+      if (item.quotes[0].start >= later.start || !affectsWork(item, word))
+        continue;
+      if (
+        exclusion &&
+        !item.quotes.some((q) => /\b(?:and|aur)\b|और|[,;]/iu.test(q.text))
+      ) {
+        if (pending) pending.set(item.id, exclusion.id);
+        else {
+          items.delete(key);
+          continue;
+        }
+      }
+      item.label = "unclear";
+      item.claim = null;
+      item.quotes.push({
+        spanId,
+        start: later.start,
+        end: later.end,
+        text: text.slice(later.start, later.end),
+      });
+    }
   }
   // A later settled answer replaces an earlier open one, such as 5 pages, then 3.
   for (const [key, item] of items) {

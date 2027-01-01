@@ -13,7 +13,7 @@ import { fixedDate, timing, missingMonth } from "./dates";
 import { negative } from "./qualifiers";
 
 const money =
-  /(?:₹|\brs\.?|\binr\b|\bbudget\b).{0,30}?\d|\d[\d,.]*\s*(?:lakhs?|rupees|hazaa?r)\b|(?:बजट|रु).{0,30}?\p{N}|\p{N}[\p{N},.]*\s*(?:लाख|करोड़|हज़ार|हजार|रुपये|रुपए|रु)/iu;
+  /(?:₹|\brs\.?|\binr\b|\bbudget\b).{0,30}?\d|\b\d[\d,.]*\s*(?:lakhs?|rupees|hazaa?r)\b|(?:बजट|रु).{0,30}?\p{N}|(?<!\p{N})\p{N}[\p{N},.]*\s*(?:लाख|करोड़|हज़ार|हजार|रुपये|रुपए|रु)/iu;
 const design =
   /\b(?:\d+\s+)?(?:logo|flyer|banner|poster|video|reel|brochure|illustration)s?\b|लोगो|वीडियो/iu;
 const pages =

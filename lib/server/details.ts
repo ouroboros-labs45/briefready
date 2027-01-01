@@ -48,9 +48,6 @@ const numbers: Record<string, number> = {
   pachaas: 50,
   dhai: 2.5,
   dedh: 1.5,
-  sava: 1.25,
-  sawa: 1.25,
-  सवा: 1.25,
   एक: 1,
   दो: 2,
   तीन: 3,
@@ -66,6 +63,18 @@ const numbers: Record<string, number> = {
   पचास: 50,
   ढाई: 2.5,
   डेढ़: 1.5,
+};
+const fractions: Record<string, number> = {
+  paune: -0.25,
+  paunay: -0.25,
+  पौने: -0.25,
+  sava: 0.25,
+  sawa: 0.25,
+  सवा: 0.25,
+  saadhe: 0.5,
+  sadhe: 0.5,
+  साढ़े: 0.5,
+  साढे: 0.5,
 };
 const scale: Record<string, number> = {
   hundred: 100,
@@ -85,7 +94,7 @@ const scale: Record<string, number> = {
   million: 1000000,
 };
 const literal =
-  /https?:\/\/[^\s]+|(?:[\w-]+\.)+[a-z]{2,}(?:\/[^\s]*)?|[\p{Sc}]|\b(?:INR|USD|Rs|rupees?|dollars?|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|yesterday)\b/giu;
+  /https?:\/\/[^\s]+|(?:\b[\w-]+\.)+[a-z]{2,}(?:\/[^\s]*)?|[\p{Sc}]|\b(?:INR|USD|PKR|EUR|GBP|AED|BDT|NPR|Rs|rupees?|dollars?|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|yesterday)\b/giu;
 const tokens = /\p{N}+(?:[.,:/-]\p{N}+)*|[\p{L}\p{M}]+/gu;
 // Proper nouns are a heuristic. Check unfamiliar capitalised words and
 // the object of common naming phrases, including lowercase names.
@@ -112,8 +121,8 @@ export function quantities(text: string) {
   let total = 0;
   let fraction = 0;
   function flush() {
-    if (current !== undefined || total)
-      result.add(String(total + (current ?? 0)));
+    if (current !== undefined || total || fraction)
+      result.add(String(total + (current ?? (fraction ? 1 + fraction : 0))));
     current = undefined;
     total = 0;
     fraction = 0;
@@ -130,18 +139,11 @@ export function quantities(text: string) {
       !auxiliary && Object.hasOwn(numbers, word)
         ? numbers[word]
         : Number(word.replaceAll(",", ""));
-    if (
-      /^(?:paune|paunay|पौने|saadhe|sadhe|साढ़े|साढे|sava|sawa|सवा)$/u.test(word)
-    ) {
+    if (Object.hasOwn(fractions, word)) {
       flush();
-      fraction = /^(?:paune|paunay|पौने)$/u.test(word)
-        ? -0.25
-        : /^(?:sava|sawa|सवा)$/u.test(word)
-          ? 0.25
-          : 0.5;
+      fraction = fractions[word];
     } else if (Object.hasOwn(scale, word)) {
-      const value =
-        (current ?? (fraction < 0 ? 2 : 1) + fraction) * scale[word];
+      const value = (current ?? 1 + fraction) * scale[word];
       fraction = 0;
       if (scale[word] === 100) current = value;
       else {
@@ -169,7 +171,7 @@ export function quantities(text: string) {
 export function quantityOf(text: string) {
   const result = new Map<string, string>();
   for (const match of text.matchAll(
-    /([\p{L}\p{M}\p{N}]+)[ -]+([\p{L}\p{M}]{3,})/gu,
+    /(?<![\p{L}\p{M}\p{N}])([\p{L}\p{M}\p{N}]+)[ -]+([\p{L}\p{M}]{3,})/gu,
   )) {
     const amount = [...quantities(match[1])][0];
     const unit = match[2].toLowerCase().replace(/s$/, "");
@@ -190,20 +192,23 @@ export const translated =
 
 export function detailsMatch(claimed: string, quoted: string) {
   const claim = money(claimed);
-  let quote = money(quoted).replace(/\binsta\b/gi, "Instagram");
-  if (
-    /\b(?:lakh[s]?|crores?|hazaa?r)\b|लाख|करोड़|हज़ार|हजार/iu.test(quoted) &&
-    !/\b(?:usd|inr|dollars?|euros?)\b|\p{Sc}/iu.test(quote)
-  )
-    quote += " inr";
-  if (/\bkal\b.{0,40}\b(?:bhej|de|kar|do)(?:u|oo|e|a|i)\w*\b/i.test(quoted))
-    quote += " tomorrow";
+  const quote = money(quoted).replace(/\binsta\b/gi, "Instagram");
+  // A spelled-out rupee amount may paraphrase an unmarked Indian scale.
+  // Currency symbols, codes and other named currencies require literal evidence.
+  const rupees =
+    /\brupees?\b/i.test(claimed) &&
+    !/\b(?:inr|rs)\b|₹/iu.test(claimed) &&
+    /\b(?:lakhs?|crores?|hazaa?r)\b|लाख|करोड़|हज़ार|हजार/iu.test(quoted) &&
+    !/\p{Sc}|\b(?:[A-Z]{3}|dollars?|pounds?|euros?|dirhams?|yen|yuan|taka|rupees?|inr|usd|pkr|aed|gbp|eur|npr|bdt)\b/u.test(
+      quote,
+    );
   const source = quote.toLowerCase();
   const english = !translated.test(quoted);
   const values = quantities(quote);
   for (const amount of quantities(claim)) if (!values.has(amount)) return false;
   for (const match of claim.matchAll(literal)) {
     const value = match[0].toLowerCase();
+    if (value === "inr" && rupees) continue;
     const at = source.indexOf(value);
     if (
       at < 0 ||
@@ -228,6 +233,7 @@ export function detailsMatch(claimed: string, quoted: string) {
       common.has(value) ||
       words.has(value) ||
       Object.hasOwn(numbers, value) ||
+      Object.hasOwn(fractions, value) ||
       Object.hasOwn(scale, value)
     )
       continue;

@@ -44,6 +44,7 @@ export async function second(
   keys: Decisions,
   kind: Kind,
   attempt?: () => void,
+  pending = new Map<string, string>(),
 ) {
   const result = await ask(
     response,
@@ -95,6 +96,16 @@ export async function second(
     )
       item.readings = { floor: pair.floor, ceiling: pair.ceiling };
   }
+  // Keep the earlier evidence if the second reader rejects the withdrawal.
+  const settled = new Set(
+    review.items.filter((i) => i.label === "confirmed").map((i) => i.id),
+  );
+  review.items = review.items.filter(
+    (i) => !settled.has(pending.get(i.id) ?? ""),
+  );
+  for (const vague of review.vague)
+    if (vague.itemId && !review.items.some((i) => i.id === vague.itemId))
+      vague.itemId = null;
   for (const [id, draft] of drafts) {
     const values = [draft.question, ...draft.choices].join(" ");
     if (
