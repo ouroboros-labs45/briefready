@@ -24,7 +24,7 @@ An AI service may keep message text or use it to improve its products. On Gemini
 1. Paste a client's message, or open one of three examples written by hand: a bakery website, a design email and a Hinglish campus chat.
 2. If a chat has several people, choose the client. Other people's lines never count as evidence.
 3. Check each quote and approve the claim. Until you do, it reads "Needs your OK" and copies as "To be confirmed (not approved yet)" with the client's quote.
-4. Copy the questions for WhatsApp, email or Markdown. Paste the reply, such as `1A 2B`, and approve what it changes. Each round keeps the questions the client actually saw.
+4. Copy the questions for WhatsApp, email or Markdown. Paste the reply, such as `1A 2B`, and approve what it changes. Each round keeps the questions the client actually saw. If an answer landed on the wrong question, use "Change match". "What changed" shows the old and new words with both quotes, ready to copy.
 5. Copy the brief or the checklist: what you deliver, what the client provides, limits and dates, what is not included, and when it is done.
 
 ## How it works
@@ -52,11 +52,11 @@ flowchart LR
 
 Each of the two model stages has a shared 20-second limit, and one model gets at most 10 seconds of it, so a silent model leaves time for the backup. 404, 429 and 503 trigger a switch to the next model. Adaption also switches on 500, 502 and 504. Any other refusal skips to the other service, if it has a key. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates, budgets, quantities, named features and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
 
-Speaker, name, quantity and date detection use heuristics. A single named sender is treated as the client. Ambiguous chats can lose evidence. A real quote can still be misinterpreted. The rate limit is per process.
+Speaker, name, quantity and date detection use heuristics. A single named sender is treated as the client. Ambiguous chats can lose evidence. A real quote can still be misinterpreted. The rate limit is per process and uses the last forwarded address, so it expects one trusted proxy in front. Identical messages sent at the same moment share one review. Finished reviews are not kept.
 
 `npm run test:browser` needs a build first. It uses a local fake Gemini and skips if Chromium is missing (`npx playwright install chromium`).
 
-`npm run try -- Pottery Hindi --max-requests 12` runs selected made-up cases up to three times each. Without names it selects all 12. The default budget is 72 HTTP requests including model switches. Without a key it sends nothing.
+`npm run try -- Pottery Hindi --max-requests 12` runs selected made-up cases up to three times each. Without names it selects all 12. The default budget is 72 HTTP requests including model switches. Add `--interval-ms 3000` to stay under 25 requests a minute, and `--only-file` to skip the built-in cases. Without a key it sends nothing.
 
 Use `--file /tmp/cases.json` to add cases stored outside the checkout. The JSON maps case names to strings or objects with `text`, optional `client` and optional `labels`. Labels can include `confirmed`, `unsupported` and `missing` lists of expected claims or decision keys, and a `firstQuestion` decision key. Matching is case-insensitive. Without an explicit unsupported list, confirmed items outside the expected list count as unsupported. The script prints counts and denominators and writes results to a private temporary directory outside the checkout. Comparisons cover source, item labels and the first question decision.
 
@@ -88,6 +88,7 @@ Browser tests cover screen sizes from 360 to 1280 pixels, focus and labels. Stat
 - Quoted or forwarded text is left out when the message also has the client's own request. If the whole message is a forward, it is read as the client's. Forwards without clear marks can be misread.
 - Without AI, nothing is confirmed. You get the client's details as quotes, and standard questions.
 - It can ask how many pieces you need when the message already shows it, if the list is longer than a pair such as "a logo and a two sided flyer".
+- Two different totals in one message ("Budget is Rs 12000. Budget is Rs 18000.") are shown as Unclear with both quotes. Code catches this only when each is stated plainly in its own sentence.
 - Another person's idea ("my sister thinks we should add a blog") stays open until the client decides, but only common English phrasings are caught by code.
 - It reads text only. Paste what matters from images, voice notes or PDFs.
 

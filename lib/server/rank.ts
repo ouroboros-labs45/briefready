@@ -425,6 +425,13 @@ export function template(item: BriefItem, decisions: Decisions, kind: Kind) {
       choices: ["Share event information", "Coordinate participation"],
       why,
     };
+  // Only a website has visitors.
+  if (key === "goal" && kind !== "website")
+    return {
+      text: "What should this help you do?",
+      choices: ["Tell people about us", "Bring in new customers"],
+      why: "The goal guides what we make first.",
+    };
   return { text, choices, why };
 }
 

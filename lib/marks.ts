@@ -26,10 +26,9 @@ export function lines(s: State) {
   const bySpan = Map.groupBy(marks, (q) => q.spanId);
   let offset = 0;
   return [...spans, null].map((span) => {
-    const start =
-      span && !s.review.text.slice(offset, span.start).trim()
-        ? span.start
-        : offset;
+    // A line starts at its speaker name, not at the line break before it.
+    const before = span ? s.review.text.slice(offset, span.start) : "";
+    const start = offset + before.length - before.trimStart().length;
     const end = span?.end ?? s.review.text.length;
     offset = end;
     const ranges = span ? (bySpan.get(span.id) ?? []) : [];
