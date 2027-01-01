@@ -163,3 +163,27 @@ it("matches a newly copied round to its own questions, never an older one", () =
   expect(selectedRound(second)).toBe(2);
   expect(draftMatches(second)[0].question).toEqual(questions(first)[1]);
 });
+
+describe("round lines in copied chats", () => {
+  it.each([
+    "02/01/26, 10:12 - Riya: Round 1",
+    "\u200e[02/01/26, 10:12] Riya: \u200fRound 1",
+    "02/01/26, 10:12 PM - +91 11111 22222: Round 1",
+  ])("keeps the right round in %s", (header) => {
+    const first = copied(start(sample));
+    const second = copied(first, "2026-01-02", questions(first).slice(1));
+    const next = draftReply(second, header + "\r\n1. Friday, 2B; 3A");
+    expect(selectedRound(next)).toBe(1);
+    const matches = draftMatches(next);
+    expect(matches).toHaveLength(1);
+    expect(matches[0].question).toEqual(questions(first)[0]);
+    expect(matches[0].reply?.answer).toBe("Friday, 2B; 3A");
+    const mixed = answers("Round 2\n2A\n" + header + "\n1B");
+    expect(mixed.at(-1)?.question).toBeUndefined();
+  });
+  it("never reads a pasted header after a greeting against the selected questions", () => {
+    const out = answers("Hi, here you go\nRound 2\n1. Friday, 2A");
+    expect(out.some((m) => m.reply)).toBe(false);
+    expect(out[0].note).toBe("Paste round 2 on its own");
+  });
+});

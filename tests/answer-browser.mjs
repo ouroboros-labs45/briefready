@@ -151,6 +151,30 @@ try {
     await p.close();
   });
 
+  await test("Keeping an old answer preserves typed lines and isolates later rounds", async () => {
+    const p = await newPage(360);
+    await bakery(p);
+    await copyLink(p);
+    await reply(p).fill("Round 1\n1A");
+    await click(p, "Approve answer");
+    const words = "2B, by Friday; 3A and 1A";
+    const header = "02/01/26, 10:12 - Riya: Round 1";
+    await reply(p).fill(header + "\n1B\n2. " + words);
+    await click(p, "Keep current");
+    assert.equal(await reply(p).inputValue(), header + "\n2. " + words);
+    assert.equal(await p.locator(".match").count(), 1);
+    await click(p, "Approve answer");
+    await p.reload();
+    await p.locator(".match").getByText("Approved", { exact: true }).waitFor();
+    await reply(p).fill("Round 1\n3A\nRound 2\n1A\n2. " + words);
+    await p.getByText(/Paste round 2 on its own/).waitFor();
+    assert.equal(await p.locator(".match").count(), 1);
+    assert.equal(await p.getByLabel("Choose a question").count(), 0);
+    await click(p, "Brief");
+    assert.ok((await p.locator("#entry-deadline").innerText()).includes(words));
+    await p.close();
+  });
+
   await test("Bad and cut links show one clear message", async () => {
     const p = await newPage();
     await bakery(p);

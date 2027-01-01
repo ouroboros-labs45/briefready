@@ -1,3 +1,4 @@
+import { stamp } from "./split";
 import { z } from "zod";
 import {
   Review,
@@ -647,7 +648,14 @@ export function replyRound(text: string) {
     .split(/\r\n|\r|\n/)
     .map((line) => line.trim())
     .find(Boolean);
-  const found = first?.match(
+  // WhatsApp exports can use brackets or a date followed by a dash.
+  // Ignore direction marks only while identifying the header, never in evidence.
+  const header = first?.replace(/[\u200e\u200f\u061c]/gu, "").trim();
+  if (!header) return;
+  const body = stamp.test(header)
+    ? header.replace(stamp, "").replace(/^[^:]{1,80}:\s*/, "")
+    : header;
+  const found = body.match(
     /^(?:\[[^\]\n]{1,40}\]\s*[^:\n]{1,60}:\s*)?Round\s+(\d+)$/i,
   );
   return found ? Number(found[1]) : undefined;
@@ -715,6 +723,15 @@ function matchByLine(text: string, list: Question[]) {
 
 export function match(text: string, list: Question[]) {
   if (replyRound(text) !== undefined) return matchByLine(text, list);
+  // A greeting, chat preamble or separate reply before a header would make
+  // the legacy parser split typed lines and apply them to the selected round.
+  for (const line of text.split(/[\r\n]/)) {
+    const round = replyRound(line);
+    if (round !== undefined)
+      return [
+        { raw: text, unclear: true, note: `Paste round ${round} on its own` },
+      ];
+  }
   const result: Matched[] = [];
   const uniqueDeadline = list.filter(asksDeadline).length === 1;
   const parts = text.split(
