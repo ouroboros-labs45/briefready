@@ -64,6 +64,26 @@ describe("a reply that starts with Round N is read line by line", () => {
   });
 });
 
+describe("two rounds in one paste", () => {
+  it("leaves everything from the second round line on unmatched", () => {
+    const out = answers("Round 1\n1A\nRound 2\n1B\n2. Friday");
+    expect(out[0].question?.id).toBe("q1");
+    expect(out[0].reply?.optionId).toBe("A");
+    expect(out.slice(1).every((o) => o.question === undefined && o.unclear)).toBe(true);
+    expect(out[1].note).toBe("Paste round 2 on its own");
+    expect(out[2].note).toBe("Part of another round. Paste it on its own");
+  });
+  it("does the same in chat copy form", () => {
+    const out = answers("[02/01/26, 10:12] Riya: Round 1\r\n1A\r\n[02/01/26, 10:14] Riya: Round 2\r\n1B");
+    expect(out.map((o) => o.question?.id)).toEqual(["q1", undefined, undefined]);
+    expect(out[1].note).toBe("Paste round 2 on its own");
+  });
+  it("matches nothing from a second round even when the first has no answers", () => {
+    const out = answers("Round 1\nRound 2\n2B");
+    expect(out.some((o) => o.question)).toBe(false);
+  });
+});
+
 describe("the round line chooses the round", () => {
   const two = () => {
     const first = copied(start(sample), "2026-01-01");

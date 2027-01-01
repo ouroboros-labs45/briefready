@@ -335,7 +335,7 @@ export function Questions({
             </p>
           )}
           {matches.map(
-            ({ raw, question: matched, reply: answer, unclear }, n) => {
+            ({ raw, question: matched, reply: answer, unclear, note }, n) => {
               const question = sent.find(
                 (q) => q.id === (manual[n] ?? matched?.id),
               );
@@ -348,7 +348,7 @@ export function Questions({
                 return (
                   <div key={n}>
                     <p className="open">
-                      {unclear ? "Not a clear answer" : "Unmatched"} · {raw}
+                      {note ?? (unclear ? "Not a clear answer" : "Unmatched")} · {raw}
                     </p>
                     {sent.some((q) => assign(raw, q)) && (
                       <label>

@@ -636,7 +636,14 @@ export function replyRound(text: string) {
 export function roundExists(s: State, round: number) {
   return round >= 1 && round <= (s.rounds?.length ?? 0);
 }
-type Matched = { raw: string; question?: Question; reply?: Reply; unclear?: boolean };
+type Matched = {
+  raw: string;
+  question?: Question;
+  reply?: Reply;
+  unclear?: boolean;
+  /** Plain words for why a line is not matched, when that is not obvious. */
+  note?: string;
+};
 /**
  * A reply that starts with "Round N" is read one answer per line, word for word.
  * No splitting on commas, semicolons or "and".
@@ -647,7 +654,21 @@ function matchByLine(text: string, list: Question[]) {
     .map((line) => line.trim())
     .filter(Boolean)
     .slice(1);
-  return lines.map((raw): Matched => {
+  // One reply, one round. From a second round line on, nothing can be matched.
+  const second = lines.findIndex((line) => replyRound(line) !== undefined);
+  const stray = (raw: string, index: number): Matched => {
+    const round = replyRound(raw);
+    return {
+      raw,
+      unclear: true,
+      note:
+        index === second && round !== undefined
+          ? `Paste round ${round} on its own`
+          : `Part of another round. Paste it on its own`,
+    };
+  };
+  return lines.map((raw, index): Matched => {
+    if (second !== -1 && index >= second) return stray(raw, index);
     const code = raw.match(/^([1-9]\d*)\s*[.)]?\s*(?:option\s+)?[A-D]$/i);
     const typed = raw.match(/^([1-9]\d*)\.\s+(\S.*)$/);
     const number = Number((code ?? typed)?.[1]);
