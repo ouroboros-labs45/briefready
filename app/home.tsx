@@ -13,6 +13,7 @@ import { getReview } from "@/lib/engine";
 import { mask } from "@/lib/input";
 import { copied, questions, restore, start, type State } from "@/lib/state";
 import { copy, formats } from "@/lib/output";
+import { encodeLink } from "@/lib/link";
 import { Brief, ReviewScreen } from "./review";
 import { Questions } from "./questions";
 import { confirmLeave, dirtyEditor, returnOffset } from "./editor";
@@ -461,24 +462,36 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
   useLayoutEffect(() => {
     latest.current = s;
   }, [s]);
-  async function clipboard(changes?: string) {
+  // `link`: the client answer link. It copies the same numbered round as the questions.
+  async function clipboard(changes?: string, link = false) {
     if (!s) return;
     if (dirtyEditor()) {
       setStatus("Save or cancel your edits before copying.");
       document.querySelector<HTMLElement>("form[data-dirty] input")?.focus();
       return;
     }
-    const text = changes ?? copy(s, tab, format);
-    if (!text.trim()) return;
     const snapshot = !changes && tab === "Questions" ? questions(s) : undefined;
+    // The round this copy creates (or the latest one, when nothing changed).
+    const round = (snapshot ? copied(s, undefined, snapshot) : s).rounds?.length ?? 0;
+    const fragment = link && snapshot ? encodeLink(round, snapshot) : null;
+    if (link && !fragment) {
+      setStatus("This list is too long for a link. Copy questions instead.");
+      return;
+    }
+    const label = link ? "Client link copied" : format + " copied";
+    const text =
+      changes ??
+      (fragment
+        ? window.location.origin + "/answer#" + fragment
+        : copy(s, tab, format));
+    if (!text.trim()) return;
     try {
       await navigator.clipboard.writeText(text);
       const current = latest.current;
       if (current?.review !== s.review) return;
       setManualCopy(undefined);
-      if (snapshot)
-        update(copied(current, undefined, snapshot), format + " copied");
-      else setStatus(changes ? "Changes copied" : format + " copied");
+      if (snapshot) update(copied(current, undefined, snapshot), label);
+      else setStatus(changes ? "Changes copied" : label);
     } catch {
       if (latest.current?.review !== s.review) return;
       setManualCopy({ text, snapshot });
@@ -598,6 +611,16 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                       <option key={f}>{f}</option>
                     ))}
                   </select>
+                  {tab === "Questions" && (
+                    <button
+                      onClick={() => void clipboard(undefined, true)}
+                      disabled={
+                        !questions(s).length || !encodeLink(1, questions(s))
+                      }
+                    >
+                      Copy client link
+                    </button>
+                  )}
                   <button
                     className="primary"
                     onClick={() => void clipboard()}

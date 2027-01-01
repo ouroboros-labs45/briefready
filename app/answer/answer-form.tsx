@@ -1,0 +1,129 @@
+"use client";
+
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { decodeLink, replyText, type Answer, type Decoded } from "@/lib/link";
+
+type Loaded = Extract<Decoded, { ok: true }>;
+
+// The fragment is read here, in the browser. It is never in the path or query.
+const subscribe = (onChange: () => void) => {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+};
+const readHash = () => window.location.hash;
+
+export function AnswerForm() {
+  const hash = useSyncExternalStore(subscribe, readHash, () => null);
+  const result = useMemo(() => (hash === null ? null : decodeLink(hash)), [hash]);
+  const [answers, setAnswers] = useState<(Answer | undefined)[]>([]);
+  const [copied, setCopied] = useState("");
+  const [copyFailed, setCopyFailed] = useState(false);
+
+  if (result === null) return <Shell><p>Opening your questions…</p></Shell>;
+  if (!result.ok)
+    return (
+      <Shell>
+        <p className="answer-error" role="alert">{result.message}</p>
+      </Shell>
+    );
+  const loaded: Loaded = result;
+  const { questions, round } = loaded;
+  const { text, left } = replyText(questions, answers);
+  const setAnswer = (n: number, next: Answer) =>
+    setAnswers((prev) => questions.map((_, i) => (i === n ? next : prev[i])));
+  const whatsapp = "https://wa.me/?text=" + encodeURIComponent(text);
+
+  async function copyAnswers() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied("Copied. Paste it into your chat.");
+      setCopyFailed(false);
+    } catch {
+      setCopied("");
+      setCopyFailed(true);
+    }
+  }
+
+  return (
+    <Shell>
+      <h1>Your answers</h1>
+      <p>
+        Round {round}. Tap one choice, or type your own answer. Skip any question you do not want to answer.
+      </p>
+      <form onSubmit={(e) => e.preventDefault()}>
+        {questions.map((q, n) => {
+          const answer = answers[n];
+          const name = "question-" + n;
+          return (
+            <fieldset className="answer-card" key={n}>
+              <legend>
+                {n + 1}. {q.text}
+              </legend>
+              {q.options.map((o) => (
+                <label className="answer-choice" key={o.id}>
+                  <input
+                    type="radio"
+                    name={name}
+                    value={o.id}
+                    checked={answer?.choice === o.id}
+                    onChange={() => setAnswer(n, { choice: o.id })}
+                  />
+                  <span>
+                    <b>{o.id}.</b> {o.text}
+                  </span>
+                </label>
+              ))}
+              <label className="answer-typed">
+                Or type your answer
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={answer?.typed ?? ""}
+                  onChange={(e) => setAnswer(n, { typed: e.target.value })}
+                />
+              </label>
+            </fieldset>
+          );
+        })}
+      </form>
+      <section className="answer-send" aria-live="polite">
+        <label>
+          Your reply
+          <textarea readOnly rows={Math.max(3, text.split("\n").length)} value={text} id="answer-text" />
+        </label>
+        <p>
+          {left === 0
+            ? "All questions answered."
+            : `${left} ${left === 1 ? "question is" : "questions are"} still open and will be left out.`}
+        </p>
+        <div className="answer-actions">
+          <button type="button" className="primary" onClick={copyAnswers} disabled={!text}>
+            Copy my answers
+          </button>
+          {text ? (
+            <a className="answer-button" href={whatsapp} rel="noopener noreferrer">
+              Send on WhatsApp
+            </a>
+          ) : (
+            <span className="answer-button answer-off" aria-disabled="true">Send on WhatsApp</span>
+          )}
+        </div>
+        {copied && <p role="status">{copied}</p>}
+        {copyFailed && (
+          <p role="status">Copying is blocked here. Select the text above and copy it.</p>
+        )}
+      </section>
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="answer-page">
+      <header className="answer-head">
+        <strong>BriefReady</strong>
+      </header>
+      {children}
+    </main>
+  );
+}

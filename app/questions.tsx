@@ -24,6 +24,7 @@ import {
   evidenceLines,
   questionLines,
 } from "@/lib/output";
+import { encodeLink } from "@/lib/link";
 import type { Props } from "./review";
 import type { Question } from "@/lib/contract";
 
@@ -195,6 +196,27 @@ export function Questions({
           Got a reply?
         </a>
       </div>
+      {!!list.length && (
+        <section className="paper link-preview" aria-labelledby="link-preview-title">
+          <h3 id="link-preview-title">What the client link holds</h3>
+          <ol>
+            {list.map((q) => (
+              <li key={q.id}>
+                {q.text}
+                <span className="link-choices">
+                  {q.options.map((o) => `${o.id}. ${o.text}`).join(" · ")}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p>Anyone with this link can read these questions.</p>
+          {!encodeLink(1, list) && (
+            <p className="open">
+              This list is too long for a link. Use “Copy questions” instead.
+            </p>
+          )}
+        </section>
+      )}
       {changed(s) && (
         <p>
           <span>
