@@ -516,8 +516,14 @@ const words = (text: string) =>
   );
 const featureNames =
   /\b(?:blogs?|checkout|gallery|book(?:ings?)?|pay(?:ments?|ing)?|store|shop|dashboard|cart|accounts?|log[- ]?in|newsletter|forms?|register|registrations?|chat ?bots?|chat|calendar|videos?|reels?|posters?|flyers?|logos?|hosting)\b|ब्लॉग|बुकिंग|भुगतान/giu;
+// Nearly every site has a contact form, so offering one assumes little.
 const names = (line: string) =>
-  (line.toLowerCase().match(featureNames) ?? []).map((word) =>
+  (
+    line
+      .toLowerCase()
+      .replace(/contact forms?/g, "contact")
+      .match(featureNames) ?? []
+  ).map((word) =>
     word
       .replace(/^book.*/, "booking")
       .replace(/^pay.*/, "payment")
@@ -549,9 +555,11 @@ function assumesWork(
   // "Besides online booking" is fine once the client asked for booking.
   if (
     assumesExtra.test(draft.question) &&
+    !/^do you have\b.*\bexisting\b/i.test(draft.question) &&
     (open(draft.question) ||
       // "Help existing customers" names no work at all.
-      (!names(draft.question).length && !/\bexisting\b/i.test(draft.question)))
+      (!names(draft.question).length &&
+        !/\bexisting\b|\bcontact form\b/i.test(draft.question)))
   )
     return true;
   // "Booking plus a gallery" offers the gallery. "Blog plus payments" takes
@@ -565,12 +573,20 @@ function assumesWork(
     })
   )
     return true;
-  const asksWhether =
-    /^(?:do you (?:want|need)|should (?:we|i) (?:include|add)|would you like|is .+ (?:needed|required))\b/i.test(
-      draft.question,
+  // "Should the site include a blog? Yes / No" asks. It assumes nothing, unless
+  // the open work is the subject: "Should the blog have comments?"
+  const subject = draft.question.match(
+    /^(?:should|will|does|can|is) (?:the|your|our) (.+?) (?:have|include|show|support|allow|use|need|accept)\b/i,
+  )?.[1];
+  if (
+    /^(?:should|do|does|will|would|can|is|are)\b/i.test(draft.question) &&
+    draft.choices.some((line) =>
+      /\b(?:no|not|skip|without|neither|leave)\b/i.test(line),
     ) &&
-    draft.choices.some((line) => /^(?:no|skip|leave it out)\b/i.test(line));
-  if (!asksWhether && open(draft.question)) return true;
+    !(subject && open(subject))
+  )
+    return false;
+  if (open(draft.question)) return true;
   if (
     draft.choices.some(
       (line) => /\b(?:the|your|our)\s+/i.test(line) && open(line),
@@ -600,6 +616,12 @@ export function questions(
       .filter((i) => i.quotes.some((q) => attributed.test(q.text)))
       .flatMap((i) => words(i.topic + " " + i.quotes[0].text)),
   );
+  const asked = items.some(
+    (i) =>
+      i.label === "confirmed" &&
+      (i.section === "features" || decisions.get(i.id) === "features") &&
+      !/^(?:Not included|Pages|Size or quantity)$/.test(i.topic),
+  );
   return top.map((item, index) => {
     const draft = drafts.get(item.id);
     const unsafe =
@@ -619,6 +641,12 @@ export function questions(
       decisions,
       kind,
     );
+    // "Only what I asked for" needs something they asked for.
+    if (row.choices[0] === table.features[5] && !asked)
+      row.choices = [
+        "Read about us and contact us",
+        "Book, order or pay online",
+      ];
     const key = draft?.question.toLowerCase();
     const useDraft =
       !!key &&

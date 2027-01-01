@@ -348,3 +348,36 @@ it.each([
 ])("does not send the client a question like: %s", (question, choices) => {
   expect(ask("A menu", question, choices)).not.toBe(question);
 });
+it.each([
+  ["Do you need online ordering?", ["Yes, with delivery", "No, just the menu"]],
+  ["Should the site include a blog?", ["Yes, add a blog", "No blog needed"]],
+  ["What is the main goal?", ["Show the menu", "Take online orders"]],
+  ["Do you have existing colours or a logo?", ["Yes, I do", "No, start fresh"]],
+  [
+    "Which features do you need?",
+    ["Contact form and links", "Contact form and blog"],
+  ],
+  ["What beyond a contact form do you need?", ["Online ordering", "A map"]],
+])("keeps a question that only asks: %s", (question, choices) => {
+  expect(ask("A website for a bakery", question, choices)).toBe(question);
+});
+it("does not ask about details of work nobody agreed to", () => {
+  const q = "Should the blog have comments?";
+  expect(ask("A website", q, ["Yes", "No, keep it simple"])).not.toBe(q);
+});
+it("offers 'only what I asked for' only after the client asked for something", () => {
+  const open = { ...sample.items.find((i) => i.id === "goal")!, id: "f" };
+  const fact = {
+    ...sample.items.find((i) => i.claim)!,
+    id: "x",
+    claim: "A map",
+  };
+  const choices = (section: "project" | "features") =>
+    rankedQuestions(
+      [{ ...fact, section, topic: "Said" }, open],
+      new Map([["f", "features"]]),
+      "website",
+    )[0].options[0].text;
+  expect(choices("project")).toBe("Read about us and contact us");
+  expect(choices("features")).toBe("Only what I already asked for");
+});
