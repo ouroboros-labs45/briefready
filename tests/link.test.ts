@@ -112,7 +112,7 @@ describe("client link payload", () => {
 
 describe("client reply goes through the real parser", () => {
   const roundTrip = (answers: ({ choice?: "A" | "B" | "C" | "D"; typed?: string } | undefined)[]) => {
-    const { text } = replyText(sample, answers);
+    const { text } = replyText(1, sample, answers);
     return { text, parsed: parse(text, sample) };
   };
 
@@ -154,14 +154,14 @@ describe("client reply goes through the real parser", () => {
   });
 
   it("cleans typed text to one line", () => {
-    expect(typedLine("a,\nb;\tc\u202E")).toBe("a b c");
-    expect(typedLine("A 2 by friday")).toBe("“A 2 by friday”");
+    expect(typedLine("a,\nb;\tc\u202E")).toBe("a, b; c");
+    expect(typedLine("A 2 by friday")).toBe("A 2 by friday");
     expect(typedLine("x".repeat(600)).length).toBe(500);
   });
 
   it("reports how many questions are still open", () => {
-    const { left, text } = replyText(sample, [{ choice: "A" }, undefined]);
+    const { left, text } = replyText(1, sample, [{ choice: "A" }, undefined]);
     expect(left).toBe(4);
-    expect(text).toBe("1A");
+    expect(text).toBe("Round 1\n1A");
   });
 });

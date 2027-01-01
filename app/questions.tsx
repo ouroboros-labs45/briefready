@@ -6,6 +6,8 @@ import {
   changed,
   draftReply,
   selectedRound,
+  replyRound,
+  roundExists,
   sentQuestions,
   restoreItem,
   approve,
@@ -172,6 +174,7 @@ export function Questions({
   );
   const [adjust, setAdjust] = useState<number>();
   const matches = draftMatches(s);
+  const asked = replyRound(text);
   const latest = s.rounds?.length ?? 0;
   const switchRound = (replyRound: number) => {
     setManual({});
@@ -315,6 +318,13 @@ export function Questions({
             Use codes like 1A or numbered answers like “2. Friday”. Replies stay
             in this browser.
           </small>
+          {asked !== undefined && (
+            <p role="status" className={roundExists(s, asked) ? undefined : "open"}>
+              {roundExists(s, asked)
+                ? `This reply starts with Round ${asked}, so round ${asked} is selected. You can change the round above.`
+                : `This reply says Round ${asked}, but this brief has no such round. Nothing is matched.`}
+            </p>
+          )}
           {text && latest > round && (
             <p>
               {round ? "Reply for round " + round : "Reply from before copying"}

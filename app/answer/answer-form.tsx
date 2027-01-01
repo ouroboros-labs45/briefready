@@ -28,7 +28,7 @@ export function AnswerForm() {
     );
   const loaded: Loaded = result;
   const { questions, round } = loaded;
-  const { text, left } = replyText(questions, answers);
+  const { text, left } = replyText(round, questions, answers);
   const setAnswer = (n: number, next: Answer) =>
     setAnswers((prev) => questions.map((_, i) => (i === n ? next : prev[i])));
   const whatsapp = "https://wa.me/?text=" + encodeURIComponent(text);
@@ -79,7 +79,10 @@ export function AnswerForm() {
                   rows={2}
                   maxLength={500}
                   value={answer?.typed ?? ""}
-                  onChange={(e) => setAnswer(n, { typed: e.target.value })}
+                  // One line: a pasted line break becomes a space, as the client sees it.
+                  onChange={(e) =>
+                    setAnswer(n, { typed: e.target.value.replace(/[\r\n]+/g, " ") })
+                  }
                 />
               </label>
             </fieldset>

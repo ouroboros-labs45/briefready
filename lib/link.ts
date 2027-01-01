@@ -140,23 +140,22 @@ export function decodeLink(fragment: string): Decoded {
 export type Answer = { choice?: "A" | "B" | "C" | "D"; typed?: string };
 
 /**
- * A typed answer as one plain line. Commas, semicolons and line breaks are
- * spaced out so the parser cannot read part of it as another question.
+ * A typed answer as one plain line. Only control and bidi characters are
+ * removed, so the text sent is the text the client typed.
  */
 export function typedLine(text: string) {
-  const line = clean(text)
-    .replace(/[,;]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 500)
-    .trim();
-  // "A 2 by Friday" would read as choice A, then an answer to question 2.
-  // Quotes stop the parser from reading a code at the start.
-  return /^[A-Da-d](?=\s+(?:(?:&|and|aur)\s+)?\d)/.test(line) ? "“" + line + "”" : line;
+  return clean(text).trim().slice(0, 500).trim();
 }
 
-/** Numbered reply text the existing parser reads. Skipped questions are left out. */
-export function replyText(questions: LinkQuestion[], answers: (Answer | undefined)[]) {
+/**
+ * The reply the freelancer pastes: a "Round N" line, then one answer per line
+ * ("1B" or "5. typed text"). Skipped questions are left out.
+ */
+export function replyText(
+  round: number,
+  questions: LinkQuestion[],
+  answers: (Answer | undefined)[],
+) {
   const lines: string[] = [];
   let left = 0;
   questions.forEach((_, n) => {
@@ -166,5 +165,5 @@ export function replyText(questions: LinkQuestion[], answers: (Answer | undefine
     else if (typed) lines.push(n + 1 + ". " + typed);
     else left++;
   });
-  return { text: lines.join("\n"), left };
+  return { text: ["Round " + round, ...lines].join("\n"), left };
 }

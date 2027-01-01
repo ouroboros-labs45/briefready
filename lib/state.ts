@@ -384,6 +384,10 @@ export function selectedRound(s: State) {
 }
 /** `replaced`: the whole draft was selected and written over. */
 export function draftReply(s: State, text: string, replaced = false): State {
+  const asked = replyRound(text);
+  // A reply that names its round selects that round, if the brief has it.
+  if (asked !== undefined && roundExists(s, asked))
+    return { ...s, replyDraft: text, draftQuestions: undefined, replyRound: asked };
   const old = s.replyDraft?.trim();
   if (replaced && old && s.rounds && !text.includes(old))
     return {
@@ -407,6 +411,9 @@ export function sentQuestions(s: State) {
         (s.snapshot && !s.rounds ? s.snapshot : questions(s)));
 }
 export function draftMatches(s: State) {
+  const asked = replyRound(s.replyDraft ?? "");
+  // A round that does not exist matches nothing. Never fall back to the newest round.
+  if (asked !== undefined && !roundExists(s, asked)) return [];
   const sent = sentQuestions(s);
   const answers = match(s.replyDraft ?? "", sent);
   // Manual assignments have no question number. Only recover an unambiguous
@@ -615,13 +622,54 @@ export function reassign(raw: string, question: Question, position: number) {
   return assign(raw, question, position) ?? parseReply(raw, question);
 }
 
+/** The round a reply says it answers: its first line is "Round N", optionally with a chat timestamp. */
+export function replyRound(text: string) {
+  const first = text
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.trim())
+    .find(Boolean);
+  const found = first?.match(
+    /^(?:\[[^\]\n]{1,40}\]\s*[^:\n]{1,60}:\s*)?Round\s+(\d{1,4})$/i,
+  );
+  return found ? Number(found[1]) : undefined;
+}
+export function roundExists(s: State, round: number) {
+  return round >= 1 && round <= (s.rounds?.length ?? 0);
+}
+type Matched = { raw: string; question?: Question; reply?: Reply; unclear?: boolean };
+/**
+ * A reply that starts with "Round N" is read one answer per line, word for word.
+ * No splitting on commas, semicolons or "and".
+ */
+function matchByLine(text: string, list: Question[]) {
+  const lines = text
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(1);
+  return lines.map((raw): Matched => {
+    const code = raw.match(/^([1-9]\d*)\s*[.)]?\s*(?:option\s+)?[A-D]$/i);
+    const typed = raw.match(/^([1-9]\d*)\.\s+(\S.*)$/);
+    const number = Number((code ?? typed)?.[1]);
+    const question = number ? list[number - 1] : undefined;
+    if (!question) return { raw, unclear: true };
+    if (code) {
+      const reply = parseReply(raw, question, false);
+      return reply ? { raw, question, reply } : { raw, unclear: true };
+    }
+    if (!typed) return { raw, unclear: true };
+    const answer = typed[2].trim();
+    return {
+      raw,
+      question,
+      reply: { questionId: question.id, optionId: null, answer, replyQuote: answer },
+    };
+  });
+}
+
 export function match(text: string, list: Question[]) {
-  const result: {
-    raw: string;
-    question?: Question;
-    reply?: Reply;
-    unclear?: boolean;
-  }[] = [];
+  if (replyRound(text) !== undefined) return matchByLine(text, list);
+  const result: Matched[] = [];
   const uniqueDeadline = list.filter(asksDeadline).length === 1;
   const parts = text.split(
     /[\n;]+|,\s*(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b|(?:haan|han|हाँ|हां|yes|no|nahi|nahin|नहीं)[.!]?(?=\s*(?:[,;\n]|$))|by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b))/i,
