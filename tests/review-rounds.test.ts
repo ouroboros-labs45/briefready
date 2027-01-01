@@ -243,6 +243,10 @@ it.each([
   ["The reel was dropped", "Not included"],
   ["reel cancel karo", "Not included"],
   ["free cancellation page", "We deliver"],
+  ["Customers can cancel bookings online", "We deliver"],
+  ["A list of cancelled orders", "We deliver"],
+  ["Parcels are dropped at the gate", "We deliver"],
+  ["The client wants to cancel the reel", "Not included"],
   ["drop-off point", "We deliver"],
 ])("files %s under %s", (value, title) => {
   const next = change(s, items(s)[0], "decision", "Deliverable", value, "")!;

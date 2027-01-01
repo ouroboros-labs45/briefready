@@ -44,12 +44,13 @@ export function groups(s: State, checklist = false) {
 }
 function checklistGroup(i: Item) {
   // A quote can hold more than its point, so read it only while the point is open.
+  // A feature that lets people cancel is work to deliver, not cancelled work.
   const text = (
     i.topic +
     " " +
     (i.value || i.quotes.map((q) => q.text).join(" "))
   ).replace(
-    /\b(?:no|not) (?:more|less|later|earlier) than\b|\bno (?:problem|worries|issues?)\b/gi,
+    /\b(?:no|not) (?:more|less|later|earlier) than\b|\bno (?:problem|worries|issues?)\b|\b(?:can|may|able to|option to|users?|customers?|visitors?|members?|guests?)\b[^.;]{0,30}\bcancel\w*|\bcancell?ed (?:orders?|bookings?|tickets?|classes|events?|page|list)\b|\bdropped (?:at|off|in|on)\b/gi,
     "",
   );
   if (
