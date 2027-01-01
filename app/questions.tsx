@@ -321,9 +321,14 @@ export function Questions({
             in this browser.
           </small>
           {asked !== undefined && (
-            <p role="status" className={roundExists(s, asked) ? undefined : "open"}>
+            <p
+              role="status"
+              className={roundExists(s, asked) ? undefined : "open"}
+            >
               {roundExists(s, asked)
-                ? `This reply starts with Round ${asked}, so round ${asked} is selected. You can change the round above.`
+                ? asked === round
+                  ? `This reply starts with Round ${asked}, so round ${asked} is selected. You can change the round above.`
+                  : `This reply says Round ${asked}. You selected round ${round}.`
                 : `This reply says Round ${asked}, but this brief has no such round. Nothing is matched.`}
             </p>
           )}
@@ -341,18 +346,22 @@ export function Questions({
               const question = sent.find(
                 (q) => q.id === (manual[n] ?? matched?.id),
               );
+              const corrected = (q: Question, position: number) =>
+                asked !== undefined && answer?.optionId === null
+                  ? { ...answer, questionId: q.id }
+                  : reassign(raw, q, position);
               const reply =
                 question?.id === matched?.id
                   ? answer
-                  : question &&
-                    reassign(raw, question, sent.indexOf(question) + 1);
+                  : question && corrected(question, sent.indexOf(question) + 1);
               if (!reply || !question)
                 return (
                   <div key={n}>
                     <p className="open">
-                      {note ?? (unclear ? "Not a clear answer" : "Unmatched")} · {raw}
+                      {note ?? (unclear ? "Not a clear answer" : "Unmatched")} ·{" "}
+                      {raw}
                     </p>
-                    {sent.some((q) => assign(raw, q)) && (
+                    {!note && sent.some((q) => assign(raw, q)) && (
                       <label>
                         Choose a question
                         <select
@@ -397,9 +406,7 @@ export function Questions({
                     <div className="rematch">
                       {sent.map((q, i) => {
                         const next =
-                          q.id === matched?.id
-                            ? answer
-                            : reassign(raw, q, i + 1);
+                          q.id === matched?.id ? answer : corrected(q, i + 1);
                         return (
                           next && (
                             <button
@@ -499,12 +506,22 @@ export function Questions({
                           onClick={() => {
                             setManual({});
                             setAdjust(undefined);
-                            setText(
-                              matches
-                                .filter((_, i) => i !== n)
-                                .map((m) => m.raw)
-                                .join(", "),
-                            );
+                            const remaining = matches
+                              .filter((_, i) => i !== n)
+                              .map((m) => m.raw);
+                            if (asked !== undefined && remaining.length) {
+                              // Keep the header and line boundaries, including a second round.
+                              update(
+                                {
+                                  ...s,
+                                  replyDraft: [
+                                    text.trimStart().split(/[\r\n]/)[0],
+                                    ...remaining,
+                                  ].join("\n"),
+                                },
+                                "",
+                              );
+                            } else setText(remaining.join(", "));
                             document.querySelector("textarea")?.focus();
                           }}
                         >

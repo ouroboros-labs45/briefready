@@ -56,7 +56,7 @@ const messages = {
 
 /** Removes control characters and bidi overrides. Keeps emoji joiners and Hindi marks. */
 export function clean(text: string) {
-  return text.replace(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g, " ");
+  return text.replace(/[\u0000-\u001F\u007F-\u009F\u2028-\u202E\u2066-\u2069]/g, " ");
 }
 
 function fnv(text: string) {
@@ -222,8 +222,10 @@ export function replyText(
   questions.forEach((_, n) => {
     const answer = answers[n];
     const typed = answer?.typed ? typedLine(answer.typed) : "";
-    if (answer?.choice) lines.push(n + 1 + answer.choice);
+    if (answer?.choice && answer.choice !== questions[n].options.at(-1)?.id)
+      lines.push(n + 1 + answer.choice);
     else if (typed) lines.push(n + 1 + ". " + typed);
+    else if (answer?.choice) lines.push(n + 1 + answer.choice);
     else left++;
   });
   return { text: ["Round " + round, ...lines].join("\n"), left };

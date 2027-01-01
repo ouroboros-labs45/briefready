@@ -100,6 +100,8 @@ try {
     assert.ok(/Round 1/.test(await c.locator("main").innerText()));
     assert.ok(!/Why ask|\bBrief\b|budget/i.test(await c.locator("main").innerText()));
     await c.locator("fieldset").nth(0).getByRole("radio").nth(0).check();
+    assert.equal(await c.locator("fieldset textarea").count(), 0);
+    await c.locator("fieldset").nth(1).getByRole("radio").last().check();
     await c.locator("fieldset").nth(1).getByLabel("Or type your answer").fill("Friday, 12 February");
     const text = await (async () => {
       await click(c, "Copy my answers");
@@ -168,6 +170,11 @@ try {
     const link = await copyLink(p);
     await clientPage(p, link);
     assert.ok(await noOverflow(p), "overflow at 360");
+    assert.ok(await p.getByRole("button", { name: "Copy my answers" }).isDisabled());
+    assert.equal(await p.getByRole("link", {name: "Send on WhatsApp"}).count(), 0);
+    assert.ok((await p.locator(".answer-actions").boundingBox()).height < 90);
+    assert.equal(await p.locator(".answer-send").evaluate(el => getComputedStyle(el).position), "static");
+    await p.getByText("0 of 3 answered").waitFor();
     await p.close();
   });
 
@@ -216,6 +223,18 @@ try {
     await p.keyboard.press("Tab");
     const textarea = await p.evaluate(() => document.activeElement?.tagName);
     assert.ok(textarea === "INPUT" || textarea === "TEXTAREA");
+    await p.keyboard.press("Shift+Tab");
+    await p.keyboard.press("ArrowLeft");
+    await p.keyboard.press("Tab");
+    assert.ok(await p.locator("fieldset textarea").evaluate(el => el === document.activeElement));
+    await p.keyboard.insertText("2B, Friday\n3A");
+    await p.getByText("1 of 3 answered").waitFor();
+    assert.equal(await p.locator("#answer-text").inputValue(), "Round 1\n1. 2B, Friday 3A");
+    await p.keyboard.press("Shift+Tab");
+    await p.keyboard.press("ArrowRight");
+    assert.equal(await p.locator("#answer-text").inputValue(), "Round 1\n1A");
+    await p.keyboard.press("ArrowLeft");
+    assert.equal(await p.locator("#answer-text").inputValue(), "Round 1\n1. 2B, Friday 3A");
     await p.close();
   });
 } finally {

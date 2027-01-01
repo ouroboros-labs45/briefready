@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { sample } from "../lib/sample";
-import { start, questions, copied, draftReply, draftMatches, match, replyRound, selectedRound } from "../lib/state";
+import { approve, items, restore, start, questions, copied, draftReply, draftMatches, match, replyRound, selectedRound } from "../lib/state";
 import { replyText, typedLine, type LinkQuestion } from "../lib/link";
 import type { Question } from "../lib/contract";
 
@@ -129,4 +129,37 @@ describe("the output of the client page", () => {
   it("keeps a typed line break as the space the client saw", () => {
     expect(typedLine("No blog,\nmaybe later")).toBe("No blog, maybe later");
   });
+});
+
+describe("typed answers through approval and reload", () => {
+  it.each(["A", "option B", "2B", "5A, 1B", "2 pages", "A 2 by Friday", "3. yes; 4. no", "हाँ। 🎉", "x".repeat(500)])(
+    "keeps %s literal", (typed) => {
+      const initial = copied(start(sample));
+      const { text } = replyText(1, questions(initial), [{ choice: "C", typed }]);
+      const s = draftReply(initial, text);
+      const matches = draftMatches(s);
+      expect(matches).toHaveLength(1);
+      const { question, reply } = matches[0];
+      expect(question).toEqual(questions(initial)[0]);
+      expect(reply).toMatchObject({ optionId: null, answer: typed, replyQuote: "1. " + typed });
+      const item = items(s).find(i => i.id === question!.itemId)!;
+      const next = approve(s, item, question!, reply!);
+      expect(next.history?.[0].reply.answer).toBe(typed);
+      expect(restore(JSON.stringify(next))).toEqual(next);
+    },
+  );
+  it("leaves uncertainty open and never falls back on a large round number", () => {
+    const initial = copied(start(sample));
+    expect(draftMatches(draftReply(initial, "Round 1\n1. not sure"))[0].reply).toBeUndefined();
+    expect(draftMatches(draftReply(initial, "Round 10000\n1A"))).toEqual([]);
+  });
+});
+
+it("matches a newly copied round to its own questions, never an older one", () => {
+  const first = copied(start(sample));
+  const pasted = draftReply(first, "Round 2\n1A");
+  expect(draftMatches(pasted)).toEqual([]);
+  const second = copied(pasted, "2026-01-02", questions(first).slice(1));
+  expect(selectedRound(second)).toBe(2);
+  expect(draftMatches(second)[0].question).toEqual(questions(first)[1]);
 });

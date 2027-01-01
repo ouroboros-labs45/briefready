@@ -195,7 +195,19 @@ export function restore(raw: string | null) {
   }
 }
 
+const typedAnswer = /^([1-9]\d*)\.\s+(\S.*)$/;
+const unsureAnswer =
+  /^(?:not sure|unsure|maybe|no idea|pata nahi|पता नहीं|something else)[.!? ]*$/i;
+
 function validReply(question: Question, reply: Reply) {
+  // Client links distinguish "1. A" (literal text) from "1A" (a choice).
+  // Keep the numbered line as evidence, including when the words look like another code.
+  if (
+    reply.optionId === null &&
+    typedAnswer.exec(reply.replyQuote)?.[2] === reply.answer &&
+    !unsureAnswer.test(reply.answer)
+  )
+    return reply.questionId === question.id;
   const parsed =
     reply.optionId === null && reply.answer === reply.replyQuote
       ? assign(reply.replyQuote, question)
@@ -370,13 +382,18 @@ export function copied(
         question && reply && approvedReply(s, question, reply),
     );
   const keep = s.replyDraft && !finished;
+  // A pasted future round may have just become available for the first time.
+  const newlyAvailable = replyRound(s.replyDraft ?? "") === rounds.length;
   return {
     ...s,
     snapshot,
     rounds,
     replyDraft: finished ? "" : s.replyDraft,
-    draftQuestions: keep && !selectedRound(s) ? sentQuestions(s) : undefined,
-    replyRound: keep ? selectedRound(s) : rounds.length,
+    draftQuestions:
+      keep && !newlyAvailable && !selectedRound(s)
+        ? sentQuestions(s)
+        : undefined,
+    replyRound: keep && !newlyAvailable ? selectedRound(s) : rounds.length,
   };
 }
 export function selectedRound(s: State) {
@@ -387,7 +404,12 @@ export function draftReply(s: State, text: string, replaced = false): State {
   const asked = replyRound(text);
   // A reply that names its round selects that round, if the brief has it.
   if (asked !== undefined && roundExists(s, asked))
-    return { ...s, replyDraft: text, draftQuestions: undefined, replyRound: asked };
+    return {
+      ...s,
+      replyDraft: text,
+      draftQuestions: undefined,
+      replyRound: asked,
+    };
   const old = s.replyDraft?.trim();
   if (replaced && old && s.rounds && !text.includes(old))
     return {
@@ -419,7 +441,10 @@ export function draftMatches(s: State) {
   // Manual assignments have no question number. Only recover an unambiguous
   // approval made against this same round and question.
   return answers.map((answer) => {
-    if (answers.some((other) => other !== answer && other.raw === answer.raw))
+    if (
+      answer.note ||
+      answers.some((other) => other !== answer && other.raw === answer.raw)
+    )
       return answer;
     const approved = s.history?.filter(
       ({ round, question, reply }) =>
@@ -575,13 +600,7 @@ function parseReply(
       ? deadlineReply.exec(raw)?.[2]
       : undefined) ??
     (number ? body.match(/^[.)\:]\s*(.+)$/)?.[1] : body);
-  if (
-    !words?.trim() ||
-    /^(?:not sure|unsure|maybe|no idea|pata nahi|पता नहीं|something else)[.!? ]*$/i.test(
-      words,
-    )
-  )
-    return;
+  if (!words?.trim() || unsureAnswer.test(words)) return;
   return {
     questionId: question.id,
     optionId: null,
@@ -629,7 +648,7 @@ export function replyRound(text: string) {
     .map((line) => line.trim())
     .find(Boolean);
   const found = first?.match(
-    /^(?:\[[^\]\n]{1,40}\]\s*[^:\n]{1,60}:\s*)?Round\s+(\d{1,4})$/i,
+    /^(?:\[[^\]\n]{1,40}\]\s*[^:\n]{1,60}:\s*)?Round\s+(\d+)$/i,
   );
   return found ? Number(found[1]) : undefined;
 }
@@ -670,20 +689,26 @@ function matchByLine(text: string, list: Question[]) {
   return lines.map((raw, index): Matched => {
     if (second !== -1 && index >= second) return stray(raw, index);
     const code = raw.match(/^([1-9]\d*)\s*[.)]?\s*(?:option\s+)?[A-D]$/i);
-    const typed = raw.match(/^([1-9]\d*)\.\s+(\S.*)$/);
+    const typed = raw.match(typedAnswer);
     const number = Number((code ?? typed)?.[1]);
     const question = number ? list[number - 1] : undefined;
     if (!question) return { raw, unclear: true };
-    if (code) {
+    if (code && !typed) {
       const reply = parseReply(raw, question, false);
       return reply ? { raw, question, reply } : { raw, unclear: true };
     }
     if (!typed) return { raw, unclear: true };
     const answer = typed[2].trim();
+    if (unsureAnswer.test(answer)) return { raw, unclear: true };
     return {
       raw,
       question,
-      reply: { questionId: question.id, optionId: null, answer, replyQuote: answer },
+      reply: {
+        questionId: question.id,
+        optionId: null,
+        answer,
+        replyQuote: raw,
+      },
     };
   });
 }

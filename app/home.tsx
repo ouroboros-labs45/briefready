@@ -610,7 +610,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                   Go to brief
                 </button>
               ) : (
-                <div className="actions">
+                <div className={tab === "Questions" ? "actions share-questions" : "actions"}>
                   {tab === "Brief" && (
                     <button onClick={() => window.print()}>
                       Print or save as PDF
@@ -634,13 +634,17 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                       <option key={f}>{f}</option>
                     ))}
                   </select>
-                  {tab === "Questions" && (
-                    <p className="link-note">
-                      Anyone with this link can read these questions.
-                    </p>
-                  )}
+                  <button
+                    className="primary"
+                    onClick={() => void clipboard()}
+                    disabled={tab === "Questions" && !questions(s).length}
+                  >
+                    Copy {tab.toLowerCase()}
+                  </button>
                   {tab === "Questions" && (
                     <button
+                      className="secondary"
+                      aria-describedby="link-note"
                       onClick={() => void clipboard(undefined, true)}
                       disabled={
                         !questions(s).length || !linkFits(questions(s))
@@ -649,13 +653,11 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                       Copy client link
                     </button>
                   )}
-                  <button
-                    className="primary"
-                    onClick={() => void clipboard()}
-                    disabled={tab === "Questions" && !questions(s).length}
-                  >
-                    Copy {tab.toLowerCase()}
-                  </button>
+                  {tab === "Questions" && (
+                    <p id="link-note" className="link-note">
+                      Anyone with this link can read these questions.
+                    </p>
+                  )}
                 </div>
               )}
             </div>
