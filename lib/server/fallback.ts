@@ -1,3 +1,4 @@
+import { readingGuard } from "./readings";
 import { check, clientText, vagueWords } from "./check";
 import { split } from "../split";
 import {
@@ -132,8 +133,12 @@ export function fallback(
     keys,
     "fallback",
   );
+  const fits = readingGuard(review, keys);
   for (const item of review.items) {
-    if (!isDisputed(item)) item.readings = readingsFor(item, keys, kind);
+    if (isDisputed(item)) continue;
+    const pair = readingsFor(item, keys, kind);
+    if (fits(pair.floor, item.id) && fits(pair.ceiling, item.id))
+      item.readings = pair;
   }
   if (
     kind === "design" &&
