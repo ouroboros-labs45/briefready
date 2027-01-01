@@ -1,5 +1,11 @@
 "use client";
-import { useState, useEffect, useRef, useCallback } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+} from "react";
 import { examples } from "@/lib/examples";
 import { speakers } from "@/lib/split";
 import { getReview } from "@/lib/engine";
@@ -12,6 +18,19 @@ import { Questions } from "./questions";
 const key = "briefready.v1";
 const draftKey = key + ".draft";
 const tabs = ["Review", "Brief", "Checklist", "Questions"];
+
+function historyTab() {
+  const name = window.history.state?.briefTab;
+  return tabs.includes(name) ? name : "Review";
+}
+
+function visit(name: string) {
+  window.history.replaceState(
+    { briefTab: window.history.state?.briefTab ?? "Start", y: window.scrollY },
+    "",
+  );
+  window.history.pushState({ briefTab: name, y: 0 }, "");
+}
 function Start({
   open,
   input,
@@ -25,6 +44,12 @@ function Start({
   const names = speakers(input);
   const [hide, setHide] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!loading) return;
+    const timer = window.setTimeout(() => setSlow(true), 4000);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
   const active = useRef(true);
   useEffect(() => {
     active.current = true;
@@ -36,6 +61,7 @@ function Start({
   async function submit() {
     const text = hide ? mask(input) : input;
     setInput(text);
+    setSlow(false);
     setLoading(true);
     setError("");
     try {
@@ -129,6 +155,7 @@ function Start({
           {loading ? "Reviewing…" : error ? "Try again" : "Review request"}
         </button>
       </div>
+      {loading && slow && <p role="status">Still reviewing your message.</p>}
       <Examples open={open} disabled={loading} />
     </form>
   );
@@ -181,8 +208,13 @@ export default function Home() {
       last.current = raw;
       lastDraft.current = localStorage.getItem(draftKey);
       const next = restore(raw);
-      setState(next);
-      setDraft(next ? "" : (lastDraft.current ?? "").slice(0, 20000));
+      const startPage = window.history.state?.briefTab === "Start";
+      setState(startPage ? undefined : next);
+      setDraft(
+        startPage && next && next.review.source !== "sample"
+          ? next.review.text
+          : (lastDraft.current ?? "").slice(0, 20000),
+      );
       setFormat(
         formats.find((f) => f === localStorage.getItem(key + ".format")) ??
           "WhatsApp",
@@ -192,7 +224,9 @@ export default function Home() {
       setShowExamples(false);
       setUndo(undefined);
       setStatus("");
-      setTab("Review");
+      setTab(historyTab());
+      if (next && !startPage && !window.history.state?.briefTab)
+        window.history.replaceState({ briefTab: "Review", y: 0 }, "");
       setReset((n) => n + 1);
     } catch {
       setBlocked(true);
@@ -217,6 +251,7 @@ export default function Home() {
       )
         e.preventDefault();
     }
+    window.history.scrollRestoration = "manual";
     window.addEventListener("storage", external);
     window.addEventListener("beforeunload", warn);
     return () => {
@@ -226,8 +261,24 @@ export default function Home() {
     };
   }, [load]);
   useEffect(() => {
-    if (reviewing) heading.current?.focus();
-    else if (reset) document.querySelector("textarea")?.focus();
+    function pop() {
+      if (window.history.state?.briefTab === "Start" || !reviewing) {
+        load();
+        return;
+      }
+      setTab(historyTab());
+      setCopyText("");
+      setUndo(undefined);
+      setStatus("");
+    }
+    window.addEventListener("popstate", pop);
+    return () => window.removeEventListener("popstate", pop);
+  }, [load, reviewing]);
+  useLayoutEffect(() => {
+    if (reviewing) heading.current?.focus({ preventScroll: true });
+    else if (reset)
+      document.querySelector("textarea")?.focus({ preventScroll: true });
+    if (reset) window.scrollTo(0, window.history.state?.y ?? 0);
   }, [tab, reviewing, reset]);
   function update(next: State, message: string) {
     const reversible = [
@@ -299,6 +350,7 @@ export default function Home() {
       setBlocked(true);
       setStatus("Couldn’t delete saved data.");
     }
+    window.history.replaceState({ briefTab: "Start", y: 0 }, "");
     setState(undefined);
     setCopyText("");
     setShowExamples(false);
@@ -310,6 +362,8 @@ export default function Home() {
     setReset((n) => n + 1);
   }
   function open(next: State) {
+    if (!s) visit("Review");
+    else window.history.replaceState({ briefTab: "Review", y: 0 }, "");
     if (next.review.source === "fallback") setDraft(next.review.text);
     else if (next.review.source !== "sample") setDraft("");
     setShowExamples(false);
@@ -318,6 +372,7 @@ export default function Home() {
     update(next, "");
   }
   function back() {
+    window.history.replaceState({ briefTab: "Start", y: 0 }, "");
     setState(undefined);
     setUndo(undefined);
     setTab("Review");
@@ -334,6 +389,7 @@ export default function Home() {
       !window.confirm("Leave this editor and discard your unsaved changes?")
     )
       return;
+    if (name !== tab) visit(name);
     setTab(name);
     setCopyText("");
     setUndo(undefined);

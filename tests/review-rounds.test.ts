@@ -3,6 +3,8 @@ import { sample } from "../lib/sample";
 import { Review } from "../lib/contract";
 import {
   start,
+  assign,
+  draftReply,
   items,
   approveAll,
   weak,
@@ -174,4 +176,104 @@ it("files a spending limit under limits, not exclusions", () => {
     g.items.some((i) => i.value === "No more than 15,000"),
   )?.title;
   expect(title).not.toBe("Not included");
+});
+
+it.each([true, false])(
+  "moves fully approved drafts to the new list after copy, prior copy %s",
+  (prior) => {
+    const draft = draftReply(prior ? copied(s) : s, "1A");
+    const { question, reply } = match("1A", sentQuestions(draft))[0];
+    const approved = approve(draft, items(draft)[4], question!, reply!);
+    const next = copied(restore(JSON.stringify(approved))!);
+    const reloaded = restore(JSON.stringify(next))!;
+    expect(reloaded.replyDraft ?? "").toBe("");
+    expect(match("1B", sentQuestions(reloaded))[0].question?.id).toBe("q2");
+    expect(reloaded.history?.[0].reply.replyQuote).toBe("1A");
+  },
+);
+
+it.each(["1A, 2B", "1A, thanks"])(
+  "preserves unfinished text and its original questions for %s",
+  (text) => {
+    const draft = draftReply(copied(s), text);
+    const { question, reply } = match(text, sentQuestions(draft))[0];
+    const next = copied(approve(draft, items(draft)[4], question!, reply!));
+    const reloaded = restore(JSON.stringify(next))!;
+    expect(reloaded.replyDraft).toBe(text);
+    expect(sentQuestions(reloaded)).toEqual(s.questions);
+  },
+);
+
+it("matches numbered deadlines, keeps evidence and preserves old manual answers", () => {
+  const { question, reply } = match("1A, 2B, 3 by Friday", s.questions)[2];
+  expect(reply).toMatchObject({
+    answer: "by Friday",
+    replyQuote: "3 by Friday",
+  });
+  const next = approve(s, items(s)[5], question!, reply!);
+  expect(restore(JSON.stringify(next))).toEqual(next);
+  expect(assign("3 by Friday", s.questions[2], 3)?.answer).toBe("by Friday");
+  expect(assign("3 by Friday", s.questions[1], 2)?.answer).toBe("3 by Friday");
+  const old = approve(s, items(s)[5], question!, {
+    ...reply!,
+    answer: "3 by Friday",
+  });
+  expect(restore(JSON.stringify(old))).toEqual(old);
+});
+
+it.each([
+  "3 pages",
+  "2 weeks is fine",
+  "5000",
+  "3 photos I will send",
+  "10 March",
+])("leaves %s for manual assignment", (raw) => {
+  const list = Array.from({ length: 10 }, (_, n) => ({
+    ...s.questions[0],
+    id: "q" + (n + 1),
+  }));
+  expect(match(raw, list)[0].reply).toBeUndefined();
+  const number = parseInt(raw, 10);
+  expect(assign(raw, list[number - 1] ?? list[0], number)?.answer).toBe(raw);
+});
+
+it.each([
+  ["Cancel the reel", "Not included"],
+  ["The client cancelled the reel", "Not included"],
+  ["The reel was dropped", "Not included"],
+  ["reel cancel karo", "Not included"],
+  ["free cancellation page", "We deliver"],
+  ["drop-off point", "We deliver"],
+])("files %s under %s", (value, title) => {
+  const next = change(s, items(s)[0], "decision", "Deliverable", value, "")!;
+  expect(
+    groups(next, true).find((g) => g.items.some((i) => i.value === value))
+      ?.title,
+  ).toBe(title);
+});
+
+it("clears a fully approved manual answer after reload", () => {
+  const draft = draftReply(copied(s), "Friday morning");
+  const question = draft.questions[1];
+  const approved = approve(
+    draft,
+    items(draft)[3],
+    question,
+    assign("Friday morning", question)!,
+  );
+  expect(copied(restore(JSON.stringify(approved))!).replyDraft).toBe("");
+});
+
+it("does not clear a later draft just because the same words were approved in another round", () => {
+  const draft = draftReply(copied(s), "Friday morning");
+  const question = draft.questions[1];
+  const approved = approve(
+    draft,
+    items(draft)[3],
+    question,
+    assign("Friday morning", question)!,
+  );
+  const next = draftReply(copied(approved), "Friday morning");
+  const changed = { ...next, questions: next.questions.slice(1) };
+  expect(copied(changed).replyDraft).toBe("Friday morning");
 });
