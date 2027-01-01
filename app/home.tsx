@@ -13,7 +13,7 @@ import { getReview } from "@/lib/engine";
 import { mask } from "@/lib/input";
 import { copied, questions, restore, start, type State } from "@/lib/state";
 import { copy, formats } from "@/lib/output";
-import { encodeLink } from "@/lib/link";
+import { encodeLink, linkFits } from "@/lib/link";
 import { Brief, ReviewScreen } from "./review";
 import { Questions } from "./questions";
 import { confirmLeave, dirtyEditor, returnOffset } from "./editor";
@@ -471,22 +471,35 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
       return;
     }
     const snapshot = !changes && tab === "Questions" ? questions(s) : undefined;
+    const label = link ? "Client link copied" : format + " copied";
+    if (link) {
+      if (!snapshot?.length || !linkFits(snapshot)) {
+        setStatus("This list is too long for a link. Copy questions instead.");
+        return;
+      }
+    }
     // The round this copy creates (or the latest one, when nothing changed).
     const round = (snapshot ? copied(s, undefined, snapshot) : s).rounds?.length ?? 0;
-    const fragment = link && snapshot ? encodeLink(round, snapshot) : null;
-    if (link && !fragment) {
-      setStatus("This list is too long for a link. Copy questions instead.");
-      return;
-    }
-    const label = link ? "Client link copied" : format + " copied";
-    const text =
-      changes ??
-      (fragment
-        ? window.location.origin + "/answer#" + fragment
-        : copy(s, tab, format));
-    if (!text.trim()) return;
+    const text = link ? null : (changes ?? copy(s, tab, format));
+    if (text !== null && !text.trim()) return;
+    // The link is made now, and the clipboard gets a promise for it. Safari
+    // then accepts the write inside the click, where it must happen.
+    const linkText =
+      link && snapshot
+        ? encodeLink(round, snapshot).then((fragment) => {
+            if (!fragment) throw new Error("too long");
+            return "A few quick questions about your project:\n" + window.location.origin + "/answer#" + fragment;
+          })
+        : null;
     try {
-      await navigator.clipboard.writeText(text);
+      if (linkText && typeof ClipboardItem !== "undefined")
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/plain": linkText.then((t) => new Blob([t], { type: "text/plain" })),
+          }),
+        ]);
+      else if (linkText) await navigator.clipboard.writeText(await linkText);
+      else await navigator.clipboard.writeText(text ?? "");
       const current = latest.current;
       if (current?.review !== s.review) return;
       setManualCopy(undefined);
@@ -494,7 +507,12 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
       else setStatus(changes ? "Changes copied" : label);
     } catch {
       if (latest.current?.review !== s.review) return;
-      setManualCopy({ text, snapshot });
+      const shown = linkText ? await linkText.catch(() => null) : (text ?? "");
+      if (shown === null) {
+        setStatus("This list is too long for a link. Copy questions instead.");
+        return;
+      }
+      setManualCopy({ text: shown, snapshot });
       setStatus("Copy the selected text.");
       requestAnimationFrame(() =>
         document.querySelector<HTMLTextAreaElement>("#copy-text")?.select(),
@@ -615,7 +633,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                     <button
                       onClick={() => void clipboard(undefined, true)}
                       disabled={
-                        !questions(s).length || !encodeLink(1, questions(s))
+                        !questions(s).length || !linkFits(questions(s))
                       }
                     >
                       Copy client link

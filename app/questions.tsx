@@ -26,7 +26,7 @@ import {
   evidenceLines,
   questionLines,
 } from "@/lib/output";
-import { encodeLink } from "@/lib/link";
+import { linkFits } from "@/lib/link";
 import type { Props } from "./review";
 import type { Question } from "@/lib/contract";
 
@@ -213,7 +213,7 @@ export function Questions({
             ))}
           </ol>
           <p>Anyone with this link can read these questions.</p>
-          {!encodeLink(1, list) && (
+          {!linkFits(list) && (
             <p className="open">
               This list is too long for a link. Use “Copy questions” instead.
             </p>

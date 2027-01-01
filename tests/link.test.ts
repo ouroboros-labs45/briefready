@@ -1,8 +1,10 @@
-import { describe, it, expect } from "vitest";
-import { encodeLink, decodeLink, replyText, typedLine, MAX_LINK_CHARS, type LinkQuestion } from "../lib/link";
+import { describe, it, expect, afterEach } from "vitest";
+import { deflateRawSync } from "node:zlib";
+import { encodeLink, decodeLink, replyText, typedLine, linkFits, MAX_LINK_CHARS, type LinkQuestion } from "../lib/link";
 import { match } from "../lib/state";
 import type { Question } from "../lib/contract";
 
+const OPEN = "Something else / not sure";
 const opts = (texts: string[]) =>
   texts.map((text, n) => ({ id: "ABCD"[n] as "A" | "B" | "C" | "D", text }));
 const toQuestion = (q: LinkQuestion, n: number): Question => ({
@@ -13,100 +15,170 @@ const toQuestion = (q: LinkQuestion, n: number): Question => ({
   why: "",
 });
 const sample: LinkQuestion[] = [
-  { text: "Which date works for the site launch?", options: opts(["Friday 12 February", "Monday 15 February", "Something else"]) },
-  { text: "Will you send photos or should we use stock?", options: opts(["Photos", "Stock", "Not sure"]) },
-  { text: "Kya aap WhatsApp par reply karenge?", options: opts(["हाँ", "नहीं", "पता नहीं", "बाद में"]) },
-  { text: "Which style? 🎨✨", options: opts(["Bright 🌈", "Calm 🌿"]) },
-  { text: "Budget: ₹25,000, 2 pages, 1 form", options: opts(["Yes", "No"]) },
+  { text: "Which date works for the site launch?", options: opts(["Friday 12 February", "Monday 15 February", OPEN]) },
+  { text: "Will you send photos or should we use stock?", options: opts(["Photos", "Stock", OPEN]) },
+  { text: "Kya aap WhatsApp par reply karenge?", options: opts(["हाँ", "नहीं", "पता नहीं", OPEN]) },
+  { text: "Which style? 🎨✨", options: opts(["Bright 🌈", OPEN]) },
+  { text: "Budget: ₹25,000, 2 pages, 1 form", options: opts(["Yes", "No", OPEN]) },
 ];
-const encodeOrThrow = (round: number, list: LinkQuestion[]) => {
-  const fragment = encodeLink(round, list.map(toQuestion));
+const encodeOrThrow = async (round: number, list: LinkQuestion[]) => {
+  const fragment = await encodeLink(round, list.map(toQuestion));
   if (!fragment) throw new Error("encode failed");
   return fragment;
 };
 const parse = (text: string, list: LinkQuestion[]) => match(text, list.map(toQuestion));
 
+// Helpers that build links by hand, with a valid checksum.
+function fnv(text: string) {
+  let hash = 0x811c9dc5;
+  for (let n = 0; n < text.length; n++) {
+    hash ^= text.charCodeAt(n);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+const b64 = (bytes: Buffer) => bytes.toString("base64url");
+const raw = (payload: unknown) => "u" + b64(Buffer.from(JSON.stringify(payload), "utf8"));
+const packed = (payload: unknown) => "z" + b64(deflateRawSync(Buffer.from(JSON.stringify(payload), "utf8")));
+const signed = (body: string) => "#" + body + "." + fnv(body);
+const goodQuestion = [["Ok?", ["Yes", "No", 0]]];
+const good = (questions: unknown[] = goodQuestion) => [1, 1, questions];
+
+const realCompression = globalThis.CompressionStream;
+const realDecompression = globalThis.DecompressionStream;
+afterEach(() => {
+  globalThis.CompressionStream = realCompression;
+  globalThis.DecompressionStream = realDecompression;
+});
+
 describe("client link payload", () => {
-  it.each([3, 4, 5])("round trips %i questions with the round number", (n) => {
+  it.each([3, 4, 5])("round trips %i questions with the round number, compressed and plain", async (n) => {
     const list = sample.slice(0, n);
-    const out = decodeLink("#" + encodeOrThrow(2, list));
+    const out = await decodeLink("#" + (await encodeOrThrow(2, list)));
     expect(out).toEqual({ ok: true, round: 2, questions: list });
+    globalThis.CompressionStream = undefined as unknown as typeof CompressionStream;
+    const plain = await encodeOrThrow(2, list);
+    expect(plain[0]).toBe("u");
+    expect(await decodeLink("#" + plain)).toEqual({ ok: true, round: 2, questions: list });
   });
 
-  it("round trips the longest Hindi set the app allows", () => {
-    const hindi = "क्या आप हर पेज के लिए अलग सामग्री भेजेंगे या हम स्टॉक फोटो इस्तेमाल करें? ".repeat(2).slice(0, 200);
-    const option = "हाँ, यह ठीक है और मैं इसे अभी भेज सकता हूँ ".repeat(3).slice(0, 100);
-    const list: LinkQuestion[] = Array.from({ length: 5 }, (_, n) => ({
-      text: hindi.slice(0, 200 - n).trim(),
-      options: opts([option, option, option, option].map((o) => o.trim())),
+  it("round trips the longest Hindi set the app allows, and prints the lengths", async () => {
+    // Varied words, so compression cannot repeat its way to a short link.
+    const words = "क्या आप हर पेज के लिए अलग सामग्री भेजेंगे या हम स्टॉक फोटो इस्तेमाल करें हाँ नहीं बजट तारीख रंग लोगो टेक्स्ट भुगतान दिन हफ्ता".split(" ");
+    let seed = 7;
+    const phrase = (length: number) => {
+      let out = "";
+      while (out.length < length) {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        out += words[seed % words.length] + " ";
+      }
+      return out.slice(0, length).trim();
+    };
+    const list: LinkQuestion[] = Array.from({ length: 5 }, () => ({
+      text: phrase(199) + "?",
+      options: opts([phrase(100), phrase(100), phrase(100), OPEN]),
     }));
-    const fragment = encodeOrThrow(9, list);
-    expect(fragment.length).toBeLessThanOrEqual(MAX_LINK_CHARS);
-    expect(decodeLink(fragment)).toEqual({ ok: true, round: 9, questions: list });
+    const fragment = await encodeOrThrow(9, list);
+    const plain = (globalThis.CompressionStream = undefined as never, await encodeOrThrow(9, list));
+    console.log("hindi five questions:", fragment.length, "characters (plain", plain.length + ")");
+    expect(plain.length).toBeLessThanOrEqual(MAX_LINK_CHARS);
+    expect(await decodeLink("#" + fragment)).toEqual({ ok: true, round: 9, questions: list });
   });
 
-  it("keeps emoji and Hindi text intact", () => {
-    const out = decodeLink(encodeOrThrow(1, sample));
+  it("keeps the standard open choice out of the link and puts it back", async () => {
+    const english = await encodeOrThrow(1, sample.slice(0, 5));
+    globalThis.CompressionStream = realCompression;
+    console.log("english five questions:", english.length, "characters");
+    expect(english.length).toBeLessThan(700);
+    expect(english).not.toContain("Something");
+    const out = await decodeLink("#" + english);
+    expect(out.ok && out.questions[0].options.at(-1)?.text).toBe(OPEN);
+  });
+
+  it("keeps emoji and Hindi text intact", async () => {
+    const out = await decodeLink("#" + (await encodeOrThrow(1, sample)));
     expect(out.ok && out.questions[3].text).toBe("Which style? 🎨✨");
     expect(out.ok && out.questions[2].options[0].text).toBe("हाँ");
   });
 
-  it("fails cleanly for every truncated prefix", () => {
-    const fragment = encodeOrThrow(1, sample);
-    for (let n = 0; n < fragment.length; n++) {
-      const out = decodeLink(fragment.slice(0, n));
-      expect(out.ok).toBe(false);
+  it("fails cleanly for every truncated prefix, in both kinds", async () => {
+    for (const fragment of [await encodeOrThrow(1, sample), (globalThis.CompressionStream = undefined as never, await encodeOrThrow(1, sample))]) {
+      for (let n = 0; n < fragment.length; n++) {
+        const out = await decodeLink(fragment.slice(0, n));
+        expect(out.ok, "prefix " + n).toBe(false);
+      }
     }
   });
 
-  it("rejects changed bytes", () => {
-    const fragment = encodeOrThrow(1, sample);
+  it("rejects changed bytes", async () => {
+    const fragment = await encodeOrThrow(1, sample);
     for (const n of [0, 5, 20, fragment.length - 12]) {
       const c = fragment[n] === "A" ? "B" : "A";
       const changed = fragment.slice(0, n) + c + fragment.slice(n + 1);
-      expect(decodeLink(changed).ok).toBe(false);
+      expect((await decodeLink(changed)).ok).toBe(false);
     }
   });
 
-  it("rejects other versions and extra keys with a valid checksum", () => {
-    const body = (obj: unknown) => {
-      const text = Buffer.from(JSON.stringify(obj), "utf8").toString("base64url");
-      let hash = 0x811c9dc5;
-      for (let n = 0; n < text.length; n++) {
-        hash ^= text.charCodeAt(n);
-        hash = Math.imul(hash, 0x01000193) >>> 0;
-      }
-      return text + "." + hash.toString(16).padStart(8, "0");
-    };
-    const q = [{ t: "Ok?", o: [{ i: "A", t: "Yes" }, { i: "B", t: "No" }] }];
-    const v2 = decodeLink("#" + body({ v: 2, r: 1, q }));
-    expect(v2.ok).toBe(false);
+  it("rejects other versions, extra keys and extra items with a valid checksum", async () => {
+    expect(await decodeLink(signed(raw(good())))).toMatchObject({ ok: true });
+    const v2 = await decodeLink(signed(raw([2, 1, goodQuestion])));
     expect(v2.ok === false && v2.reason).toBe("old");
-    const extra = decodeLink("#" + body({ v: 1, r: 1, q, brief: "secret" }));
-    expect(extra.ok).toBe(false);
-    const extraOpt = decodeLink("#" + body({ v: 1, r: 1, q: [{ t: "Ok?", o: [{ i: "A", t: "Yes", x: 1 }, { i: "B", t: "No" }] }] }));
-    expect(extraOpt.ok).toBe(false);
-    expect(decodeLink("#" + body({ v: 1, r: 1, q: [{ t: "Ok?", o: [{ i: "A", t: "Yes" }, { i: "B", t: "No" }] }] })).ok).toBe(true);
+    const oldObject = await decodeLink(signed(Buffer.from(JSON.stringify({ v: 1, r: 1 })).toString("base64url")));
+    expect(oldObject.ok === false && oldObject.reason).toBe("old");
+    expect((await decodeLink(signed(raw([1, 1, goodQuestion, "brief"])))).ok).toBe(false);
+    expect((await decodeLink(signed(raw([1, 1, [["Ok?", ["Yes", "No", 0], "extra"]]])))).ok).toBe(false);
+    expect((await decodeLink(signed(raw([1, 1, [["Ok?", ["Yes", "No", 0, "extra"]]]])))).ok).toBe(false);
   });
 
-  it("rejects huge input and empty input without throwing", () => {
-    expect(decodeLink("").ok).toBe(false);
-    expect(decodeLink("#").ok).toBe(false);
-    const huge = decodeLink("#" + "A".repeat(MAX_LINK_CHARS + 1));
+  it("rejects wrong types and misplaced open choices", async () => {
+    const bad = [
+      [1, "1", goodQuestion],
+      [1, 1, [[5, ["Yes", "No"]]]],
+      [1, 1, [["Ok?", ["Yes"]]]],
+      [1, 1, [["Ok?", [0, "Yes", "No"]]]],
+      [1, 1, [["Ok?", ["Yes", null]]]],
+      [1, 1, []],
+      [1, 0, goodQuestion],
+    ];
+    for (const payload of bad) {
+      expect((await decodeLink(signed(raw(payload)))).ok, JSON.stringify(payload)).toBe(false);
+    }
+  });
+
+  it("rejects huge and empty input without throwing", async () => {
+    expect((await decodeLink("")).ok).toBe(false);
+    expect((await decodeLink("#")).ok).toBe(false);
+    const huge = await decodeLink("#" + "A".repeat(MAX_LINK_CHARS + 1));
     expect(huge.ok === false && huge.reason).toBe("long");
-    expect(decodeLink("#not a link at all").ok).toBe(false);
-    expect(decodeLink("#\u0000\u00ff.00000000").ok).toBe(false);
+    expect((await decodeLink("#not a link at all")).ok).toBe(false);
+    expect((await decodeLink("#\u0000\u00ff.00000000")).ok).toBe(false);
   });
 
-  it("refuses to encode control characters and bidi overrides", () => {
+  it("stops a compression bomb while reading", async () => {
+    const zeros = Buffer.alloc(9_000_000, 0x41);
+    const body = "z" + b64(deflateRawSync(zeros));
+    expect(body.length).toBeLessThan(MAX_LINK_CHARS);
+    const out = await decodeLink(signed(body));
+    expect(out.ok === false && out.reason).toBe("long");
+  });
+
+  it("shows a clear message when the browser cannot unpack", async () => {
+    const fragment = await encodeOrThrow(1, sample);
+    globalThis.DecompressionStream = undefined as unknown as typeof DecompressionStream;
+    const out = await decodeLink("#" + fragment);
+    expect(out.ok === false && out.reason).toBe("browser");
+  });
+
+  it("strips control and bidi characters when making a link", async () => {
     const list: LinkQuestion[] = [{ text: "Hi\u202Eevil\u0007", options: opts(["Yes", "No"]) }];
-    const out = decodeLink("#" + encodeOrThrow(1, list));
+    const out = await decodeLink("#" + (await encodeOrThrow(1, list)));
     expect(out.ok && out.questions[0].text).toBe("Hi evil");
   });
 
-  it("returns null when a question is too long for a link", () => {
+  it("says when a question is too long for a link", async () => {
     const text = "क".repeat(250);
-    expect(encodeLink(1, [toQuestion({ text, options: opts(["a", "b"]) }, 0)])).toBeNull();
+    expect(linkFits([toQuestion({ text, options: opts(["a", "b"]) }, 0)])).toBe(false);
+    expect(await encodeLink(1, [toQuestion({ text, options: opts(["a", "b"]) }, 0)])).toBeNull();
   });
 });
 

@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { decodeLink, replyText, type Answer, type Decoded } from "@/lib/link";
 
-type Loaded = Extract<Decoded, { ok: true }>;
 
 // The fragment is read here, in the browser. It is never in the path or query.
 const subscribe = (onChange: () => void) => {
@@ -14,10 +13,22 @@ const readHash = () => window.location.hash;
 
 export function AnswerForm() {
   const hash = useSyncExternalStore(subscribe, readHash, () => null);
-  const result = useMemo(() => (hash === null ? null : decodeLink(hash)), [hash]);
+  // Decoding is async. Keep the hash it was for, so a changed link never shows the old one.
+  const [decoded, setDecoded] = useState<{ hash: string; result: Decoded }>();
   const [answers, setAnswers] = useState<(Answer | undefined)[]>([]);
   const [copied, setCopied] = useState("");
   const [copyFailed, setCopyFailed] = useState(false);
+  useEffect(() => {
+    if (hash === null) return;
+    let live = true;
+    void decodeLink(hash).then((result) => {
+      if (live) setDecoded({ hash, result });
+    });
+    return () => {
+      live = false;
+    };
+  }, [hash]);
+  const result = hash !== null && decoded?.hash === hash ? decoded.result : null;
 
   if (result === null) return <Shell><p>Opening your questions…</p></Shell>;
   if (!result.ok)
@@ -26,8 +37,7 @@ export function AnswerForm() {
         <p className="answer-error" role="alert">{result.message}</p>
       </Shell>
     );
-  const loaded: Loaded = result;
-  const { questions, round } = loaded;
+  const { questions, round } = result;
   const { text, left } = replyText(round, questions, answers);
   const setAnswer = (n: number, next: Answer) =>
     setAnswers((prev) => questions.map((_, i) => (i === n ? next : prev[i])));

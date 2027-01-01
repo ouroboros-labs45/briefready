@@ -61,7 +61,10 @@ const bakery = async (p) => {
 const copyLink = async (p) => {
   await click(p, "Copy client link");
   await p.getByText("Client link copied").first().waitFor();
-  return p.evaluate(() => navigator.clipboard.readText());
+  const lines = (await p.evaluate(() => navigator.clipboard.readText())).split("\n");
+  assert.equal(lines[0], "A few quick questions about your project:");
+  assert.equal(lines.length, 2);
+  return lines[1];
 };
 const clientPage = async (p, link) => {
   await p.goto(link);
@@ -88,6 +91,7 @@ try {
     await bakery(p);
     const link = await copyLink(p);
     assert.ok(link.startsWith(url + "/answer#"), link);
+    console.log("link length", link.length);
     assert.ok(!link.includes("?"), "no query string");
     assert.ok(!/Why ask|budget|Brief/i.test(link), "only the payload after #");
     const c = await newPage(390, p.context());
@@ -102,8 +106,9 @@ try {
       await c.getByText("Copied. Paste it into your chat.").waitFor();
       return c.evaluate(() => navigator.clipboard.readText());
     })();
-    assert.equal(text.split("\n")[0], "1A");
-    assert.equal(text.split("\n")[1], "2. Friday 12 February");
+    assert.equal(text.split("\n")[0], "Round 1");
+    assert.equal(text.split("\n")[1], "1A");
+    assert.equal(text.split("\n")[2], "2. Friday, 12 February");
     assert.match(await c.innerText("body"), /1 question is still open/);
     const href = await c.getByRole("link", { name: "Send on WhatsApp" }).getAttribute("href");
     assert.equal(href, "https://wa.me/?text=" + encodeURIComponent(text));
@@ -111,12 +116,12 @@ try {
     await reply(p).fill(text);
     await click(p, "Approve answer");
     await click(p, "Approve answer");
-    await p.locator(".reply").getByText("Friday 12 February").first().waitFor();
+    await p.locator(".reply").getByText("Friday, 12 February").first().waitFor();
     await click(p, "Brief");
     await click(p, "Copy brief");
     await p.getByText(/copied$/).first().waitFor();
     const brief = await p.evaluate(() => navigator.clipboard.readText());
-    assert.match(brief, /Friday 12 February/);
+    assert.match(brief, /Friday, 12 February/);
     await p.close();
   });
 

@@ -1,16 +1,22 @@
 import { z } from "zod";
-import type { Question } from "./contract";
+import type { Question as ContractQuestion } from "./contract";
 
 // A client link carries only the numbered questions and their choices.
 // It lives after the # in the URL, so browsers never send it to a server.
-// Layout: base64url(JSON) + "." + 8 hex digits of FNV-1a over that text.
+// Layout: kind + base64url(bytes) + "." + 8 hex digits of FNV-1a over kind + base64url.
+// Kind "z": deflate-raw of the JSON. Kind "u": the JSON as it is.
+// JSON: [version, round, [[question, [option, ...]], ...]]. A 0 stands for
+// the standard open choice "Something else / not sure", which may only be last.
 
 export const LINK_VERSION = 1;
 export const MAX_ROUND_QUESTIONS = 5;
 export const MAX_QUESTION_CHARS = 200;
 export const MAX_OPTION_CHARS = 100;
-/** Longest link we create (the longest Hindi set needs about 12,700) or accept (characters after the #). */
+/** Longest link we create or accept (characters after the #). */
 export const MAX_LINK_CHARS = 16000;
+/** Longest JSON we will read, after decompressing. */
+export const MAX_JSON_BYTES = 16000;
+export const OPEN_CHOICE = "Something else / not sure";
 
 const Text = (max: number) =>
   z
@@ -19,27 +25,18 @@ const Text = (max: number) =>
     .max(max)
     .refine((t) => t === clean(t), "control or bidi characters");
 
-const Payload = z.strictObject({
-  v: z.literal(LINK_VERSION),
-  r: z.number().int().min(1).max(10_000),
-  q: z
-    .array(
-      z.strictObject({
-        t: Text(MAX_QUESTION_CHARS),
-        o: z
-          .array(
-            z.strictObject({
-              i: z.enum(["A", "B", "C", "D"]),
-              t: Text(MAX_OPTION_CHARS),
-            }),
-          )
-          .min(2)
-          .max(4),
-      }),
-    )
-    .min(1)
-    .max(MAX_ROUND_QUESTIONS),
-});
+const Question = z
+  .tuple([
+    Text(MAX_QUESTION_CHARS),
+    z.array(z.union([Text(MAX_OPTION_CHARS), z.literal(0)])).min(2).max(4),
+  ])
+  .refine(([, options]) => options.slice(0, -1).every((o) => o !== 0), "open choice must be last");
+
+const Payload = z.tuple([
+  z.literal(LINK_VERSION),
+  z.number().int().min(1).max(10_000),
+  z.array(Question).min(1).max(MAX_ROUND_QUESTIONS),
+]);
 
 export type LinkQuestion = {
   text: string;
@@ -47,13 +44,14 @@ export type LinkQuestion = {
 };
 export type Decoded =
   | { ok: true; round: number; questions: LinkQuestion[] }
-  | { ok: false; reason: "empty" | "damaged" | "old" | "long"; message: string };
+  | { ok: false; reason: "empty" | "damaged" | "old" | "long" | "browser"; message: string };
 
 const messages = {
   empty: "This link is empty. Ask for a new link.",
   damaged: "This link is cut or changed, so it can’t be read. Ask for a new link.",
   old: "This link is from an older version of BriefReady. Ask for a new link.",
-  long: "This link is too long. Ask for the questions in another way.",
+  long: "This link is too large to open. Ask for a new link.",
+  browser: "This browser can’t open this link. Ask for the questions in another way.",
 };
 
 /** Removes control characters and bidi overrides. Keeps emoji joiners and Hindi marks. */
@@ -70,8 +68,7 @@ function fnv(text: string) {
   return hash.toString(16).padStart(8, "0");
 }
 
-function toBase64Url(text: string) {
-  const bytes = new TextEncoder().encode(text);
+function toBase64Url(bytes: Uint8Array) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -80,31 +77,77 @@ function toBase64Url(text: string) {
 function fromBase64Url(body: string) {
   const base = body.replace(/-/g, "+").replace(/_/g, "/");
   const padded = base + "=".repeat((4 - (base.length % 4)) % 4);
-  const binary = atob(padded);
-  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
 }
 
-/** Builds the link text after the #. Returns null when a question is too long for a link. */
-export function encodeLink(round: number, questions: Question[]): string | null {
-  const payload = {
-    v: LINK_VERSION,
-    r: round,
-    q: questions.map((q) => ({
-      t: clean(q.text).trim(),
-      o: q.options.map((o) => ({ i: o.id, t: clean(o.text).trim() })),
-    })),
-  };
-  const parsed = Payload.safeParse(payload);
-  if (!parsed.success) return null;
-  const body = toBase64Url(JSON.stringify(parsed.data));
+/** Reads a deflate-raw stream, and stops as soon as it passes the limit. */
+async function inflate(bytes: Uint8Array, limit: number) {
+  const reader = new Blob([bytes as BlobPart])
+    .stream()
+    .pipeThrough(new DecompressionStream("deflate-raw"))
+    .getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      throw new RangeError("too large");
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out;
+}
+
+async function deflate(bytes: Uint8Array) {
+  const stream = new Blob([bytes as BlobPart])
+    .stream()
+    .pipeThrough(new CompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** The layout of a link, or null when a question is too long or does not fit. */
+function pack(round: number, questions: ContractQuestion[]) {
+  const list = questions.map((q) => [
+    clean(q.text).trim(),
+    q.options.map((o, i) => {
+      if (o.id !== "ABCD"[i]) return null;
+      const text = clean(o.text).trim();
+      return i === q.options.length - 1 && text === OPEN_CHOICE ? 0 : text;
+    }),
+  ]);
+  const parsed = Payload.safeParse([LINK_VERSION, round, list]);
+  return parsed.success ? parsed.data : null;
+}
+
+/** True when the questions fit in a link. Checked without reading the browser. */
+export function linkFits(questions: ContractQuestion[]) {
+  return pack(1, questions) !== null;
+}
+
+/** Builds the link text after the #. Null when a question is too long for a link. */
+export async function encodeLink(round: number, questions: ContractQuestion[]): Promise<string | null> {
+  const payload = pack(round, questions);
+  if (!payload) return null;
+  const json = new TextEncoder().encode(JSON.stringify(payload));
+  const compress = typeof CompressionStream !== "undefined";
+  const bytes = compress ? await deflate(json) : json;
+  const body = (compress ? "z" : "u") + toBase64Url(bytes);
   const fragment = body + "." + fnv(body);
   return fragment.length <= MAX_LINK_CHARS ? fragment : null;
 }
 
 /** Reads the text after the #. Never throws. */
-export function decodeLink(fragment: string): Decoded {
-  const fail = (reason: "empty" | "damaged" | "old" | "long") => ({
+export async function decodeLink(fragment: string): Promise<Decoded> {
+  const fail = (reason: Exclude<Decoded, { ok: true }>["reason"]) => ({
     ok: false as const,
     reason,
     message: messages[reason],
@@ -117,22 +160,40 @@ export function decodeLink(fragment: string): Decoded {
   const [body, check] = parts;
   if (!/^[A-Za-z0-9_-]+$/.test(body) || !/^[0-9a-f]{8}$/.test(check)) return fail("damaged");
   if (fnv(body) !== check) return fail("damaged");
-  let json: unknown;
+  // Links from before the short layout start with another character.
+  if (body[0] !== "z" && body[0] !== "u") return fail("old");
+  let json: Uint8Array;
   try {
-    json = JSON.parse(fromBase64Url(body));
+    const bytes = fromBase64Url(body.slice(1));
+    if (body[0] === "z") {
+      if (typeof DecompressionStream === "undefined") return fail("browser");
+      json = await inflate(bytes, MAX_JSON_BYTES);
+    } else {
+      if (bytes.byteLength > MAX_JSON_BYTES) return fail("long");
+      json = bytes;
+    }
+  } catch (error) {
+    return fail(error instanceof RangeError ? "long" : "damaged");
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(json));
   } catch {
     return fail("damaged");
   }
-  if (!json || typeof json !== "object" || (json as { v?: unknown }).v !== LINK_VERSION)
-    return fail("old");
-  const result = Payload.safeParse(json);
+  if (Array.isArray(value) && value[0] !== LINK_VERSION) return fail("old");
+  const result = Payload.safeParse(value);
   if (!result.success) return fail("damaged");
+  const [, round, list] = result.data;
   return {
     ok: true,
-    round: result.data.r,
-    questions: result.data.q.map((q) => ({
-      text: q.t,
-      options: q.o.map((o) => ({ id: o.i, text: o.t })),
+    round,
+    questions: list.map(([text, options]) => ({
+      text,
+      options: options.map((o, i) => ({
+        id: "ABCD"[i] as "A" | "B" | "C" | "D",
+        text: o === 0 ? OPEN_CHOICE : o,
+      })),
     })),
   };
 }
