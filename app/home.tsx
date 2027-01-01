@@ -280,16 +280,10 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       // On a slow phone people paste before the page is ready. Keep that text.
-      const box =
-        document.querySelector<HTMLTextAreaElement>(".start textarea");
-      const typed = box?.value;
-      const focused = !!box && document.activeElement === box;
+      const typed =
+        document.querySelector<HTMLTextAreaElement>(".start textarea")?.value;
       load();
       if (typed?.trim()) setDraft(typed);
-      if (focused)
-        requestAnimationFrame(() =>
-          document.querySelector<HTMLElement>(".start textarea")?.focus(),
-        );
     }, 0);
     function external(e: StorageEvent) {
       if (e.key !== key && e.key !== draftKey && e.key !== null) return;
@@ -537,7 +531,8 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
         {!s ? (
           <>
             <Start
-              key={reset}
+              // The first load keeps the same box, so an early paste is not lost.
+              key={Math.max(reset, 1)}
               privacy={privacy}
               input={draft}
               setInput={(value) => {
