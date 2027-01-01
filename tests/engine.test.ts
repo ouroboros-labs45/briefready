@@ -146,13 +146,15 @@ it("validates named speakers and retains negations", async () => {
   fake({ ...first, client: "Other" });
   expect((await review(chat)).source).toBe("fallback");
 });
-it("rejects duplicate checks and unsupported claims", async () => {
-  for (const checks of [
-    [...second.checks, ...second.checks],
-    [{ id: "content", support: "no" }],
-  ]) {
+it("drops a refused claim and keeps an unanswered one for a person to check", async () => {
+  fake(data, { ...second, checks: [{ id: "content", support: "no" }] });
+  expect((await review(text)).items[0].claim).toBeNull();
+  for (const checks of [[], [...second.checks, ...second.checks]]) {
     fake(data, { ...second, checks });
-    expect((await review(text)).items[0].claim).toBeNull();
+    expect((await review(text)).items[0]).toMatchObject({
+      label: "confirmed",
+      support: "weak",
+    });
   }
 });
 it("uses templates when the second call times out", async () => {
@@ -205,7 +207,7 @@ it("accepts 20,000 characters and rejects oversized or invalid requests", async 
   expect((await post(" ")).status).toBe(400);
   expect((await post("x".repeat(140000))).status).toBe(413);
 });
-it("keeps distinct features, rejects vague words and rejects invented details", async () => {
+it("keeps distinct features, leaves vague words out and rejects invented details", async () => {
   const facts = [
     {
       ...fact,
@@ -252,9 +254,9 @@ it("keeps distinct features, rejects vague words and rejects invented details", 
   const result = await review("A simple website. A menu. No payments.");
   expect(
     result.items.filter((i) => i.label === "confirmed").map((i) => i.claim),
-  ).toEqual(["A menu", "No payments"]);
+  ).toEqual(["A website", "A menu", "No payments"]);
   expect(result.vague[0].quote.text).toBe("simple");
-  expect(result.items.filter((i) => i.label === "unclear")).toHaveLength(5);
+  expect(result.items.filter((i) => i.label === "unclear")).toHaveLength(4);
 });
 it("unions baseline and relevant decisions and ranks them by effort", async () => {
   fake({
@@ -646,7 +648,7 @@ it("rejects page count changes in style questions and readings", async () => {
 it("rejects shortened URLs, invented currencies and mismatched numbers", () => {
   for (const [quote, claim] of [
     ["https://example.org/shop", "https://example.org"],
-    ["Rs. 500", "₹500"],
+    ["Rs. 500", "$500"],
     ["5.5 pages", "5 pages"],
     ["₹5,000", "₹5"],
     ["five pages", "six pages"],
@@ -809,6 +811,74 @@ it.each([
     "A website with a gallery and checkout",
     false,
   ],
+  ["बजट ₹८००० है।", "बजट ₹८००० है।", "The budget is ₹8000", true],
+  ["Budget ₹8,000.", "Budget ₹8,000", "Budget of Rs 8000", true],
+  ["Budget ₹8,000.", "Budget ₹8,000", "Budget of $8000", false],
+  [
+    "ग्राहक समय बुक कर सकें।",
+    "ग्राहक समय बुक कर सकें।",
+    "Customers want to book a time",
+    true,
+  ],
+  [
+    "Build a simple website.",
+    "Build a simple website",
+    "A simple website",
+    true,
+  ],
+  [
+    "Nahi, sirf menu aur contact form.",
+    "Nahi, sirf menu aur contact form.",
+    "A menu",
+    true,
+  ],
+  ["No, just a menu.", "No, just a menu.", "A menu", true],
+  ["Nahi, menu nahi chahiye.", "Nahi, menu nahi chahiye.", "A menu", false],
+  ["I want a clean look, maybe a leaf.", "a leaf", "A leaf in the logo", false],
+  ["I want a clean look.", "I want a clean look", "A clean look", false],
+  [
+    "My colleague will approve it, not me.",
+    "My colleague will approve it, not me.",
+    "A colleague will approve it",
+    true,
+  ],
+  [
+    "Launch on Friday, not Monday.",
+    "Launch on Friday, not Monday",
+    "Launch on Friday",
+    true,
+  ],
+  [
+    "Launch on Friday, not Monday.",
+    "Launch on Friday, not Monday",
+    "Launch on Monday",
+    false,
+  ],
+  [
+    "I need a one-page site for my café.",
+    "I need a one-page site for my café.",
+    "A one-page website for a café",
+    true,
+  ],
+  [
+    "The director will approve the cut.",
+    "The director will approve the cut.",
+    "The director is responsible for approving the cut",
+    true,
+  ],
+  [
+    "Site for my cafe, 5 pages.\nActually 3 pages.",
+    "Site for my cafe, 5 pages.",
+    "A website for a cafe",
+    true,
+  ],
+  [
+    "I want online payment.",
+    "I want online payment",
+    "The client initially requested online payment",
+    false,
+  ],
+  ["A website for Anita.", "A website", "A website for Anita", false],
   ["Let people buy online.", "Let people buy online", "Online ordering", true],
   ["We need 5 pages.\nActually make it 3 pages.", "5 pages", "5 pages", false],
   ["We need 5 pages.\nActually make it 3.", "5 pages", "5 pages", false],
@@ -836,6 +906,7 @@ it.each([
       ],
     }).items.find((i) => i.quotes.length);
     expect(found?.label).toBe(ok ? "confirmed" : "unclear");
+    expect(found?.claim ?? "").not.toContain("simple");
   },
 );
 it("reads an email with headings as one client, and a chat as two people", () => {
@@ -874,17 +945,9 @@ it.each([
 
 const other = (value: unknown) =>
   Response.json({
-    status: "completed",
-    output: [
-      { type: "reasoning", content: null },
+    choices: [
       {
-        type: "message",
-        content: [
-          {
-            type: "output_text",
-            text: "```json\n" + JSON.stringify(value) + "\n```",
-          },
-        ],
+        message: { content: "```json\n" + JSON.stringify(value) + "\n```" },
       },
     ],
   });
@@ -896,7 +959,7 @@ it("moves to Adaption when every free Gemini model is busy", async () => {
     .mockImplementation(async (url, init) =>
       String(url).includes("adaptionlabs.ai")
         ? other(
-            JSON.parse(String(init?.body)).instructions.includes(
+            JSON.parse(String(init?.body)).messages[0].content.includes(
               "readings pair",
             )
               ? second
@@ -908,10 +971,13 @@ it("moves to Adaption when every free Gemini model is busy", async () => {
   expect(result.source).toBe("model");
   expect(fetch).toHaveBeenCalledTimes(8);
   const [url, init] = fetch.mock.calls[3];
-  expect(url).toBe("https://api.prod.adaptionlabs.ai/api/v1/responses");
+  expect(url).toBe("https://api.prod.adaptionlabs.ai/api/v1/chat/completions");
   expect(init?.headers).toMatchObject({ Authorization: "Bearer dummy-other" });
   expect(init?.headers).not.toHaveProperty("x-goog-api-key");
-  expect(JSON.parse(String(init?.body))).toMatchObject({ store: false });
+  expect(JSON.parse(String(init?.body))).toMatchObject({
+    response_format: { type: "json_schema" },
+    reasoning_effort: "none",
+  });
 });
 it("can ask Adaption first or alone, and skips a service that refuses", async () => {
   vi.stubEnv("ADAPTION_API_KEY", "dummy-other");
@@ -928,4 +994,42 @@ it("can ask Adaption first or alone, and skips a service that refuses", async ()
   ]);
   vi.stubEnv("GEMINI_API_KEY", "");
   expect(await run()).toEqual(["api.prod.adaptionlabs.ai"]);
+});
+
+it("does not reopen a point the client already settled", () => {
+  const message =
+    "Site for my cafe, 5 pages.\nActually 3 pages.\nWe must launch on Monday.";
+  const { spans } = split(message);
+  const base = {
+    topic: "Pages",
+    decision: "pages",
+    section: "features",
+  } as const;
+  const monday = {
+    spanId: "S3",
+    quote: "We must launch on Monday.",
+    topic: "Launch",
+    decision: "",
+    section: "dates",
+  } as const;
+  const { items } = check(message, spans, {
+    client: "",
+    website: true,
+    relevant: [],
+    vague: [],
+    facts: [
+      { ...base, spanId: "S1", quote: "5 pages", claim: "5 pages" },
+      { ...base, spanId: "S2", quote: "Actually 3 pages.", claim: "3 pages" },
+      { ...monday, claim: "Launch on Monday" },
+    ],
+    unclear: [{ ...base, spanId: "S2", quote: "3 pages" }, monday],
+  });
+  expect(items.filter((i) => i.label === "unclear")).toEqual([]);
+  expect(
+    items.filter((i) => i.label === "confirmed").map((i) => i.claim),
+  ).toEqual(["3 pages", "Launch on Monday"]);
+  expect(items.some((i) => i.id === "deadline" && i.label === "missing")).toBe(
+    false,
+  );
+  expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
 });

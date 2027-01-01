@@ -162,8 +162,20 @@ export function quantityOf(text: string) {
   return result;
 }
 
-export function detailsMatch(claim: string, quote: string) {
+// "₹8,000", "Rs. 8,000" and "INR 8,000" name the same money.
+const money = (text: string) =>
+  text
+    .replace(/₹|\brs\b\.?|\brupees?\b|रुपये|रुपए|\bINR\b/giu, " inr ")
+    .replace(/\$|\bUSD\b|\bdollars?\b/giu, " usd ");
+/** Hindi and Hinglish words that show the quote is not plain English. */
+export const translated =
+  /\p{Script=Devanagari}|\b(?:chahiye|chaiye|hai|hain|ke|ka|ki|ko|se|karna|karo|kar|wala|liye|mein|sakein?|sake|hoga|aur|bhi|main|mera|meri)\b/iu;
+
+export function detailsMatch(claimed: string, quoted: string) {
+  const claim = money(claimed);
+  const quote = money(quoted);
   const source = quote.toLowerCase();
+  const english = !translated.test(quoted);
   const values = quantities(quote);
   for (const amount of quantities(claim)) if (!values.has(amount)) return false;
   for (const match of claim.matchAll(literal)) {
@@ -182,7 +194,10 @@ export function detailsMatch(claim: string, quote: string) {
       return false;
   }
   const words = new Set(source.match(tokens));
-  for (const match of claim.matchAll(/\b[a-z]{2,}\b/gi)) {
+  // "Approving" rests on "approve".
+  const sameStem = (word: string) =>
+    word.length > 5 && [...words].some((w) => w.startsWith(word.slice(0, 5)));
+  for (const match of claim.matchAll(/[\p{L}\p{M}]{2,}/gu)) {
     const value = match[0].toLowerCase();
     if (
       match.index === 0 ||
@@ -193,10 +208,10 @@ export function detailsMatch(claim: string, quote: string) {
     )
       continue;
     if (
-      /^[A-Z]/.test(match[0]) ||
-      /\b(?:for|by|from|named|called|at|to)\s+$/i.test(
-        claim.slice(0, match.index),
-      )
+      /^\p{Lu}/u.test(match[0]) ||
+      (english &&
+        !sameStem(value) &&
+        /\b(?:for|by|from|named|called)\s+$/i.test(claim.slice(0, match.index)))
     )
       return false;
   }

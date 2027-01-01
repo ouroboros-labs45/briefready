@@ -53,43 +53,41 @@ function gemini(key: string, model: string, prompt: Prompt): Call {
 }
 
 const adaptionOutput = z.object({
-  status: z.literal("completed"),
-  output: z.array(
-    z.object({
-      type: z.string(),
-      content: z
-        .array(z.object({ type: z.string(), text: z.string().optional() }))
-        .nullish(),
-    }),
-  ),
+  choices: z
+    .array(z.object({ message: z.object({ content: z.string() }) }))
+    .min(1),
 });
 function adaption(key: string, model: string, prompt: Prompt): Call {
   return {
     url:
       (process.env.ADAPTION_TEST_BASE_URL ||
-        "https://api.prod.adaptionlabs.ai") + "/api/v1/responses",
+        "https://api.prod.adaptionlabs.ai") + "/api/v1/chat/completions",
     headers: { Authorization: "Bearer " + key },
     body: {
       model,
-      // This API documents no schema setting, so the prompt carries the schema.
-      instructions:
-        prompt.system +
-        " Reply with one JSON object and nothing else. It must match this JSON schema: " +
-        JSON.stringify(prompt.schema),
-      input: prompt.data,
+      messages: [
+        // These models are not shown the schema below, so the prompt repeats it.
+        {
+          role: "system",
+          content:
+            prompt.system +
+            " Reply with one compact JSON object that matches this schema: " +
+            JSON.stringify(prompt.schema),
+        },
+        { role: "user", content: prompt.data },
+      ],
+      response_format: {
+        type: "json_schema",
+        json_schema: { name: "review", schema: prompt.schema, strict: true },
+      },
+      reasoning_effort: "none",
       temperature: 0.1,
-      max_output_tokens: 12000,
-      store: false,
+      max_tokens: 8000,
     },
     read: (output) =>
       adaptionOutput
         .parse(output)
-        .output.filter((item) => item.type === "message")
-        .flatMap((item) => item.content ?? [])
-        .filter((part) => part.type === "output_text")
-        .map((part) => part.text ?? "")
-        .join("")
-        .trim()
+        .choices[0].message.content.trim()
         .replace(/^```(?:json)?\s*|\s*```$/g, ""),
   };
 }
@@ -106,16 +104,17 @@ function calls(prompt: Prompt) {
       list.push({ service: "gemini", call: gemini(google, model, prompt) });
   const other = process.env.ADAPTION_API_KEY;
   if (other) {
-    const entry = {
+    const entries = [
+      ...new Set([
+        process.env.ADAPTION_MODEL || "qwen4-35b-a3b",
+        "gemma-4-31b-it",
+      ]),
+    ].map((model) => ({
       service: "adaption",
-      call: adaption(
-        other,
-        process.env.ADAPTION_MODEL || "glm-5.3-flash",
-        prompt,
-      ),
-    };
-    if (process.env.AI_FIRST === "adaption") list.unshift(entry);
-    else list.push(entry);
+      call: adaption(other, model, prompt),
+    }));
+    if (process.env.AI_FIRST === "adaption") list.unshift(...entries);
+    else list.push(...entries);
   }
   return list;
 }
@@ -163,7 +162,15 @@ export async function ask<T extends z.ZodType>(
       status = response.status;
       if (!response.ok) {
         await response.body?.cancel();
-        if (![429, 503, 404].includes(response.status)) refused = service;
+        if (
+          ![
+            404,
+            429,
+            503,
+            ...(service === "adaption" ? [500, 502, 504] : []),
+          ].includes(response.status)
+        )
+          refused = service;
         continue;
       }
       status = "invalid_output";

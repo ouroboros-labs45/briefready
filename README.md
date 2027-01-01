@@ -49,7 +49,7 @@ flowchart LR
 2. Code verifies exact client quotes, checks quantities and qualifiers, and adds open decisions for the kind of work. Gemini reviews each claim against its quotes and the full client sentences, then suggests readings and questions.
 3. Code ranks distinct decisions by impact and effort, adds the open choice and validates the review with `lib/contract.ts`. You decide what to accept.
 
-Each of the two model stages has a shared 20-second timeout. 404, 429 and 503 trigger a switch to the next model. Any other refusal skips to the other service, if it has a key. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates, budgets, quantities, named features and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
+Each of the two model stages has a shared 20-second timeout. 404, 429 and 503 trigger a switch to the next model. Adaption also switches on 500, 502 and 504. Any other refusal skips to the other service, if it has a key. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates, budgets, quantities, named features and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
 
 Speaker, name, quantity and date detection use heuristics. A single named sender is treated as the client. Ambiguous chats can lose evidence. A real quote can still be misinterpreted. The rate limit is per process.
 
@@ -73,7 +73,7 @@ Use `--file /tmp/cases.json` to add cases stored outside the checkout. The JSON 
 
 ## Privacy
 
-There is no account and no database. The server passes the message to Gemini, or to Adaption when Gemini is busy, and does not store or log its text. We ask Adaption not to keep responses (`store: false`). We have not been able to confirm how Adaption uses the text otherwise. Your draft and review stay in this browser's local storage until you choose Delete. Masking of emails and phone numbers is on by default and runs in the browser before sending. It does not hide names or addresses.
+There is no account and no database. The server passes the message to Gemini, or to Adaption when Gemini is busy, and does not store or log its text. We have not been able to confirm how Adaption keeps or uses the text. Your draft and review stay in this browser's local storage until you choose Delete. Masking of emails and phone numbers is on by default and runs in the browser before sending. It does not hide names or addresses.
 
 ## Accessibility
 
@@ -85,6 +85,10 @@ Browser tests cover screen sizes from 360 to 1280 pixels, focus and labels. Stat
 - Later corrections are caught when they change a number or a day and use words such as "actually" or "instead". Other changes of mind depend on Gemini.
 - Without Gemini, nothing is confirmed. You get the client's details as quotes, and standard questions.
 - It reads text only. Paste what matters from images, voice notes or PDFs.
+
+## Real AI runs so far
+
+On 1 January 2027 we ran 16 messages through Adaption's `qwen4-35b-a3b`, including Hindi, Hinglish and a group chat where the client changes the page count. All 16 got an AI review, with a median time of 3.5 seconds. We then ran six of the harder ones three times each: all 18 got a review, and one failed call was covered by the second model. Wording and a few open points changed between runs. We wrote these messages ourselves and fixed the code against them, so they show that the app works, not how accurate it is on messages it has not seen. Gemini has not been run live yet.
 
 ## Changed since our Round 1 plan
 

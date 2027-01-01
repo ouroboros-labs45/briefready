@@ -1,6 +1,6 @@
 import type { Span } from "../contract";
-import { quantities, quantityOf } from "./details";
-import { negative } from "./qualifiers";
+import { quantities, quantityOf, translated } from "./details";
+import { negative, reply } from "./qualifiers";
 
 const filler = new Set(
   "the and for with but not have has this that they them only just any all are can will want wants need needs needed client should would please include included chahiye hai hain nahi nahin nhi nai without skip avoid except instead".split(
@@ -13,7 +13,11 @@ const words = (text: string) =>
     .map((word) => word.replace(/s$/, ""));
 
 /** "No checkout" cannot support "Checkout, not a menu": the same thing must be left out. */
-export function sameExclusion(claim: string, quote: string) {
+export function sameExclusion(claim: string, quoted: string) {
+  const quote = reply(quoted).replace(
+    /,\s*not\s+[\p{L}\p{N} ]{1,24}[.!]?$/iu,
+    "",
+  );
   if (!negative.test(quote)) return true;
   const excluded = new Set(words(quote));
   // A translated claim may share no words. The second check reads those.
@@ -38,8 +42,6 @@ const scope: [RegExp, RegExp][] = [
   [/\bblogs?\b/i, /blog|article|post|news/i],
   [/\bdashboards?\b/i, /dashboard|admin|panel/i],
 ];
-const translated =
-  /\p{Script=Devanagari}|\b(?:chahiye|chaiye|hai|hain|ke|ka|ki|ko|se|karna|karo|kar|wala|liye|mein|sakein?|sake)\b/iu;
 /** Claims from Hindi and Hinglish quotes rely on the second check, since the words differ. */
 export function namedScope(claim: string, quote: string) {
   return (
@@ -61,7 +63,10 @@ export function correctedBy(
   spans: Span[],
   spanId: string,
   quote: string,
+  claim: string,
 ) {
+  // "A website" stands even if the same line gives a page count that changed.
+  if (!quantities(claim).size && !days(claim).size) return;
   const at = spans.findIndex((s) => s.id === spanId);
   const said = quantityOf(quote);
   const values = quantities(quote);

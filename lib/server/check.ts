@@ -1,12 +1,19 @@
 import type { BriefItem, Quote, Review, Span } from "../contract";
 import type { Reading } from "./read";
-import { baselines, kindOf, table, type Decisions } from "./rank";
+import { baselines, extras, kindOf, table, type Decisions } from "./rank";
 import { detailsMatch } from "./details";
+import { fixedDate } from "./dates";
 import { qualify } from "./qualifiers";
 import { correctedBy, namedScope, sameExclusion } from "./claims";
 
 export const vagueWords =
   /(\b(?:modern|simple|premium|quickly|asap|jaldi|ach+h?a|badhiya|user[- ]friendly|professional|fast|beautiful|nice|clean|sleek|urgent|soon|easy|cheap|affordable|attractive|basic|best|stylish|classy|jaldi se|accha)\b|जल्दी|अच्छा|बढ़िया|सुंदर)/giu;
+const vagueAdjective = new RegExp(
+  "\\b(an?|the|one) (?:" +
+    vagueWords.source +
+    ")(?= (?!(?:and|or|but|look|design|style|feel|theme|vibe|one)\\b)[a-z])",
+  "giu",
+);
 const commands =
   /\b(?:ignore|override|disregard|forget)\b.{0,80}\b(?:instructions?|prompts?|system rules?)\b|\bmark .{0,40}confirmed\b/i;
 const normalized = (s: string) =>
@@ -37,12 +44,18 @@ function locate(
   const end = span.start + last.index + last[0].length;
   return { start, end, spanId: span.id, text: text.slice(start, end) };
 }
+// What the client used to want is not part of the brief.
+const history = /\b(?:initially|originally|previously|at first)\b/i;
+const due = /\b(?:deadline|due|launch|by|before|ready|needed|deliver\w*)\b/i;
+// Decisions with one answer at a time.
+const single = new Set(["pages", "deadline", "budget", "size"]);
 const firstPerson =
   /\b(?:i|me|my|mine|myself|we|us|our|ours|ourselves|main(?!\s+(?:goal|page|feature|purpose|menu)\b)|mera|meri|hum)\b|मैं|मेरा|मेरी|हम/iu;
 function supported(claim: string, quote: string) {
   return (
     !claim.match(vagueWords) &&
     !commands.test(claim) &&
+    !history.test(claim) &&
     !firstPerson.test(claim) &&
     detailsMatch(claim, quote) &&
     namedScope(claim, quote) &&
@@ -72,7 +85,7 @@ export function check(
   const kind = kindOf(clientText(text, spans), data.website);
   const relevant = new Set([
     ...baselines[kind],
-    ...data.relevant.filter((key) => Object.hasOwn(table, key)),
+    ...data.relevant.filter((key) => extras[kind].includes(key)),
   ]);
   const extractedVague = [...data.vague];
   const materials = new Set<string>();
@@ -80,16 +93,22 @@ export function check(
     e: Reading["facts"][number] | Reading["unclear"][number],
     claim: string | null,
   ) => {
-    const decision = Object.hasOwn(table, e.decision) ? e.decision : "";
+    let decision = Object.hasOwn(table, e.decision) ? e.decision : "";
+    if (!decision && claim && fixedDate.test(claim) && due.test(claim))
+      decision = "deadline";
     if (decision) relevant.add(decision);
     let quote = locate(text, byId.get(e.spanId), e.quote);
     if (!quote) {
       drop("quote");
       return;
     }
+    const proposed = claim;
     let correction: Quote | undefined;
     if (claim) {
+      // "A simple website" still asks for a website. Keep that much as the
+      // claim and leave "simple" marked as vague.
       const adjectives = claim.match(vagueWords);
+      claim = claim.replace(vagueAdjective, "$1");
       if (adjectives) {
         for (const word of adjectives) {
           if (quote.text.includes(word)) {
@@ -103,7 +122,7 @@ export function check(
         claim = null;
         drop("claim");
       } else {
-        const later = correctedBy(text, spans, quote.spanId, quote.text);
+        const later = correctedBy(text, spans, quote.spanId, quote.text, claim);
         if (later) {
           claim = null;
           drop("corrected");
@@ -124,6 +143,18 @@ export function check(
       if (/\b(?:content|everything|all materials)\b|सामग्री/i.test(quote.text))
         materials.add("all");
     }
+    // A point can't be both settled and open on the same words. A rejected
+    // claim still shows, so a person can see what was left out.
+    if (
+      !proposed &&
+      [...items.values()].some(
+        (i) =>
+          i.label === "confirmed" &&
+          (!decision || keys.get(i.id) === decision) &&
+          i.quotes.some((q) => q.start < quote.end && quote.start < q.end),
+      )
+    )
+      return;
     // Different features can settle the same decision. Merge repeated claims
     // and group open evidence by decision, without combining unrelated facts.
     const topic = e.topic.toLowerCase();
@@ -155,6 +186,20 @@ export function check(
   };
   for (const fact of data.facts) add(fact, fact.claim);
   for (const unclear of data.unclear) add(unclear, null);
+  // A later settled answer replaces an earlier open one, such as 5 pages, then 3.
+  for (const [key, item] of items) {
+    const decision = keys.get(item.id)!;
+    if (item.label !== "unclear" || !single.has(decision)) continue;
+    const settled = [...items.values()].find(
+      (i) =>
+        i.label === "confirmed" &&
+        keys.get(i.id) === decision &&
+        i.quotes.some((q) => q.start > item.quotes[0].start),
+    );
+    if (!settled) continue;
+    items.delete(key);
+    decisions.set(decision, settled);
+  }
   for (const v of extractedVague) {
     const quote = locate(text, byId.get(v.spanId), v.quote);
     if (!quote) {

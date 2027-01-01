@@ -280,6 +280,13 @@ export const baselines = {
     "done",
   ],
 };
+/** Other points worth raising for each kind of work. The model picks from these. */
+export const extras: Record<keyof typeof baselines, string[]> = {
+  website: ["style", "budget", "hosting", "languages", "copy"],
+  design: ["budget", "copy", "languages"],
+  campus: ["budget", "style", "languages", "approval"],
+  general: ["style", "languages"],
+};
 export type Kind = keyof typeof baselines;
 export type Decisions = Map<string, string>;
 
