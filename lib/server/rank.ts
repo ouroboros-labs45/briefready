@@ -1,6 +1,6 @@
 import type { BriefItem, Question, Section } from "../contract";
 import { counts } from "./scope";
-import { attributed, negative } from "./qualifiers";
+import { attributed, conditional, negative, tentative } from "./qualifiers";
 import { fixedDate, missingMonth } from "./dates";
 
 // Rough counts of dependent decisions and relative effort (1–3).
@@ -372,7 +372,11 @@ function given(item: BriefItem, key: string) {
   if (
     !Object.hasOwn(followUps, key) ||
     item.quotes.length !== 1 ||
-    said.length > 120
+    said.length > 120 ||
+    attributed.test(said) ||
+    tentative.test(said) ||
+    conditional.test(said) ||
+    said.includes("?")
   )
     return false;
   if (
@@ -481,6 +485,59 @@ export function template(item: BriefItem, decisions: Decisions, kind: Kind) {
   return { text, choices, why };
 }
 
+// A generated choice can quietly assume work too ("Blog plus payments").
+// Reject the whole draft so its options always match the replacement question.
+const assumesExtra =
+  /\b(?:besides|apart from|in addition to|along(?:side| with)|on top of|as well as|beyond|already agreed|keep the|existing|agreed upon|as planned|as agreed|as requested|as decided|as confirmed|we agreed|plus)\b|\+|के अलावा/iu;
+const featureNames =
+  /\b(?:blogs?|checkout|gallery|bookings?|payments?|store|shop|dashboard|cart|accounts?|log[- ]?in|newsletter|forms?|registrations?|chatbot|chat|calendar|videos?|reels?|posters?|flyers?|logos?|hosting)\b|ब्लॉग|बुकिंग|भुगतान/giu;
+function assumesWork(
+  draft: { question: string; choices: string[] },
+  items: BriefItem[],
+) {
+  if (
+    [draft.question, ...draft.choices].some((line) => assumesExtra.test(line))
+  )
+    return true;
+  const names = (line: string) =>
+    (line.toLowerCase().match(featureNames) ?? []).map((word) =>
+      word
+        .replace(/s$/, "")
+        .replace("ब्लॉग", "blog")
+        .replace("बुकिंग", "booking")
+        .replace("भुगतान", "payment"),
+    );
+  const stated = new Set(
+    items.flatMap((i) =>
+      i.label === "confirmed" && i.claim && !negative.test(i.claim)
+        ? names(i.claim)
+        : [],
+    ),
+  );
+  const asksWhether =
+    /^(?:do you (?:want|need)|should (?:we|i) (?:include|add)|would you like|is .+ (?:needed|required))\b/i.test(
+      draft.question,
+    ) &&
+    draft.choices.some((line) => /^(?:no|skip|leave it out)\b/i.test(line));
+  if (!asksWhether && names(draft.question).some((word) => !stated.has(word)))
+    return true;
+  if (
+    draft.choices.some(
+      (line) =>
+        /\b(?:the|your|our)\s+/i.test(line) &&
+        names(line).some((word) => !stated.has(word)),
+    )
+  )
+    return true;
+  const alternatives = draft.choices.map(names);
+  return alternatives[0]?.some(
+    (word) =>
+      !stated.has(word) &&
+      alternatives.every((choice) => choice.includes(word)) &&
+      !draft.choices.some((choice) => negative.test(choice)),
+  );
+}
+
 export function questions(
   items: BriefItem[],
   decisions: Decisions,
@@ -489,11 +546,24 @@ export function questions(
 ): Question[] {
   const used = new Set<string>();
   return rank(items, decisions).map((item, index) => {
-    const row = template(item, decisions, kind);
     const draft = drafts.get(item.id);
+    const unsafe = draft && assumesWork(draft, items);
+    const row = template(
+      unsafe &&
+        !isDisputed(item) &&
+        !item.quotes.some((q) => attributed.test(q.text)) &&
+        ["features", "deliverable", "pages", "attendance"].includes(
+          decisions.get(item.id) ?? "",
+        )
+        ? { ...item, quotes: [] }
+        : item,
+      decisions,
+      kind,
+    );
     const key = draft?.question.toLowerCase();
     const useDraft =
       !!key &&
+      !unsafe &&
       !isDisputed(item) &&
       !item.quotes.some((q) => attributed.test(q.text)) &&
       !used.has(key) &&

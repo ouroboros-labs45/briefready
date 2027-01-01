@@ -168,3 +168,74 @@ it("shows the first open topics, following the question order and edits", () => 
   };
   expect(beforeQuote(closed)).toEqual([]);
 });
+
+import { questions as rankedQuestions } from "../lib/server/rank";
+import { fallback } from "../lib/server/fallback";
+it.each([
+  ["Besides the blog, what features do you need?", ["Gallery", "Payments"]],
+  ["What should be on the blog?", ["News", "Stories"]],
+  ["What should the site include?", ["Blog plus payments", "Gallery"]],
+  ["What should the site include?", ["Blog and shop", "Blog and gallery"]],
+] as const)(
+  "replaces assumed scope in questions and choices: %s",
+  (question, choices) => {
+    const open = sample.items.find((i) => i.id === "goal")!;
+    const [q] = rankedQuestions(
+      [open],
+      new Map([["goal", "goal"]]),
+      "website",
+      new Map([["goal", { question, choices: [...choices] }]]),
+    );
+    expect(q.text).toBe("What should visitors do first?");
+    expect(q.options.map((o) => o.text).join(" ")).not.toMatch(/blog/i);
+  },
+);
+it("asks whether to include a reported Hindi suggestion, even if the model clipped the quote", async () => {
+  const { check } = await import("../lib/server/check");
+  const text = "मेरा भाई बोल रहा है ब्लॉग भी बनाओ";
+  const keys = new Map<string, string>();
+  const result = check(
+    text,
+    split(text).spans,
+    {
+      client: "",
+      website: true,
+      facts: [],
+      vague: [],
+      relevant: [],
+      unclear: [
+        {
+          topic: "Blog",
+          decision: "features",
+          spanId: "S1",
+          quote: "ब्लॉग",
+          section: "features",
+        },
+      ],
+    },
+    undefined,
+    keys,
+  );
+  const list = rankedQuestions(
+    result.items,
+    keys,
+    "website",
+    new Map([
+      [
+        "features",
+        {
+          question: "Besides the blog, what features do you need?",
+          choices: ["Shop", "Gallery"],
+        },
+      ],
+    ]),
+  );
+  expect(list.find((q) => q.itemId === "features")?.text).toBe(
+    "Should we include this suggestion? “" + text + "”",
+  );
+});
+it("does not turn a tentative fallback feature into a given", () => {
+  const review = fallback("Need a website. Maybe a blog.");
+  const q = review.questions.find((q) => q.itemId === "features");
+  expect(q?.text).toBe("What should people be able to do on the site?");
+});

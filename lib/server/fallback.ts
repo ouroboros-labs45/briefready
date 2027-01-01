@@ -13,7 +13,7 @@ import type { Review, Span } from "../contract";
 import type { Reading } from "./read";
 import { fixedDate, timing, missingMonth } from "./dates";
 import { designPair } from "./scope";
-import { negative } from "./qualifiers";
+import { attributed, conditional, negative, tentative } from "./qualifiers";
 
 const money =
   /(?:₹|\brs\.?|\binr\b|\bbudget\b).{0,30}?\d|\b\d[\d,.]*\s*(?:lakhs?|rupees|hazaa?r)\b|(?:बजट|रु).{0,30}?\p{N}|(?<!\p{N})\p{N}[\p{N},.]*\s*(?:लाख|करोड़|हज़ार|हजार|रुपये|रुपए|रु)/iu;
@@ -84,7 +84,13 @@ function evidence(text: string, spans: Span[], kind: Kind) {
       if (found)
         data.unclear.push({
           spanId,
-          quote: found[0],
+          quote:
+            attributed.test(sentence) ||
+            tentative.test(sentence) ||
+            conditional.test(sentence) ||
+            sentence.includes("?")
+              ? sentence
+              : found[0],
           topic: decision,
           decision,
           section,
