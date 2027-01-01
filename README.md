@@ -27,6 +27,7 @@ An AI service may keep message text or use it to improve its products. On Gemini
 2. If a chat has several people, choose the client. Other people's lines never count as evidence.
 3. Check each quote and approve the claim. Until you do, it reads "Needs your OK" and copies as "To be confirmed (not approved yet)" with the client's quote.
 4. Copy the questions for WhatsApp, email or Markdown. Paste the reply, such as `1A 2B`, and approve what it changes. Each round keeps the questions the client actually saw. If an answer landed on the wrong question, use "Change match". "What changed" shows the old and new words with both quotes, ready to copy.
+   Or use "Copy client link": the client opens a page with only the questions, taps or types answers, and sends them back as text. You still paste the reply and approve each answer.
 5. Copy the brief or the checklist: what you deliver, what the client provides, limits and dates, what is not included, and when it is done.
 
 ## How it works
@@ -52,7 +53,7 @@ flowchart LR
 3. Code ranks distinct decisions by impact and effort, adds the open choice and validates the review with `lib/contract.ts`. You decide what to accept.
 4. When confirmed work looks too big for a short deadline or a small rupee budget, Review shows both quotes and asks what should come first. This idea came from Minhaj's branch (`feat/unified-briefready`) and was rebuilt here.
 
-Each of the two model stages has a shared 20-second limit, and a model that is followed by another gets at most 5 seconds of it, and the last model gets up to 10 seconds, so a silent model leaves time for the backup. 404, 429 and 503 trigger a switch to the next model. Adaption also switches on 500, 502 and 504. Any other refusal skips to the other service, if it has a key. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates, budgets, quantities, named features and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
+Each of the two model stages has a shared 20-second limit. A model gets 5 seconds when a backup can follow, and the last one gets up to 10, so a silent model does not hold up the review for long. 404, 429 and 503 trigger a switch to the next model. Adaption also switches on 500, 502 and 504. Any other refusal skips to the other service, if it has a key. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates, budgets, quantities, named features and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
 
 Speaker, name, quantity and date detection use heuristics. A single named sender is treated as the client. Ambiguous chats can lose evidence. A real quote can still be misinterpreted. The rate limit is per process and uses the last forwarded address, so it expects one trusted proxy in front. Identical messages sent at the same moment share one review. Finished reviews are not kept.
 
@@ -76,14 +77,18 @@ Use `--file /tmp/cases.json` to add cases stored outside the checkout. The JSON 
 
 ## Privacy
 
+A client link holds the round number, the questions and their choices, and nothing else from the brief. They sit after the `#`, which browsers do not send to the server. The questions can quote the client's own words, and anyone with the link can read them.
+
 There is no account and no database. The server passes the message to the AI service that is set up (Adaption first in the setup we deploy, Gemini only if its key is added) and does not store or log its text. We have not been able to confirm how Adaption keeps or uses the text. Your draft and review stay in this browser's local storage until you choose Delete. Masking of emails and phone numbers is on by default and runs in the browser before sending. It does not hide names or addresses.
 
 ## Accessibility
 
-Browser tests cover screen sizes from 360 to 1280 pixels, focus and labels. Status is always written in words as well as colour. We have not tested with a real screen reader, or in Safari or Firefox.
+Browser tests cover screen sizes from 360 to 1280 pixels, focus and labels. Status is always written in words as well as colour. We have not tested on real phones, with a real screen reader, or in Safari or Firefox.
 
 ## Known limits
 
+- About 12 reviews a minute for everyone together, because the AI service allows 25 requests a minute and a review uses two. After that, people get the standard questions.
+- The client link is not tested in Safari. Very old browsers cannot open it and say so.
 - The clash warning covers only clear cases, such as an app by tomorrow. It skips calendar dates, because we don't know when the message was written, and it needs the AI.
 - When the quote is in Hindi or Hinglish, code cannot match English scope words such as "gallery" against it. The second AI check guards those claims.
 - Later corrections are caught when they change a number or a day and use words such as "actually" or "instead". Cancelled work is set aside only when the AI also reports it. Otherwise both lines stay, marked Unclear. Other changes of mind depend on the AI.
@@ -121,7 +126,7 @@ The sets hold different messages, so the two columns are not a strict before and
 
 1. Results on more real client messages, including the misses
 2. Rate limits shared between servers
-3. A link the client can answer from, in place of pasted replies
+3. Client answers that arrive without pasting
 
 ## Tools and disclosure
 
