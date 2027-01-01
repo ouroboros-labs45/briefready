@@ -28,7 +28,8 @@ An AI service may keep message text or use it to improve its products. On Gemini
 3. Check each quote and approve the claim. Until you do, it reads "Needs your OK" and copies as "To be confirmed (not approved yet)" with the client's quote.
 4. Copy the questions for WhatsApp, email or Markdown. Paste the reply, such as `1A 2B`, and approve what it changes. Each round keeps the questions the client actually saw. If an answer landed on the wrong question, use "Change match". "What changed" shows the old and new words with both quotes, ready to copy.
    Or use "Copy client link": the client opens a page with only the questions, taps or types answers, and sends them back as text. You still paste the reply and approve each answer.
-5. Copy the brief or the checklist: what you deliver, what the client provides, limits and dates, what is not included, and when it is done.
+5. Copy the brief or the checklist: what you deliver, what the client provides, limits and dates, what is not included, and when it is done. The brief starts with what to settle before quoting, and "Print or save as PDF" gives a clean A4 copy.
+6. Later, paste a new message from the client under "Compare a later request". It shows possible changes and additions beside the approved point and its quote. It never changes the brief.
 
 ## How it works
 
@@ -73,6 +74,7 @@ Use `--file /tmp/cases.json` to add cases stored outside the checkout. The JSON 
 | `lib/server/read.ts`, `second.ts`, `model.ts` | The two AI stages, and switching between services |
 | `lib/server/rank.ts`, `fallback.ts` | Open decisions, question order, reviews without AI |
 | `lib/state.ts`, `lib/output.ts`, `app/` | Approval, reply rounds, copied text, screens |
+| `lib/link.ts`, `app/answer/`, `lib/later.ts` | Client answer link, comparing a later message |
 | `tests/` | Unit tests and browser walks |
 
 ## Privacy
@@ -87,6 +89,8 @@ Browser tests cover screen sizes from 360 to 1280 pixels, focus and labels. Stat
 
 ## Known limits
 
+- "Compare a later request" matches words in code, without AI. It marks possible changes and additions, leaves the rest as "Check manually", and can miss a change said in other words.
+- Lean and Ambitious rows that drop a stated need or add excluded work are removed by code. The check compares words, so it can also remove a fair suggestion.
 - About 12 reviews a minute for everyone together, because the AI service allows 25 requests a minute and a review uses two. After that, people get the standard questions.
 - The client link is not tested in Safari. Very old browsers cannot open it and say so.
 - The clash warning covers only clear cases, such as an app by tomorrow. It skips calendar dates, because we don't know when the message was written, and it needs the AI.
