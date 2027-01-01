@@ -328,6 +328,16 @@ export function questions(s: State) {
   );
   return s.questions.filter((q) => open.some((i) => i.id === q.itemId));
 }
+export function approvedReply(s: State, question: Question, reply: Reply) {
+  const evidence = items(s).find((i) => i.id === question.itemId)?.evidence;
+  return (
+    evidence?.question.id === question.id &&
+    evidence.question.text === question.text &&
+    evidence.reply.replyQuote === reply.replyQuote &&
+    evidence.reply.answer === reply.answer
+  );
+}
+
 export function copied(
   s: State,
   date = new Date().toISOString().slice(0, 10),
@@ -339,13 +349,21 @@ export function copied(
     ...(s.rounds ?? (s.snapshot ? [{ date, questions: s.snapshot }] : [])),
     { date, questions: snapshot },
   ];
+  const answers = draftMatches(s);
+  const finished =
+    answers.length > 0 &&
+    answers.every(
+      ({ question, reply }) =>
+        question && reply && approvedReply(s, question, reply),
+    );
+  const keep = s.replyDraft && !finished;
   return {
     ...s,
     snapshot,
     rounds,
-    replyRound: s.replyDraft
-      ? (s.replyRound ?? s.rounds?.length ?? 0)
-      : rounds.length,
+    replyDraft: finished ? "" : s.replyDraft,
+    draftQuestions: keep && !selectedRound(s) ? sentQuestions(s) : undefined,
+    replyRound: keep ? selectedRound(s) : rounds.length,
   };
 }
 export function selectedRound(s: State) {
@@ -365,6 +383,29 @@ export function sentQuestions(s: State) {
     ? s.rounds![n - 1].questions
     : (s.draftQuestions ??
         (s.snapshot && !s.rounds ? s.snapshot : questions(s)));
+}
+export function draftMatches(s: State) {
+  const sent = sentQuestions(s);
+  const answers = match(s.replyDraft ?? "", sent);
+  // Manual assignments have no question number. Only recover an unambiguous
+  // approval made against this same round and question.
+  return answers.map((answer) => {
+    if (
+      answer.reply ||
+      answers.some((other) => other !== answer && other.raw === answer.raw)
+    )
+      return answer;
+    const approved = s.history?.filter(
+      ({ round, question, reply }) =>
+        round === selectedRound(s) &&
+        reply.replyQuote === answer.raw &&
+        sent.some((q) => JSON.stringify(q) === JSON.stringify(question)) &&
+        approvedReply(s, question, reply),
+    );
+    if (approved?.length !== 1) return answer;
+    const { question, reply } = approved[0];
+    return { ...answer, question, reply };
+  });
 }
 export function changed(s: State) {
   return (
@@ -439,6 +480,11 @@ const numbered = /^Q?\s*([1-9]\d*)\s*(.*)$/i;
 const choice = /^[.)\-:–—]?\s*(?:option\s+)?([A-D])$/i;
 const optionStart = /^[.)\-:–—]?\s*(?:option\s+)?[A-D](?:\b|$)/i;
 
+// A bare number can be a quantity or date. Only infer an unpunctuated
+// question number when a clear deadline follows it.
+const deadlineReply =
+  /^Q?\s*([1-9]\d*)\s+(by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b.*)$/i;
+
 function parseReply(raw: string, question: Question): Reply | undefined {
   const number = raw.match(numbered);
   const body = number?.[2] ?? raw;
@@ -460,7 +506,9 @@ function parseReply(raw: string, question: Question): Reply | undefined {
   if (other && other[1].toUpperCase() !== last?.id) return;
   if (!other && optionStart.test(body)) return;
   const words =
-    other?.[2] ?? (number ? body.match(/^[.)\:]\s*(.+)$/)?.[1] : body);
+    other?.[2] ??
+    deadlineReply.exec(raw)?.[2] ??
+    (number ? body.match(/^[.)\:]\s*(.+)$/)?.[1] : body);
   if (
     !words?.trim() ||
     /^(?:not sure|unsure|maybe|no idea|pata nahi|पता नहीं|something else)[.!? ]*$/i.test(
@@ -476,7 +524,11 @@ function parseReply(raw: string, question: Question): Reply | undefined {
   };
 }
 
-export function assign(raw: string, question: Question): Reply | undefined {
+export function assign(
+  raw: string,
+  question: Question,
+  position?: number,
+): Reply | undefined {
   const number = raw.match(numbered);
   if (!number) return parseReply(raw, question);
   if (
@@ -486,10 +538,11 @@ export function assign(raw: string, question: Question): Reply | undefined {
     /^[.):\-–—]/.test(number[2])
   )
     return;
+  const deadline = deadlineReply.exec(raw);
   return {
     questionId: question.id,
     optionId: null,
-    answer: raw,
+    answer: deadline && Number(deadline[1]) === position ? deadline[2] : raw,
     replyQuote: raw,
   };
 }
@@ -502,13 +555,13 @@ export function match(text: string, list: Question[]) {
     unclear?: boolean;
   }[] = [];
   const parts = text.split(
-    /[\n;]+|,\s*(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b))/i,
+    /[\n;]+|,\s*(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b|by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b))/i,
   );
   for (const part of parts) {
     let raw = part.trim();
     while (raw) {
       const first = raw.match(
-        /^(Q?\s*\d+\s*[.)\-:–—]?\s*(?:option\s+)?[A-D])(?:\s*,\s*|(?:\s*(?:&|\band\b|\baur\b)\s*|\s+)(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b)))/i,
+        /^(Q?\s*\d+\s*[.)\-:–—]?\s*(?:option\s+)?[A-D])(?:\s*,\s*|(?:\s*(?:&|\band\b|\baur\b)\s*|\s+)(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b|by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)))/i,
       );
       const chunk = first?.[1] ?? raw;
       const number = chunk.match(numbered);

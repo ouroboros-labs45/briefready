@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   assign,
+  approvedReply,
   changed,
   draftReply,
   selectedRound,
@@ -9,7 +10,7 @@ import {
   approve,
   editQuestion,
   items,
-  match,
+  draftMatches,
   questions,
 } from "@/lib/state";
 import { clientAnswer, valueOf, evidenceLines } from "@/lib/output";
@@ -113,13 +114,23 @@ export function Questions({ s, update }: Props) {
   const sent = sentQuestions(s);
   const round = selectedRound(s);
   const history = s.history ?? [];
-  const matches = match(text, sent);
+  const matches = draftMatches(s);
+  const latest = s.rounds?.length ?? 0;
+  const switchRound = (replyRound: number) => {
+    setManual({});
+    update({ ...s, replyRound }, "");
+  };
   return (
     <>
       <a
         className="reply-link"
         href="#reply"
-        onClick={() => document.getElementById("reply")?.focus()}
+        onClick={(e) => {
+          e.preventDefault();
+          const field = document.getElementById("reply");
+          field?.focus({ preventScroll: true });
+          field?.scrollIntoView({ block: "center" });
+        }}
       >
         Got a reply?
       </a>
@@ -128,10 +139,7 @@ export function Questions({ s, update }: Props) {
           Reply round
           <select
             value={round}
-            onChange={(e) => {
-              setManual({});
-              update({ ...s, replyRound: Number(e.target.value) }, "");
-            }}
+            onChange={(e) => switchRound(Number(e.target.value))}
           >
             {round === 0 && <option value="0">Current questions</option>}
             {s.rounds.map((r, n) => (
@@ -176,10 +184,21 @@ export function Questions({ s, update }: Props) {
               }}
             />
           </label>
+          {text && latest > round && (
+            <p>
+              {round ? "Reply for round " + round : "Reply from before copying"}
+              .{" "}
+              <button onClick={() => switchRound(latest)}>
+                Match to round {latest}
+              </button>
+            </p>
+          )}
           {matches.map(
             ({ raw, question: matched, reply: answer, unclear }, n) => {
               const question = matched ?? sent.find((q) => q.id === manual[n]);
-              const reply = answer ?? (question && assign(raw, question));
+              const reply =
+                answer ??
+                (question && assign(raw, question, sent.indexOf(question) + 1));
               if (!reply || !question)
                 return (
                   <div key={n}>
@@ -213,10 +232,7 @@ export function Questions({ s, update }: Props) {
               const item = items(restoreItem(s, question.itemId)).find(
                 (i) => i.id === question.itemId,
               )!;
-              const accepted =
-                item.evidence?.question.id === question.id &&
-                item.evidence.reply.replyQuote === raw &&
-                item.evidence.reply.answer === reply.answer;
+              const accepted = approvedReply(s, question, reply);
               return (
                 <article key={n}>
                   <b>

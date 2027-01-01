@@ -354,6 +354,181 @@ try {
     await delay(100);
   }
   browser = await chromium.launch({ executablePath });
+  await test("Phone rounds and history", async () => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      permissions: ["clipboard-read", "clipboard-write"],
+    });
+    const p = await page(390, context);
+    const tap = (name) => button(p, name).tap();
+    const round = p.getByLabel("Reply round");
+    const jump = async () => {
+      await p.getByText("Got a reply?").tap();
+      assert.ok(await reply(p).evaluate((el) => el === document.activeElement));
+    };
+    try {
+      await p.goto(url);
+      await tap("Try the bakery example");
+      await tap("Questions");
+      await tap("Copy questions");
+      await p.getByText("WhatsApp copied").waitFor();
+      await jump();
+      await reply(p).fill("1A");
+      await tap("Approve answer");
+      await tap("Copy questions");
+      await p.getByText("WhatsApp copied").waitFor();
+      await shot(p, "phone-round");
+      assert.equal(await round.inputValue(), "2");
+      assert.equal(await reply(p).inputValue(), "");
+      await p.reload();
+      await jump();
+      await reply(p).fill("1B");
+      await p
+        .locator(".reply article")
+        .getByText(/In 2 to 3 weeks/)
+        .waitFor();
+      await shot(p, "phone-deadline");
+      await round.selectOption("1");
+      await p.reload();
+      await p
+        .locator(".reply article")
+        .getByText(/Take orders online/)
+        .waitFor();
+      await jump();
+      await shot(p, "phone-correction");
+      await tap("Copy questions");
+      await p.getByText("WhatsApp copied").waitFor();
+      assert.equal(await round.inputValue(), "1");
+      await p.getByRole("button", { name: "Match to round 2" }).tap();
+      await p
+        .locator(".reply article")
+        .getByText(/In 2 to 3 weeks/)
+        .waitFor();
+      await reply(p).fill("1B, 2A");
+      await tap("Approve answer");
+      await tap("Copy questions");
+      await p.getByText("WhatsApp copied").waitFor();
+      await p.reload();
+      assert.equal(await round.inputValue(), "2");
+      assert.equal(await reply(p).inputValue(), "1B, 2A");
+      await jump();
+      await shot(p, "phone-pending");
+      await p.getByRole("button", { name: "Match to round 3" }).tap();
+      await reply(p).fill("1A");
+      await p
+        .locator(".reply article")
+        .getByText(/I will/)
+        .waitFor();
+      await jump();
+      await p.evaluate(() => scrollTo(0, 80));
+      const y = await p.evaluate(() => scrollY);
+      await tap("Brief");
+      await tap("Checklist");
+      await p.reload();
+      await p
+        .getByRole("heading", { name: "Checklist", exact: true })
+        .waitFor();
+      await p.goBack();
+      await p.getByRole("heading", { name: "Brief", exact: true }).waitFor();
+      await p.goBack();
+      await reply(p).waitFor();
+      await delay(250);
+      await shot(p, "phone-back");
+      const restored = await p.evaluate(() => scrollY);
+      assert.ok(
+        Math.abs(restored - y) < 10,
+        "Expected scroll " + y + " got " + restored,
+      );
+      await p.goBack();
+      await button(p, "Go to brief").waitFor();
+      await p.goBack();
+      await p.getByLabel("Client message").waitFor();
+      await p.goForward();
+      await button(p, "Go to brief").waitFor();
+      await tap("Questions");
+      await jump();
+      await reply(p).fill("1A");
+      await p
+        .locator(".reply article")
+        .getByText(/I will/)
+        .waitFor();
+      await tap("Review");
+      await item(p, "project").getByRole("button", { name: "Edit" }).tap();
+      await p.getByLabel("Label", { exact: true }).selectOption("decision");
+      await p.getByLabel("Wording").fill("The client cancelled the reel");
+      await tap("Save item");
+      await tap("Checklist");
+      const cancellation = p.getByText(/The client cancelled the reel/);
+      await cancellation.scrollIntoViewIfNeeded();
+      await shot(p, "phone-cancelled");
+      assert.ok(
+        (await p.locator("main").innerText())
+          .split("Not included")[1]
+          .includes("The client cancelled the reel"),
+      );
+    } finally {
+      await context.close();
+    }
+  });
+  await test("Phone first copy after approval", async () => {
+    const p = await page();
+    try {
+      await bakery(p);
+      await click(p, "Questions");
+      await reply(p).fill("1A");
+      await click(p, "Approve answer");
+      await copy(p, "Questions");
+      await p.reload();
+      assert.equal(await reply(p).inputValue(), "");
+      await reply(p).fill("1B");
+      await p
+        .locator(".reply article")
+        .getByText(/In 2 to 3 weeks/)
+        .waitFor();
+    } finally {
+      await p.close();
+    }
+  });
+  await test("Phone back and reload", async () => {
+    const p = await page();
+    try {
+      await bakery(p);
+      await click(p, "Questions");
+      await p.getByText("Got a reply?").click();
+      await reply(p).fill("1A");
+      await click(p, "Brief");
+      await p.goBack();
+      await reply(p).waitFor();
+      await p.reload();
+      await reply(p).waitFor();
+      assert.equal(await reply(p).inputValue(), "1A");
+      assert.ok(!p.url().includes("1A"));
+    } finally {
+      await p.close();
+    }
+  });
+  await test("Phone wait", async () => {
+    const p = await page();
+    try {
+      await p.route("**/api/review", async (route) => {
+        await delay(4800);
+        await route.fulfill({ status: 503 });
+      });
+      await p.goto(url);
+      await p.getByLabel("Client message").fill("need logo urgent");
+      await click(p, "Review request");
+      const wait = p.getByText("Still reviewing your message.");
+      assert.equal(await wait.count(), 0);
+      await wait.waitFor();
+      await shot(p, "phone-wait");
+      await button(p, "Try again").waitFor();
+      assert.equal(await wait.count(), 0);
+    } finally {
+      await p.close();
+    }
+  });
   await review(1, async (p) => {
     await edit(p, "phones");
     await p.getByLabel("Wording").fill("Works on phones and native iOS app");
