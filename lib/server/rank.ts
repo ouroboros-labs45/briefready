@@ -21,9 +21,9 @@ export const table: Record<string, Decision> = {
     "Main goal",
     5,
     3,
-    "What should visitors do first?",
-    "Read about us",
-    "Contact us",
+    "What should this website do for you first?",
+    "Bring in new people",
+    "Help the people we already serve",
     "The goal guides pages, features and copy.",
   ],
   deliverable: [
@@ -42,8 +42,8 @@ export const table: Record<string, Decision> = {
     4,
     3,
     "What should people be able to do on the site?",
-    "Only read and look",
-    "Send a form or use a tool",
+    "Only what I already asked for",
+    "More, which I’ll list",
     "Interactive features affect development time.",
   ],
   exclusions: [
@@ -352,7 +352,14 @@ export function rank(items: BriefItem[], decisions: Decisions) {
       item.quotes.some((q) => missingMonth(q.text))
     )
       return 16;
-    const row = table[decisions.get(item.id) ?? ""];
+    const key = decisions.get(item.id) ?? "";
+    // An idea nobody has agreed yet can add work, so settle it before style.
+    if (
+      ["", "features", "deliverable", "pages"].includes(key) &&
+      item.quotes.some((q) => attributed.test(q.text) || tentative.test(q.text))
+    )
+      return 14;
+    const row = table[key];
     return row ? row[2] * row[3] : 1;
   };
   return items
@@ -491,26 +498,46 @@ export function template(item: BriefItem, decisions: Decisions, kind: Kind) {
 
 // A generated choice can quietly assume work too ("Blog plus payments").
 // Reject the whole draft so its options always match the replacement question.
+const agreed =
+  /\b(?:already agreed|agreed upon|as (?:planned|agreed|requested|decided|confirmed)|we agreed)\b/iu;
 const assumesExtra =
-  /\b(?:besides|apart from|in addition to|along(?:side| with)|on top of|as well as|beyond|already agreed|keep the|existing|agreed upon|as planned|as agreed|as requested|as decided|as confirmed|we agreed|plus)\b|\+|के अलावा/iu;
+  /\b(?:besides|apart from|in addition to|along(?:side| with)|on top of|as well as|beyond|keep the|existing|plus)\b|\+|के अलावा/iu;
+// Nobody wants a site that fails on phones, so this is not a real choice.
+const noChoice = /\b(?:desktop|mobile)[- ]only\b|\bresponsive\b/i;
+// The client reads these, so "Client provides photos" is wrong, and a month
+// they never named is a guess.
+const notForClient =
+  /^(?:the )?(?:client|freelancer)\b|\b(?:january|february|march|april|june|july|august|september|october|november|december)\b/i;
+const filler =
+  /^(?:the|and|should|site|website|include|included|add|also|this|that|have|need|with|thinks?|want|for|our|you)$/;
+const words = (text: string) =>
+  (text.toLowerCase().match(/[\p{L}\p{M}]{3,}/gu) ?? []).filter(
+    (word) => !filler.test(word),
+  );
 const featureNames =
-  /\b(?:blogs?|checkout|gallery|bookings?|payments?|store|shop|dashboard|cart|accounts?|log[- ]?in|newsletter|forms?|registrations?|chatbot|chat|calendar|videos?|reels?|posters?|flyers?|logos?|hosting)\b|ब्लॉग|बुकिंग|भुगतान/giu;
+  /\b(?:blogs?|checkout|gallery|book(?:ings?)?|pay(?:ments?|ing)?|store|shop|dashboard|cart|accounts?|log[- ]?in|newsletter|forms?|register|registrations?|chat ?bots?|chat|calendar|videos?|reels?|posters?|flyers?|logos?|hosting)\b|ब्लॉग|बुकिंग|भुगतान/giu;
+const names = (line: string) =>
+  (line.toLowerCase().match(featureNames) ?? []).map((word) =>
+    word
+      .replace(/^book.*/, "booking")
+      .replace(/^pay.*/, "payment")
+      .replace(/^regist.*/, "registration")
+      .replace(" ", "")
+      .replace(/s$/, "")
+      .replace("ब्लॉग", "blog")
+      .replace("बुकिंग", "booking")
+      .replace("भुगतान", "payment"),
+  );
 function assumesWork(
   draft: { question: string; choices: string[] },
   items: BriefItem[],
 ) {
+  const lines = [draft.question, ...draft.choices];
   if (
-    [draft.question, ...draft.choices].some((line) => assumesExtra.test(line))
+    lines.some((line) => agreed.test(line) || noChoice.test(line)) ||
+    draft.choices.some((line) => notForClient.test(line))
   )
     return true;
-  const names = (line: string) =>
-    (line.toLowerCase().match(featureNames) ?? []).map((word) =>
-      word
-        .replace(/s$/, "")
-        .replace("ब्लॉग", "blog")
-        .replace("बुकिंग", "booking")
-        .replace("भुगतान", "payment"),
-    );
   const stated = new Set(
     items.flatMap((i) =>
       i.label === "confirmed" && i.claim && !negative.test(i.claim)
@@ -518,18 +545,35 @@ function assumesWork(
         : [],
     ),
   );
+  const open = (line: string) => names(line).some((word) => !stated.has(word));
+  // "Besides online booking" is fine once the client asked for booking.
+  if (
+    assumesExtra.test(draft.question) &&
+    (open(draft.question) ||
+      // "Help existing customers" names no work at all.
+      (!names(draft.question).length && !/\bexisting\b/i.test(draft.question)))
+  )
+    return true;
+  // "Booking plus a gallery" offers the gallery. "Blog plus payments" takes
+  // the blog as agreed.
+  if (
+    draft.choices.some((line) => {
+      const at = line.search(/\bplus\b|\+|\bas well as\b|\balong with\b/i);
+      return at > 0
+        ? open(line.slice(0, at))
+        : assumesExtra.test(line) && open(line);
+    })
+  )
+    return true;
   const asksWhether =
     /^(?:do you (?:want|need)|should (?:we|i) (?:include|add)|would you like|is .+ (?:needed|required))\b/i.test(
       draft.question,
     ) &&
     draft.choices.some((line) => /^(?:no|skip|leave it out)\b/i.test(line));
-  if (!asksWhether && names(draft.question).some((word) => !stated.has(word)))
-    return true;
+  if (!asksWhether && open(draft.question)) return true;
   if (
     draft.choices.some(
-      (line) =>
-        /\b(?:the|your|our)\s+/i.test(line) &&
-        names(line).some((word) => !stated.has(word)),
+      (line) => /\b(?:the|your|our)\s+/i.test(line) && open(line),
     )
   )
     return true;
@@ -549,9 +593,20 @@ export function questions(
   drafts: Map<string, { question: string; choices: string[] }> = new Map(),
 ): Question[] {
   const used = new Set<string>();
-  return rank(items, decisions).map((item, index) => {
+  const top = rank(items, decisions);
+  // Someone else's idea gets its own question, so no other one may ask it too.
+  const ideas = new Set(
+    top
+      .filter((i) => i.quotes.some((q) => attributed.test(q.text)))
+      .flatMap((i) => words(i.topic + " " + i.quotes[0].text)),
+  );
+  return top.map((item, index) => {
     const draft = drafts.get(item.id);
-    const unsafe = draft && assumesWork(draft, items);
+    const unsafe =
+      draft &&
+      (assumesWork(draft, items) ||
+        (/^(?:should|do you (?:want|need)|is)\b/i.test(draft.question) &&
+          words(draft.question).some((word) => ideas.has(word))));
     const row = template(
       unsafe &&
         !isDisputed(item) &&

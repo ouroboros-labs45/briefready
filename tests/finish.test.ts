@@ -170,12 +170,17 @@ it("keeps separately quoted counts and different amounts apart", () => {
   }
 });
 
-it("shows the first open topics, following the question order and edits", () => {
+it("names the open points that change the price first, and follows edits", () => {
   const initial = start(sample);
-  expect(beforeQuote(initial)).toEqual(["Main goal", "Deadline"]);
+  expect(beforeQuote(initial)).toEqual([
+    "Number of pages",
+    "Who provides text, logo and photos",
+    "Deadline",
+  ]);
   const goal = bakery.find((i) => i.id === "goal")!;
   const settled = change(initial, goal, "decision", goal.topic, "A menu", "")!;
   expect(beforeQuote(remove(settled, "deadline"))).toEqual([
+    "Number of pages",
     "Who provides text, logo and photos",
     "Visual style",
   ]);
@@ -203,7 +208,7 @@ it.each([
       "website",
       new Map([["goal", { question, choices: [...choices] }]]),
     );
-    expect(q.text).toBe("What should visitors do first?");
+    expect(q.text).toBe("What should this website do for you first?");
     expect(q.options.map((o) => o.text).join(" ")).not.toMatch(/blog/i);
   },
 );
@@ -255,4 +260,91 @@ it("does not turn a tentative fallback feature into a given", () => {
   const review = fallback("Need a website. Maybe a blog.");
   const q = review.questions.find((q) => q.itemId === "features");
   expect(q?.text).toBe("What should people be able to do on the site?");
+});
+
+function ask(claim: string, question: string, choices: string[], key = "goal") {
+  const open = sample.items.find((i) => i.id === "goal")!;
+  const fact = { ...sample.items.find((i) => i.claim)!, id: "said", claim };
+  return rankedQuestions(
+    [fact, open],
+    new Map([["goal", key]]),
+    "website",
+    new Map([["goal", { question, choices }]]),
+  )[0].text;
+}
+it.each([
+  ["Customers can book a repair online", "Should online booking come first?"],
+  ["Parents pay fees on the site", "Besides fee payment, what matters most?"],
+  ["A contact form", "Is this for new or existing customers?"],
+])(
+  "keeps a question about work the client asked for: %s",
+  (claim, question) => {
+    expect(ask(claim, question, ["New customers", "Existing customers"])).toBe(
+      question,
+    );
+  },
+);
+it("keeps a choice that adds to agreed work, and drops one that assumes it", () => {
+  const q = "What should the site do first?";
+  expect(ask("Online booking", q, ["Booking", "Booking plus a gallery"])).toBe(
+    q,
+  );
+  expect(ask("Online booking", q, ["Booking", "Blog plus booking"])).not.toBe(
+    q,
+  );
+});
+it("never asks whether the site should work on phones", () => {
+  const q = "Which screens matter?";
+  expect(ask("A menu", q, ["Mobile responsive", "Desktop only"])).not.toBe(q);
+});
+it("asks about someone else's idea before style", () => {
+  const base = sample.items.find((i) => i.id === "goal")!;
+  const text = "My brother thinks we should add a chat bot";
+  const idea = {
+    ...base,
+    id: "idea",
+    topic: "Chat bot",
+    label: "unclear" as const,
+    quotes: [{ text, spanId: "S1", start: 0, end: text.length }],
+  };
+  const keys = ["goal", "features", "size", "style", "pages", "deadline"];
+  const order = rankedQuestions(
+    [...keys.map((id) => ({ ...base, id })), idea],
+    new Map(keys.map((id) => [id, id])),
+    "website",
+  );
+  expect(order[1].text).toContain(text);
+  expect(order[1].options.map((o) => o.text)).toContain("Leave it out");
+});
+it("asks about an idea once", () => {
+  const goal = sample.items.find((i) => i.id === "goal")!;
+  const text = "Mera dost bol raha hai app bhi bana lo";
+  const idea = {
+    ...goal,
+    id: "idea",
+    topic: "Mobile app",
+    label: "unclear" as const,
+    quotes: [{ text, spanId: "S1", start: 0, end: text.length }],
+  };
+  const list = rankedQuestions(
+    [goal, idea],
+    new Map([["goal", "goal"]]),
+    "website",
+    new Map([
+      [
+        "goal",
+        {
+          question: "Should the mobile app be included?",
+          choices: ["No app, website only", "Yes, include it"],
+        },
+      ],
+    ]),
+  );
+  expect(list.filter((q) => /\bapp\b/.test(q.text))).toHaveLength(1);
+});
+it.each([
+  ["Who will provide the photos?", ["Client provides them", "Freelancer does"]],
+  ["When does the term start?", ["Before August", "Before September"]],
+])("does not send the client a question like: %s", (question, choices) => {
+  expect(ask("A menu", question, choices)).not.toBe(question);
 });

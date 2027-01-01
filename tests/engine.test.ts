@@ -308,7 +308,7 @@ it("switches on 503 and rejects unsafe question drafts", async () => {
     );
   const result = await review(text);
   expect(fetch.mock.calls[1][0]).toContain("gemini-3.6-flash");
-  expect(result.questions[0].text).toBe("What should visitors do first?");
+  expect(result.questions[0].text).toBe("What should this website do for you first?");
 });
 it("keeps random outputs inside the contract and client evidence", async () => {
   let seed = 41;

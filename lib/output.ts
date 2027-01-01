@@ -70,6 +70,15 @@ export function valueOf(item: Item) {
 }
 /** Use the order of the questions, then remaining open points in the brief.
  * A removed question does not settle the point it referred to. */
+/** What changes the price most: the work, the money, who makes the content, the date. */
+function priceOrder(i: Item) {
+  if (/^(?:Work and|Conflicting) /.test(i.topic)) return 0;
+  if (i.topic === "Deliverable") return 1;
+  if (i.section === "features" && i.topic !== "Not included") return 1;
+  if (i.topic === "Budget") return 2;
+  if (i.section === "responsibilities" && i.topic !== "Approval") return 3;
+  return i.section === "dates" ? 4 : 5;
+}
 export function beforeQuote(s: State) {
   const open = items(s).filter(
     (i) => i.label === "missing" || i.label === "unclear",
@@ -78,10 +87,10 @@ export function beforeQuote(s: State) {
     open.find((item) => item.id === q.itemId),
   );
   const topics = new Set<string>();
-  for (const item of [...ordered, ...open]) {
-    if (!item) continue;
+  const all = [...ordered, ...open].filter((i) => i !== undefined);
+  for (const item of all.sort((a, b) => priceOrder(a) - priceOrder(b))) {
     topics.add(item.topic);
-    if (topics.size === 2) break;
+    if (topics.size === 3) break;
   }
   return [...topics];
 }
