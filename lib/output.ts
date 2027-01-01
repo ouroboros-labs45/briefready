@@ -17,7 +17,14 @@ export const labels = {
 };
 export const clientAnswer = (answer: string) =>
   "Client answered: “" + answer + "”";
+export function openConflict(item: Item) {
+  return item.id === "conflict" && item.label === "unclear";
+}
+export function itemLabel(item: Item) {
+  return openConflict(item) ? "To settle" : labels[item.label];
+}
 export function valueOf(item: Item) {
+  if (openConflict(item)) return "Agree what comes first";
   if (!item.evidence) return item.value || "To be confirmed";
   // "This month" means little without "by the 16th", so keep both.
   const first = item.quotes.map((q) => "“" + q.text + "”").join(", ");
@@ -47,6 +54,7 @@ export function groups(s: State, checklist = false) {
     );
 }
 function checklistGroup(i: Item) {
+  if (openConflict(i)) return "Limits and dates";
   // A quote can hold more than its point, so read it only while the point is open.
   // A feature that lets people cancel is work to deliver, not cancelled work.
   const text = (
@@ -158,7 +166,7 @@ export function copy(s: State, tab: string, format: (typeof formats)[number]) {
             ? " " +
               source(i, s.review.source === "fallback") +
               " · " +
-              labels[i.label]
+              itemLabel(i)
             : checklist && effective.approved
               ? " " + source(i)
               : "";

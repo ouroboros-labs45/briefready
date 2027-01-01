@@ -5,6 +5,7 @@ import { check, clientText } from "./check";
 import { second } from "./second";
 import { questions, kindOf, type Decisions } from "./rank";
 import { fallback } from "./fallback";
+import { conflict } from "./conflict";
 
 export async function review(
   text: string,
@@ -36,6 +37,7 @@ export async function review(
       if (item.label === "confirmed") item.support = "weak";
     result.questions = questions(result.items, keys, kind);
   }
+  conflict(result, keys);
   const parsed = Review.safeParse(result);
   if (parsed.success) return parsed.data;
   console.error("review_contract");

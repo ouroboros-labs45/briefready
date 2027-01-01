@@ -48,6 +48,7 @@ flowchart LR
 1. Code splits the message into numbered spans with UTF-16 offsets. A client selected by name takes precedence. The AI model reads the message as data, identifies an ambiguous speaker when possible and proposes facts, vague words and relevant decisions.
 2. Code verifies exact client quotes, checks quantities and qualifiers, and adds open decisions for the kind of work. The model reviews each claim against its quotes and the full client sentences, then suggests readings and questions.
 3. Code ranks distinct decisions by impact and effort, adds the open choice and validates the review with `lib/contract.ts`. You decide what to accept.
+4. When confirmed work looks too big for a short deadline or a small rupee budget, Review shows both quotes and asks what should come first. This idea came from Minhaj's branch (`feat/unified-briefready`) and was rebuilt here.
 
 Each of the two model stages has a shared 20-second timeout. 404, 429 and 503 trigger a switch to the next model. Adaption also switches on 500, 502 and 504. Any other refusal skips to the other service, if it has a key. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates, budgets, quantities, named features and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
 
@@ -81,6 +82,7 @@ Browser tests cover screen sizes from 360 to 1280 pixels, focus and labels. Stat
 
 ## Known limits
 
+- The clash warning covers only clear cases, such as an app by tomorrow. It skips calendar dates, because we don't know when the message was written, and it needs the AI.
 - When the quote is in Hindi or Hinglish, code cannot match English scope words such as "gallery" against it. The second AI check guards those claims.
 - Later corrections are caught when they change a number or a day and use words such as "actually" or "instead". Cancelled work is set aside only when the AI also reports it. Otherwise both lines stay, marked Unclear. Other changes of mind depend on the AI.
 - Quoted or forwarded text is left out when the message also has the client's own request. If the whole message is a forward, it is read as the client's. Forwards without clear marks can be misread.

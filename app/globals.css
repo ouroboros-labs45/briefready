@@ -340,6 +340,10 @@ article summary {
   margin: 0.35rem 0;
   font-size: 1rem;
 }
+.conflict {
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 0.5rem;
+}
 .pending {
   border-bottom: 1px solid var(--rule);
 }
@@ -369,6 +373,18 @@ article summary {
 }
 article button + button {
   margin-left: 1rem;
+}
+@media (min-width: 1000px) {
+  .brief {
+    columns: 2;
+    column-gap: 4vw;
+  }
+  .brief > div {
+    break-inside: avoid;
+  }
+  .brief > div:first-child h2 {
+    margin-top: 0;
+  }
 }
 @media (max-width: 760px) {
   .page {

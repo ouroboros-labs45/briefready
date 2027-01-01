@@ -15,6 +15,8 @@ import {
 } from "@/lib/state";
 import {
   labels,
+  itemLabel,
+  openConflict,
   headings,
   evidenceLines,
   valueOf,
@@ -206,7 +208,7 @@ function Entry({
             (effective.pending ? " pending-confirmation" : "")
           }
         >
-          {labels[effective.label]}
+          {itemLabel(item)}
           {effective.pending ? " · needs your OK" : ""}
         </span>
         {item.manual && <b>Added by you</b>}
@@ -298,7 +300,7 @@ export function Brief({
   checklist,
 }: Props & { checklist: boolean }) {
   return (
-    <section>
+    <section className="brief">
       {groups(s, checklist).map((g) => (
         <div key={g.title}>
           <h2>{g.title}</h2>
@@ -312,7 +314,7 @@ export function Brief({
                 {[
                   origin(item, s.review.source === "fallback"),
                   (item.label === "unclear" || item.label === "missing") &&
-                    labels[item.label],
+                    itemLabel(item),
                   status(s, item).pending && "Confirmed · needs your OK",
                   item.manual && "Added by you",
                   item.label === "decision" && "Decided by you",
@@ -342,6 +344,7 @@ export function ReviewScreen({ s, update }: Props) {
   const [adding, setAdding] = useState(false);
   const message = useMemo(() => lines(s), [s]);
   const list = items(s);
+  const warning = list.find(openConflict);
   const pending = unchecked(s);
   const [scroll, setScroll] = useState(false);
   const [sentence, setSentence] = useState("");
@@ -524,6 +527,18 @@ export function ReviewScreen({ s, update }: Props) {
           </div>
         </details>
         <section>
+          {warning && (
+            <section className="conflict" aria-labelledby="conflict-title">
+              <h2 id="conflict-title">These may clash</h2>
+              {evidenceLines(warning).map((line, n) => (
+                <blockquote key={n}>{line}</blockquote>
+              ))}
+              <p>
+                Agree what comes first. This is our warning, not something the
+                client said.
+              </p>
+            </section>
+          )}
           {pending.length > 0 && (
             <div className="row pending">
               <b>Needs your OK · {pending.length}</b>

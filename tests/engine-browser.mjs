@@ -61,6 +61,32 @@ const responses = [
       },
     ],
   },
+  {
+    client: "",
+    website: false,
+    relevant: ["deliverable", "deadline"],
+    facts: [
+      {
+        section: "project",
+        topic: "Work",
+        decision: "deliverable",
+        spanId: "S1",
+        quote: "Build a mobile app",
+        claim: "Build a mobile app",
+      },
+    ],
+    unclear: [
+      {
+        section: "dates",
+        topic: "Deadline",
+        decision: "deadline",
+        spanId: "S2",
+        quote: "Can you do it by tomorrow?",
+      },
+    ],
+    vague: [],
+  },
+  { checks: [], readings: [], questions: [] },
 ];
 let calls = 0;
 const server = createServer(async (req, res) => {
@@ -168,6 +194,48 @@ try {
         "model requests",
       );
       await page.close();
+      if (model) {
+        const phone = await browser.newPage({
+          viewport: { width: 390, height: 844 },
+        });
+        await phone.goto(url);
+        await phone
+          .getByLabel("Client message")
+          .fill("Build a mobile app. Can you do it by tomorrow?");
+        await phone.getByRole("button", { name: "Review request" }).click();
+        const notice = phone.getByRole("region", { name: "These may clash" });
+        await notice.waitFor();
+        assert.deepEqual(await notice.locator("blockquote").allTextContents(), [
+          "“Build a mobile app”",
+          "“Can you do it by tomorrow?”",
+        ]);
+        for (const width of [360, 390, 1280]) {
+          await phone.setViewportSize({ width, height: 844 });
+          assert.ok(
+            await phone.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
+        }
+        await phone.setViewportSize({ width: 390, height: 844 });
+        await phone.locator("#entry-conflict").getByText("Delete").click();
+        await notice.waitFor({ state: "hidden" });
+        await phone.getByRole("button", { name: "Undo" }).click();
+        await notice.waitFor();
+        await phone
+          .getByRole("button", { name: "Questions", exact: true })
+          .click();
+        await phone.evaluate(() =>
+          Object.defineProperty(navigator.clipboard, "writeText", {
+            value: () => Promise.reject(Error("Blocked")),
+          }),
+        );
+        await phone.getByRole("button", { name: "Copy questions" }).click();
+        const box = phone.getByLabel("Text to copy");
+        assert.match(await box.inputValue(), /^\*1\. “tomorrow” looks tight/);
+        await phone.close();
+        console.log("PASS 390px conflict notice, undo and manual copy");
+      }
     } finally {
       app.kill();
     }

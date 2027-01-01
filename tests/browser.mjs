@@ -865,7 +865,10 @@ try {
     await click(p, "Start over");
     await p.getByLabel("Client message").fill("Draft");
     await p.reload();
-    assert.equal(await p.getByLabel("Client message").inputValue(), "Draft");
+    // The saved draft appears once the page has started.
+    await p.waitForFunction(
+      () => document.querySelector(".start textarea")?.value === "Draft",
+    );
     await fixture(p, true);
     assert.equal(await p.getByText("Review ready").count(), 0);
   });
