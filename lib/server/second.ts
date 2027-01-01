@@ -10,11 +10,12 @@ import {
   type Decisions,
   type Kind,
 } from "./rank";
+import { attributed } from "./qualifiers";
 import { covers, listedSize, oneProduct, withdrawals } from "./scope";
 
 // The model may spell an estimate out to avoid a digits-only filter.
 const estimate =
-  /\p{Sc}|\b(?:inr|usd|eur|gbp|rs|rupees?|dollars?|pounds?|euros?|lakhs?|crores?|thousand|haza+rs?)\b|रुपये|लाख|हजार/iu;
+  /\p{Sc}|\d\s*k\b|\b(?:inr|usd|eur|gbp|rs|rupees?|dollars?|pounds?|euros?|lakhs?|crores?|thousand|haza+rs?)\b|रुपये|लाख|हजार/iu;
 const duration =
   /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a)\s*[- ]?\s*(?:hours?|days?|weeks?|months?)\b/i;
 const line = z.string().trim().min(1).max(240);
@@ -44,6 +45,9 @@ function unique<T extends { id: string }>(list: T[]) {
   for (const id of duplicates) map.delete(id);
   return map;
 }
+// A remark about the client or the message is not an option to choose.
+const comment =
+  /\bclient(?:['’]s)? (?:\w+ )?(?:may|might|could|wants?|needs?|expects?|has|is|states?)\b|\b(?:may|might|possibly|unclear|assumes?|suggestion)\b|^(?:no|none)\b[^\n]*\b(?:mentioned|specified|defined|provided|given|preference|beyond|process)\b|\bno\b[^\n]*\b(?:mentioned|specified|defined|stated)\b|\b(?:exists|is expected)\b/im;
 export async function second(
   review: Review,
   drop: (code: string) => void,
@@ -55,7 +59,7 @@ export async function second(
   const result = await ask(
     response,
     `Return JSON. Check every non-null claim once by exact id. Its own quotes must prove every detail. Check full spans for corrections, conditions, contradictions, owner, negation, quantities, units and dates. Use supported only if entailed, no for invention or contradiction, not sure for ambiguity.
-For each top id give one readings pair and one question with two concrete choices. Use short English phrases specific to this project. Contrast minimal and expanded scope for that same decision. Ask the client one unanswered decision ending in ? (under 15 words). Keep choices under 9 words. Respect all answers and exclusions. No numbers, prices, dates, promises, catch-alls or statements about missing information. Style concerns appearance only.`,
+For each top id give one readings pair and one question with two concrete choices. Use short English phrases specific to this project. A reading is something the freelancer could make or agree for that same decision: floor is the smallest sensible option, ceiling a clearly bigger one, such as “Menu, hours and a map” and “Online orders with delivery slots”. Name the thing itself. Never describe the client, the message or what is unknown in a reading. Never offer unlimited work. Ask the client one unanswered decision ending in ? (under 15 words). Keep choices under 9 words. Respect all answers and exclusions. No numbers, prices, dates, promises, catch-alls or statements about missing information. Style concerns appearance only.`,
     {
       spans: review.spans
         .filter((s) => s.speaker === "client")
@@ -94,7 +98,9 @@ For each top id give one readings pair and one question with two concrete choice
     if (
       item.label !== "confirmed" &&
       !isDisputed(item) &&
+      !item.quotes.some((q) => attributed.test(q.text)) &&
       pair &&
+      !comment.test(pair.floor + "\n" + pair.ceiling) &&
       pair.floor.toLowerCase() !== pair.ceiling.toLowerCase() &&
       !estimate.test(pair.floor + " " + pair.ceiling) &&
       !duration.test(pair.floor + " " + pair.ceiling) &&

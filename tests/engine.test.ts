@@ -659,6 +659,28 @@ it("rejects page count changes in style questions and readings", async () => {
     result.questions.find((q) => q.itemId === "style")?.options[0].text,
   ).toBe("Clean and minimal");
 });
+it.each([
+  ["No visual style mentioned", "Client may have a brand guide", false],
+  ["Client wants a modern style", "Custom illustrations", false],
+  ["Simple layout for 60k", "Full branding for 100k", false],
+  ["Client provides the artwork", "Designer draws custom artwork", true],
+  ["No animation", "Animated transitions", true],
+])("offers only options as readings: %s", async (floor, ceiling, kept) => {
+  fake(
+    {
+      ...data,
+      website: false,
+      relevant: ["style"],
+      facts: [],
+      unclear: [{ ...fact, spanId: "S1", quote: "modern", decision: "style" }],
+    },
+    { ...second, readings: [{ id: "style", floor, ceiling }] },
+  );
+  const result = await review("A modern flyer.");
+  expect(result.items.find((i) => i.id === "style")?.readings).toEqual(
+    kept ? { floor, ceiling } : null,
+  );
+});
 it("rejects shortened URLs, invented currencies and mismatched numbers", () => {
   for (const [quote, claim] of [
     ["https://example.org/shop", "https://example.org"],
