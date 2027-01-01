@@ -4,6 +4,7 @@ import {
   attributed,
   conditional,
   negative,
+  oldPlan,
   proposal,
   tentative,
 } from "./qualifiers";
@@ -43,6 +44,7 @@ const preposition = /^\s*(?:by|for|within|under|in|on|before)\s/i;
 
 const doubt = (text: string) =>
   tentative.test(text) ||
+  oldPlan(text) ||
   conditional.test(text) ||
   attributed.test(text) ||
   reported.test(text) ||

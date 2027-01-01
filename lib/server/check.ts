@@ -6,6 +6,7 @@ import { fixedDate, missingMonth } from "./dates";
 import {
   attributed,
   negative,
+  oldPlan,
   proposal,
   qualify,
   tentative,
@@ -125,7 +126,10 @@ export function check(
     .filter((f) => f.decision === "deliverable")
     .map((f) => byId.get(f.spanId))
     .map((s) => (s?.speaker === "client" ? text.slice(s.start, s.end) : ""))
-    .filter((s) => !negative.test(s) && !tentative.test(s) && !proposal(s))
+    .filter(
+      (s) =>
+        !negative.test(s) && !tentative.test(s) && !oldPlan(s) && !proposal(s),
+    )
     .join("\n");
   const add = (
     e: Reading["facts"][number] | Reading["unclear"][number],

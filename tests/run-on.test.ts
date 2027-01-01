@@ -334,3 +334,17 @@ it("does not ask website questions about a poster", () => {
     }),
   ).toBe("website");
 });
+
+it("keeps the new plan and drops the old one in the same sentence", () => {
+  const text =
+    "At first I thought one email would do but let’s make it a series of three.";
+  const claims = (claim: string) =>
+    confirmed(read(text, [[text.slice(0, -1), claim, "size"]]));
+  expect(claims("The client wants three emails.")).toHaveLength(1);
+  expect(claims("The client wants one email.")).toHaveLength(0);
+  const stands =
+    "earlier we thought of 5 standees but 2 are enough for the hall";
+  expect(
+    confirmed(read(stands, [[stands, "The client wants 5 standees.", "size"]])),
+  ).toEqual([]);
+});

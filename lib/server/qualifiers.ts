@@ -1,4 +1,5 @@
 import type { Quote, Span } from "../contract";
+import { quantities } from "./details";
 
 export const negative =
   /\b(?:no(?!\s+problem\b)|not|[a-z]+n['’]t|dont|wont|do not|skip|avoid|leave out|without|except|instead of|nahi|nahin|nhi|nai|mat|bina|exclude[sd]?|never|cannot)\b|नहीं|नही|मत|बिना|रद्द|\b(?:cancel|drop|remove|scrap|omit)\s+(?:the |a |an |online )?(?:reels?|logos?|banners?|posters?|flyers?|videos?|websites?|shops?|stores?|checkout|gallery|blogs?|payments?|login|booking|chat|forms?|dashboard)\b(?!\s+(?:button|option|link|feature|from (?:the |a |an |my |our )?(?:photos?|images?|pictures?|videos?|footage|background|design|artwork)\b))|\b\w+\s+cancel\s+karo\b/iu;
@@ -13,7 +14,23 @@ export const reply = (text: string) =>
 export const attributed =
   /\b(?:(?:my|our|the)\s+(?!client\b)(?:[a-z]+\s+){1,3}|(?:he|she|they|someone)\s+)(?:(?:thinks?|feels?|suggests?|suggested|recommends?|recommended|proposed)\s+(?:that\s+)?(?:we|i|it|adding|having|using|to|an?|the)\b|(?:says?|said|thinks?)\s+(?:that\s+)?(?:we|i|you)\s+(?:should|could)\b|(?:says?|said)\s+(?:to\s+)?(?:put|add|make|use|include|get|do|try|keep)\b|(?:says?|said|thinks?)\s+(?:that\s+)?(?:an?|the)\s+(?:[a-z]+\s+){1,3}(?:would|could|should|might)\b)|\bmer[aie]\s+(?:[a-z]+\s+){1,2}(?:bol|keh)\s+rah[aie]\s+th[aie]\b/i;
 export const tentative =
-  /\b(?:maybe|perhaps|possibly|probably|might|not sure|unsure|thinking (?:of|about)|let['’]?s see|we(?:['’]ll| will) see|dekhte hain?|dekhenge|sochenge|shayad|idk|depends?|undecided|(?:not|nothing(?: is)?) decided|pakka nahi|(?:was|were) (?:gonna|going to)|(?:earlier|initially|originally|at first|i|we) (?:i |we )?(?:had )?thought|pehle.{0,40}socha)\b|शायद|पहले.*सोचा|पक्का नहीं|देखते हैं|देखेंगे|सोचेंगे/iu;
+  /\b(?:maybe|perhaps|possibly|probably|might|not sure|unsure|thinking (?:of|about)|let['’]?s see|we(?:['’]ll| will) see|dekhte hain?|dekhenge|sochenge|shayad|idk|depends?|undecided|(?:not|nothing(?: is)?) decided|pakka nahi)\b|शायद|पहले.*सोचा|पक्का नहीं|देखते हैं|देखेंगे|सोचेंगे/iu;
+const abandoned =
+  /\b(?:(?:was|were) (?:gonna|going to)|(?:earlier|initially|originally|at first|i|we) (?:i |we )?(?:had )?thought|pehle.{0,40}socha)\b/iu;
+/** "First we thought of 5, but 2 are enough": only what follows "but" still stands. */
+export function oldPlan(clause: string, claim = "") {
+  if (!abandoned.test(clause)) return false;
+  const turn = clause.search(/\b(?:but|now|instead|par|lekin|magar|ab)\b/iu);
+  if (turn < 0 || clause.search(abandoned) > turn) return true;
+  const before = clause.slice(0, turn).toLowerCase();
+  const after = clause.slice(turn).toLowerCase();
+  const was = quantities(before);
+  const now = quantities(after);
+  const amounts = [...quantities(claim)];
+  return !(
+    amounts.length > 0 && amounts.every((n) => now.has(n) && !was.has(n))
+  );
+}
 // "My colleague will approve, not me" settles who approves.
 const contrast = /,\s*not\s+([\p{L}\p{N} ]{1,24})[.!]?$/iu;
 export const conditional =
@@ -132,6 +149,7 @@ export function qualify(
       )) ||
     attributed.test(clause) ||
     tentative.test(clause) ||
+    oldPlan(clause, claim) ||
     proposal(clause, claim, decision) ||
     /\b(?:asked|asks|asking|wondered|wonders)\s+(?:if|whether)\b/i.test(claim);
   const condition = conditional.test(clause);
