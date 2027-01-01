@@ -140,6 +140,8 @@ export function Questions({
   const setText = (value: string) => update(draftReply(s, value), "");
   const edit = useRef({ type: "", whole: false });
   const replaced = useRef<typeof s>(undefined);
+  // A round picked by hand is meant for the next paste.
+  const picked = useRef(false);
   // React's own onBeforeInput misses pasted text in some browsers.
   const watchEdits = useCallback((box: HTMLTextAreaElement | null) => {
     if (!box) return;
@@ -173,6 +175,7 @@ export function Questions({
   const switchRound = (replyRound: number) => {
     setManual({});
     setAdjust(undefined);
+    picked.current = true;
     update({ ...s, replyRound }, "");
   };
   return (
@@ -280,7 +283,9 @@ export function Questions({
                   // Undo brings the old reply back with the round it answered.
                   const { replyDraft, replyRound, draftQuestions } = other;
                   update({ ...s, replyDraft, replyRound, draftQuestions }, "");
-                } else update(draftReply(s, value, whole), "");
+                } else
+                  update(draftReply(s, value, whole && !picked.current), "");
+                picked.current = false;
               }}
             />
           </label>

@@ -652,6 +652,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
               />
             ) : (
               <Brief
+                navigate={navigate}
                 key={tab + reset}
                 s={s}
                 update={update}

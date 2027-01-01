@@ -201,8 +201,10 @@ function Entry({
   select,
   compare,
   afterApproval,
+  again,
 }: Props & {
   item: Item;
+  again?: boolean;
   review: boolean;
   selected: boolean;
   select: () => void;
@@ -235,7 +237,9 @@ function Entry({
               {item.topic}
             </button>
           ) : (
-            <strong>{item.topic}</strong>
+            <strong className={again ? "again" : undefined}>
+              {item.topic}
+            </strong>
           )}
           <span
             className={
@@ -286,7 +290,9 @@ function Entry({
         <small>Check manually</small>
       )}
       {(item.topic !== item.value || item.evidence) &&
-        (!review || item.value || openConflict(item)) && <p>{valueOf(item)}</p>}
+        (!review || item.value || openConflict(item)) && (
+          <p className={item.value ? "value" : "value open"}>{valueOf(item)}</p>
+        )}
       {effective.check && <b className="open">Check this quote</b>}
       {item.wording && (
         <p className="open">
@@ -342,62 +348,81 @@ export function Brief({
   s,
   update,
   checklist,
-}: Props & { checklist: boolean }) {
+  navigate,
+}: Props & { checklist: boolean; navigate: (tab: string) => void }) {
+  const open = questions(s).length;
   return (
     <section className={"brief paper " + (checklist ? "checklist" : "")}>
       {groups(s, checklist).map((g) => (
         <div key={g.title}>
           <h2>{g.title}</h2>
-          {!g.items.length && <p>Nothing yet</p>}
-          {g.items.map((item) =>
-            checklist ? (
-              <p className="check" key={item.id}>
-                <span aria-hidden="true">□</span>
-                <span>
-                  <strong>{item.topic}</strong>
-                  {(item.topic !== item.value || item.evidence) && (
-                    <> · {valueOf(item)}</>
-                  )}{" "}
-                  <span
-                    className={
-                      "stamp " +
-                      item.label +
-                      (status(s, item).pending ? " pending-confirmation" : "")
-                    }
-                  >
-                    {status(s, item).pending
-                      ? "Needs your OK"
-                      : itemLabel(item)}
+          <div>
+            {!g.items.length && <p className="empty">Nothing yet</p>}
+            {g.items.map((item, n) =>
+              checklist ? (
+                <p className="check" key={item.id}>
+                  <span aria-hidden="true">□</span>
+                  <span>
+                    <strong>{item.topic}</strong>
+                    {(item.topic !== item.value || item.evidence) && (
+                      <> · {valueOf(item)}</>
+                    )}{" "}
+                    <span
+                      className={
+                        "stamp " +
+                        item.label +
+                        (status(s, item).pending ? " pending-confirmation" : "")
+                      }
+                    >
+                      {status(s, item).pending
+                        ? "Needs your OK"
+                        : itemLabel(item)}
+                    </span>
+                    {item.manual && " · Added by you"}
+                    {item.evidence ? (
+                      evidenceLines(item).map((line) => (
+                        <small key={line}>{line}</small>
+                      ))
+                    ) : (
+                      <small>
+                        {origin(item, s.review.source === "fallback")}
+                        {item.label === "confirmed" &&
+                          " " +
+                            item.quotes
+                              .map((q) => "“" + q.text + "”")
+                              .join(", ")}
+                      </small>
+                    )}
                   </span>
-                  {item.manual && " · Added by you"}
-                  {item.evidence ? (
-                    evidenceLines(item).map((line) => (
-                      <small key={line}>{line}</small>
-                    ))
-                  ) : (
-                    <small>
-                      {origin(item, s.review.source === "fallback")}
-                      {item.label === "confirmed" &&
-                        " " +
-                          item.quotes.map((q) => "“" + q.text + "”").join(", ")}
-                    </small>
-                  )}
-                </span>
-              </p>
-            ) : (
-              <Entry
-                key={item.id}
-                s={s}
-                update={update}
-                item={item}
-                review={false}
-                selected={false}
-                select={() => {}}
-              />
-            ),
-          )}
+                </p>
+              ) : (
+                <Entry
+                  key={item.id}
+                  s={s}
+                  update={update}
+                  item={item}
+                  review={false}
+                  again={g.items[n - 1]?.topic === item.topic}
+                  selected={false}
+                  select={() => {}}
+                />
+              ),
+            )}
+          </div>
         </div>
       ))}
+      {!checklist && open > 0 && (
+        <div className="row next-step">
+          <b>
+            {open === 1
+              ? "1 question is ready for the client."
+              : open + " questions are ready for the client."}
+          </b>
+          <button className="primary" onClick={() => navigate("Questions")}>
+            See questions
+          </button>
+        </div>
+      )}
     </section>
   );
 }
