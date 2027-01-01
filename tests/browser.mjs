@@ -929,6 +929,87 @@ try {
     for (let n = 0; n < 3; n++) await click(p, "Remove");
     assert.ok(await button(p, "Copy questions").isDisabled());
   });
+  await review("mixed replies and evidence across rounds", async (p) => {
+    await click(p, "Questions");
+    await copy(p, "Questions");
+    await reply(p).fill("1A, 2 by Friday, 3 haan");
+    const rows = p.locator(".reply article");
+    assert.equal(await rows.count(), 3);
+    assert.match(await rows.nth(1).innerText(), /Client answered: “by Friday”/);
+    assert.match(await rows.nth(2).innerText(), /Client answered: “haan”/);
+    await click(p, "Approve answer");
+    await click(p, "Approve answer");
+    await copy(p, "Questions");
+    await p.getByLabel("Reply round").selectOption("1");
+    await reply(p).fill("2A");
+    p.once("dialog", (d) => d.accept());
+    await click(p, "Use reply");
+    await p.reload();
+    await click(p, "Copy changes");
+    await p.getByText("Changes copied").waitFor();
+    const log = await p.evaluate(() => navigator.clipboard.readText());
+    assert.match(
+      log,
+      /Before: by Friday[\s\S]*Reply: “2 by Friday”[\s\S]*Now: Client answered: “Within 7 days”[\s\S]*Reply: “2A”/,
+    );
+    assert.ok(log.includes("[S1] “quickly”"));
+    await click(p, "Brief");
+    const text = await copy(p, "Brief");
+    assert.ok(
+      text.includes(
+        "Client wrote: “quickly” · Client answered: “Within 7 days”",
+      ),
+    );
+    assert.ok(!text.includes("by Friday"));
+  });
+  await review(
+    "correct a reply without changing the client code",
+    async (p) => {
+      await click(p, "Questions");
+      await copy(p, "Questions");
+      await reply(p).fill("1B");
+      await click(p, "Change match");
+      await p.locator(".rematch button").nth(1).click();
+      await p
+        .locator(".match")
+        .getByText(/In 2 to 3 weeks/)
+        .waitFor();
+      await click(p, "Approve answer");
+      await p.reload();
+      await p
+        .locator(".match")
+        .getByText("Approved", { exact: true })
+        .waitFor();
+      await p.locator(".match").getByText("2. When do you need it?").waitFor();
+      await click(p, "Brief");
+      const text = await copy(p, "Brief");
+      assert.match(
+        text,
+        /Asked: When do you need it\?\nReply: “1B”\nMatched by you/,
+      );
+      assert.ok(!text.includes("Take orders online"));
+    },
+  );
+  await review("copy permission resolving after a paste", async (p) => {
+    await click(p, "Questions");
+    await p.evaluate(() =>
+      Object.defineProperty(navigator.clipboard, "writeText", {
+        value: () =>
+          new Promise((resolve) => {
+            window.finishCopy = resolve;
+          }),
+      }),
+    );
+    await click(p, "Copy questions");
+    await reply(p).fill("1B");
+    await p.evaluate(() => window.finishCopy());
+    await p.getByText("WhatsApp copied").waitFor();
+    assert.equal(await reply(p).inputValue(), "1B");
+    await p
+      .locator(".match")
+      .getByText(/Take orders online/)
+      .waitFor();
+  });
   await review("sentence links and continuous approval", async (p) => {
     await click(p, "S1");
     const related = p.locator(".sentence-action");

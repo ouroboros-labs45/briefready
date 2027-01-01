@@ -1133,3 +1133,103 @@ form .delete {
     top: 4rem;
   }
 }
+
+.history-link {
+  border-block: 1px solid var(--rule);
+  font-size: 1rem;
+}
+.history-link button:first-child,
+.match .row button {
+  text-decoration: underline;
+}
+.reply > p {
+  font-size: 1rem;
+}
+.reply .match {
+  padding: 0.7rem 0;
+}
+.match .row button {
+  font-size: 0.95rem;
+}
+.match p {
+  margin: 0.45rem 0;
+}
+.match .original,
+.revision blockquote {
+  font-size: 0.95rem;
+  color: #575045;
+}
+.reply-quote {
+  font: 1.18rem var(--serif);
+  color: var(--red);
+}
+.match .approve {
+  margin-top: 0.3rem;
+}
+.rematch {
+  background: var(--card);
+  padding-inline: 1rem;
+  margin-bottom: 1rem;
+}
+.rematch button {
+  text-align: left;
+  display: block;
+  width: 100%;
+  padding-block: 0.6rem;
+}
+.rematch button + button {
+  margin-left: 0;
+  border-top: 1px solid var(--rule);
+}
+.rematch button[aria-pressed="true"] {
+  color: var(--red);
+}
+.rematch small {
+  margin: 0;
+  font-weight: 400;
+}
+.changes {
+  margin: 2rem auto 0;
+  border-top: 2px solid;
+}
+.changes h2 {
+  margin: 0.8rem 0;
+}
+.changes > p {
+  margin-bottom: 0.8rem;
+}
+.revision {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.revision > div {
+  padding: 0.85rem 1rem;
+  border-left: 2px solid var(--rule);
+}
+.revision > div + div {
+  background: var(--card);
+  border-color: var(--red);
+}
+.revision blockquote {
+  border: 0;
+  padding: 0;
+}
+.revision b {
+  font-size: 0.95rem;
+}
+@media (max-width: 760px) {
+  .revision {
+    gap: 0.35rem;
+  }
+  .revision > div {
+    padding: 0.5rem;
+    font-size: 1rem;
+  }
+  .revision blockquote {
+    font-size: 0.91rem;
+  }
+  .history-link {
+    font-size: 0.93rem;
+  }
+}

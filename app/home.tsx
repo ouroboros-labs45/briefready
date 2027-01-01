@@ -450,22 +450,31 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
     setUndo(undefined);
     setStatus("");
   }
-  async function clipboard() {
+  // Clipboard permissions can resolve after more typing, a tab change or Start over.
+  const latest = useRef(s);
+  useLayoutEffect(() => {
+    latest.current = s;
+  }, [s]);
+  async function clipboard(changes?: string) {
     if (!s) return;
     if (dirtyEditor()) {
       setStatus("Save or cancel your edits before copying.");
       document.querySelector<HTMLElement>("form[data-dirty] input")?.focus();
       return;
     }
-    const text = copy(s, tab, format);
+    const text = changes ?? copy(s, tab, format);
     if (!text.trim()) return;
-    const snapshot = tab === "Questions" ? questions(s) : undefined;
+    const snapshot = !changes && tab === "Questions" ? questions(s) : undefined;
     try {
       await navigator.clipboard.writeText(text);
+      const current = latest.current;
+      if (current?.review !== s.review) return;
       setManualCopy(undefined);
-      if (snapshot) update(copied(s, undefined, snapshot), format + " copied");
-      else setStatus(format + " copied");
+      if (snapshot)
+        update(copied(current, undefined, snapshot), format + " copied");
+      else setStatus(changes ? "Changes copied" : format + " copied");
     } catch {
+      if (latest.current?.review !== s.review) return;
       setManualCopy({ text, snapshot });
       setStatus("Copy the selected text.");
       requestAnimationFrame(() =>
@@ -584,7 +593,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                   </select>
                   <button
                     className="primary"
-                    onClick={clipboard}
+                    onClick={() => void clipboard()}
                     disabled={tab === "Questions" && !questions(s).length}
                   >
                     Copy {tab.toLowerCase()}
@@ -634,7 +643,13 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                 update={update}
               />
             ) : tab === "Questions" ? (
-              <Questions key={reset} s={s} update={update} />
+              <Questions
+                key={reset}
+                s={s}
+                update={update}
+                copyLog={clipboard}
+                navigate={navigate}
+              />
             ) : (
               <Brief
                 key={tab + reset}

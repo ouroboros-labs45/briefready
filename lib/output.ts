@@ -97,7 +97,11 @@ export function suggestionLabel(source: State["review"]["source"]) {
 export function evidenceLines(i: Item) {
   if (i.evidence) {
     const { question, reply } = i.evidence;
-    return ["Asked: " + question.text, "Reply: “" + reply.replyQuote + "”"];
+    return [
+      "Asked: " + question.text,
+      "Reply: “" + reply.replyQuote + "”",
+      ...(i.evidence.reassigned ? ["Matched by you"] : []),
+    ];
   }
   return i.quotes.map(
     (q) => "“" + q.text + "”" + (i.wording ? " (your wording)" : ""),
@@ -185,6 +189,42 @@ export function copy(s: State, tab: string, format: (typeof formats)[number]) {
             detail
           );
         }),
+      ].join("\n"),
+    )
+    .join("\n\n");
+}
+
+type Revision = NonNullable<State["history"]>[number];
+export function earlierEvidence(change: Revision) {
+  const prior = change.before;
+  if (!prior) return [];
+  if (prior.evidence)
+    return [
+      "Asked: " + prior.evidence.question.text,
+      "Reply: “" + prior.evidence.reply.replyQuote + "”",
+      ...(prior.evidence.reassigned ? ["Matched by you"] : []),
+    ];
+  if (prior.label === "decision") return ["Decided by you"];
+  return prior.quotes.map((q) => "[" + q.spanId + "] “" + q.text + "”");
+}
+export function previousValue(change: Revision) {
+  return change.before?.label === "confirmed" && !change.before.approved
+    ? "To be confirmed (not approved yet)"
+    : change.previous;
+}
+export function roundName(round: number) {
+  return round ? "Round " + round : "Before copying";
+}
+export function copyChanges(changes: Revision[]) {
+  return changes
+    .map((c) =>
+      [
+        roundName(c.round) + " · " + c.question.text,
+        "Before: " + previousValue(c),
+        ...earlierEvidence(c),
+        "Now: " + clientAnswer(c.reply.answer),
+        "Reply: “" + c.reply.replyQuote + "”",
+        ...(c.reassigned ? ["Matched by you"] : []),
       ].join("\n"),
     )
     .join("\n\n");

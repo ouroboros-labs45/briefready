@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import {
   assign,
+  reassign,
   approvedReply,
   changed,
   draftReply,
@@ -15,6 +16,10 @@ import {
 } from "@/lib/state";
 import {
   clientAnswer,
+  copyChanges,
+  previousValue,
+  earlierEvidence,
+  roundName,
   valueOf,
   evidenceLines,
   questionLines,
@@ -122,7 +127,15 @@ function QuestionRow({
     </article>
   );
 }
-export function Questions({ s, update }: Props) {
+export function Questions({
+  s,
+  update,
+  copyLog,
+  navigate,
+}: Props & {
+  copyLog: (text: string) => void;
+  navigate: (tab: string) => void;
+}) {
   const text = s.replyDraft ?? "";
   const setText = (value: string) => update(draftReply(s, value), "");
   const edit = useRef({ type: "", whole: false });
@@ -147,10 +160,19 @@ export function Questions({ s, update }: Props) {
   const sent = sentQuestions(s);
   const round = selectedRound(s);
   const history = s.history ?? [];
+  const [filter, setFilter] = useState<number>();
+  const shown = history.filter(
+    (h) => filter === undefined || h.round === filter,
+  );
+  const rounds = [...new Set(history.map((h) => h.round))].sort(
+    (a, b) => b - a,
+  );
+  const [adjust, setAdjust] = useState<number>();
   const matches = draftMatches(s);
   const latest = s.rounds?.length ?? 0;
   const switchRound = (replyRound: number) => {
     setManual({});
+    setAdjust(undefined);
     update({ ...s, replyRound }, "");
   };
   return (
@@ -178,6 +200,16 @@ export function Questions({ s, update }: Props) {
           {!!list.length && "Copy questions again to use this list."}
         </p>
       )}
+      {history.length > 0 && (
+        <div className="row history-link">
+          <button onClick={() => document.getElementById("changes")?.focus()}>
+            See changes ({history.length}) ↓
+          </button>
+          <button onClick={() => navigate("Brief")}>
+            View updated brief →
+          </button>
+        </div>
+      )}
       <div className="split correspondence">
         <section className="question-list paper">
           {!list.length && (
@@ -193,6 +225,7 @@ export function Questions({ s, update }: Props) {
         </section>
         <section className="reply">
           <h2>Client’s reply</h2>
+          <p>Check each match before approving it.</p>
           {s.rounds && (
             <label>
               Reply round
@@ -231,15 +264,16 @@ export function Questions({ s, update }: Props) {
             Paste their answer
             <textarea
               id="reply"
-              rows={4}
+              rows={3}
               value={text}
-              placeholder="1A, 2B, 3A"
+              placeholder="1A, 2 by Friday, 3 haan"
               ref={watchEdits}
               onChange={(e) => {
                 const value = e.target.value;
                 const { type, whole } = edit.current;
                 const other = replaced.current;
                 setManual({});
+                setAdjust(undefined);
                 if (whole || (type.startsWith("history") && other))
                   replaced.current = s;
                 if (type.startsWith("history") && other?.replyDraft === value) {
@@ -251,8 +285,8 @@ export function Questions({ s, update }: Props) {
             />
           </label>
           <small>
-            Use codes like 1A or a numbered answer like “2. Friday”. Check each
-            match before approving.
+            Use codes like 1A or numbered answers like “2. Friday”. Replies stay
+            in this browser.
           </small>
           {text && latest > round && (
             <p>
@@ -265,10 +299,14 @@ export function Questions({ s, update }: Props) {
           )}
           {matches.map(
             ({ raw, question: matched, reply: answer, unclear }, n) => {
-              const question = matched ?? sent.find((q) => q.id === manual[n]);
+              const question = sent.find(
+                (q) => q.id === (manual[n] ?? matched?.id),
+              );
               const reply =
-                answer ??
-                (question && assign(raw, question, sent.indexOf(question) + 1));
+                question?.id === matched?.id
+                  ? answer
+                  : question &&
+                    reassign(raw, question, sent.indexOf(question) + 1);
               if (!reply || !question)
                 return (
                   <div key={n}>
@@ -304,10 +342,56 @@ export function Questions({ s, update }: Props) {
               )!;
               const accepted = approvedReply(s, question, reply);
               return (
-                <article key={n}>
+                <article className="match" key={n}>
+                  <div className="row">
+                    <b className="reply-quote">“{raw}”</b>
+                    {!accepted && sent.length > 1 && (
+                      <button
+                        aria-expanded={adjust === n}
+                        onClick={() => setAdjust(adjust === n ? undefined : n)}
+                      >
+                        Change match
+                      </button>
+                    )}
+                  </div>
+                  {!accepted && adjust === n && (
+                    <div className="rematch">
+                      {sent.map((q, i) => {
+                        const next =
+                          q.id === matched?.id
+                            ? answer
+                            : reassign(raw, q, i + 1);
+                        return (
+                          next && (
+                            <button
+                              key={q.id}
+                              aria-pressed={q === question}
+                              onClick={() => {
+                                setManual({ ...manual, [n]: q.id });
+                                setAdjust(undefined);
+                              }}
+                            >
+                              {i + 1}. {q.text}
+                              <small>{next.answer}</small>
+                            </button>
+                          )
+                        );
+                      })}
+                    </div>
+                  )}
                   <b>
-                    {raw} · {question.text}
+                    {sent.indexOf(question) + 1}. {question.text}
                   </b>
+                  {((manual[n] && matched?.id !== question.id) ||
+                    (accepted && item.evidence?.reassigned)) && (
+                    <small>Matched by you</small>
+                  )}
+                  {item.quotes.length > 0 && !item.value && (
+                    <p className="original">
+                      Client wrote:{" "}
+                      {item.quotes.map((q) => "“" + q.text + "”").join(", ")}
+                    </p>
+                  )}
                   <p>
                     {reply.optionId && reply.optionId + ". "}
                     {clientAnswer(reply.answer)}
@@ -324,15 +408,7 @@ export function Questions({ s, update }: Props) {
                       </button>
                     </>
                   ) : accepted ? (
-                    <strong
-                      tabIndex={-1}
-                      ref={(node) => {
-                        if (node && document.activeElement === document.body)
-                          node.focus();
-                      }}
-                    >
-                      Approved
-                    </strong>
+                    <strong tabIndex={-1}>Approved</strong>
                   ) : (
                     <>
                       {item.value && (
@@ -345,6 +421,7 @@ export function Questions({ s, update }: Props) {
                         </div>
                       )}
                       <button
+                        className="approve"
                         onClick={() => {
                           if (
                             item.evidence &&
@@ -354,9 +431,26 @@ export function Questions({ s, update }: Props) {
                           )
                             return;
                           update(
-                            approve(s, item, question, reply, round),
+                            approve(
+                              s,
+                              item,
+                              question,
+                              reply,
+                              round,
+                              !!manual[n] && question.id !== matched?.id,
+                            ),
                             "Answer approved",
                           );
+                          requestAnimationFrame(() => {
+                            const next =
+                              document.querySelector<HTMLElement>(
+                                ".match .approve",
+                              ) ?? document.getElementById("changes");
+                            next?.focus({ preventScroll: true });
+                            (next?.closest(".match") ?? next)?.scrollIntoView({
+                              block: "nearest",
+                            });
+                          });
                         }}
                       >
                         {item.value ? "Use reply" : "Approve answer"}
@@ -365,6 +459,7 @@ export function Questions({ s, update }: Props) {
                         <button
                           onClick={() => {
                             setManual({});
+                            setAdjust(undefined);
                             setText(
                               matches
                                 .filter((_, i) => i !== n)
@@ -386,19 +481,64 @@ export function Questions({ s, update }: Props) {
         </section>
       </div>
       {history.length > 0 && (
-        <section>
-          <h2>What changed</h2>
-          {history.map(({ question, reply, previous, round }, n) => (
+        <section className="changes">
+          <div className="row">
+            <h2 id="changes" tabIndex={-1}>
+              What changed
+            </h2>
+            <div className="actions">
+              {rounds.length > 1 && (
+                <select
+                  aria-label="Filter changes"
+                  value={filter ?? ""}
+                  onChange={(e) =>
+                    setFilter(
+                      e.target.value === ""
+                        ? undefined
+                        : Number(e.target.value),
+                    )
+                  }
+                >
+                  <option value="">All rounds</option>
+                  {rounds.map((n) => (
+                    <option key={n} value={n}>
+                      {roundName(n)}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                className="primary"
+                onClick={() => copyLog(copyChanges(shown))}
+              >
+                Copy changes
+              </button>
+            </div>
+          </div>
+          <p>Approved replies, newest first.</p>
+          {shown.toReversed().map((change, n) => (
             <article key={n}>
-              <b>
-                {round ? "Round " + round : "Before copying"} · {question.text}
-              </b>
-              <p>
-                {previous} → {clientAnswer(reply.answer)}
-              </p>
-              <p>Reply: “{reply.replyQuote}”</p>
+              <h3>
+                {roundName(change.round)} · {change.question.text}
+              </h3>
+              <div className="revision">
+                <div>
+                  <b>Before</b>
+                  <p>{previousValue(change)}</p>
+                  {earlierEvidence(change).map((line, k) => (
+                    <blockquote key={k}>{line}</blockquote>
+                  ))}
+                </div>
+                <div>
+                  <b>After</b>
+                  <p>{clientAnswer(change.reply.answer)}</p>
+                  <blockquote>Reply: “{change.reply.replyQuote}”</blockquote>
+                  {change.reassigned && <small>Matched by you</small>}
+                </div>
+              </div>
             </article>
           ))}
+          <button onClick={() => navigate("Brief")}>Check the brief →</button>
         </section>
       )}
     </>

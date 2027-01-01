@@ -9,7 +9,11 @@ import {
   type BriefItem,
 } from "./contract";
 
-const evidence = z.object({ question: Question, reply: Reply });
+const evidence = z.object({
+  question: Question,
+  reply: Reply,
+  reassigned: z.boolean().optional(),
+});
 const edit = z.object({
   id: z.string(),
   topic: z.string().trim().min(1),
@@ -29,6 +33,10 @@ const round = z.object({
 const revision = evidence.extend({
   round: z.number().int().nonnegative(),
   previous: z.string(),
+  // Old drafts only stored the value. Never infer an earlier quote from the current item.
+  before: edit
+    .pick({ quotes: true, label: true, approved: true, evidence: true })
+    .optional(),
 });
 const saved = z.object({
   review: Review,
@@ -106,6 +114,16 @@ export function restore(raw: string | null) {
       )
         return;
     }
+    function quoteMatches(q: z.infer<typeof Quote>) {
+      return s.review.spans.some(
+        (p) =>
+          p.id === q.spanId &&
+          p.speaker === "client" &&
+          p.start <= q.start &&
+          p.end >= q.end &&
+          s.review.text.slice(q.start, q.end) === q.text,
+      );
+    }
     for (const change of s.history ?? []) {
       const { question, reply, round } = change;
       if (
@@ -122,6 +140,15 @@ export function restore(raw: string | null) {
       )
         return;
       if (!validReply(question, reply)) return;
+      const prior = change.before?.evidence;
+      if (change.before?.quotes.some((q) => !quoteMatches(q))) return;
+      if (
+        prior &&
+        (prior.question.itemId !== question.itemId ||
+          prior.reply.answer !== change.previous ||
+          !validReply(prior.question, prior.reply))
+      )
+        return;
     }
     for (const i of s.edits) {
       if (i.manual && !manualValid(s, i)) return;
@@ -135,20 +162,7 @@ export function restore(raw: string | null) {
         i.wording = true;
         i.approved = false;
       }
-      if (
-        i.quotes.some(
-          (q) =>
-            !s.review.spans.some(
-              (p) =>
-                p.id === q.spanId &&
-                p.speaker === "client" &&
-                p.start <= q.start &&
-                p.end >= q.end &&
-                s.review.text.slice(q.start, q.end) === q.text,
-            ),
-        )
-      )
-        return;
+      if (i.quotes.some((q) => !quoteMatches(q))) return;
       if (
         (i.label === "missing" && i.quotes.length) ||
         (i.label === "decision" && i.quotes.length) ||
@@ -339,7 +353,7 @@ export function approvedReply(s: State, question: Question, reply: Reply) {
 
 export function copied(
   s: State,
-  date = new Date().toISOString().slice(0, 10),
+  date = new Date().toLocaleDateString("sv-SE"),
   snapshot = questions(s),
 ): State {
   if (s.snapshot && JSON.stringify(s.snapshot) === JSON.stringify(snapshot))
@@ -398,10 +412,7 @@ export function draftMatches(s: State) {
   // Manual assignments have no question number. Only recover an unambiguous
   // approval made against this same round and question.
   return answers.map((answer) => {
-    if (
-      answer.reply ||
-      answers.some((other) => other !== answer && other.raw === answer.raw)
-    )
+    if (answers.some((other) => other !== answer && other.raw === answer.raw))
       return answer;
     const approved = s.history?.filter(
       ({ round, question, reply }) =>
@@ -410,7 +421,8 @@ export function draftMatches(s: State) {
         sent.some((q) => JSON.stringify(q) === JSON.stringify(question)) &&
         approvedReply(s, question, reply),
     );
-    if (approved?.length !== 1) return answer;
+    if (approved?.length !== 1 || (answer.reply && !approved[0].reassigned))
+      return answer;
     const { question, reply } = approved[0];
     return { ...answer, question, reply };
   });
@@ -438,6 +450,7 @@ export function approve(
   question: Question,
   reply: Reply,
   round = selectedRound(s),
+  reassigned = false,
 ) {
   if (
     !validReply(question, reply) ||
@@ -450,7 +463,19 @@ export function approve(
     return s;
   const history = [
     ...(s.history ?? []),
-    { question, reply, round, previous: item.value || "To be confirmed" },
+    {
+      question,
+      reply,
+      round,
+      previous: item.value || "To be confirmed",
+      before: {
+        quotes: item.quotes,
+        label: item.label,
+        approved: item.approved,
+        evidence: item.evidence,
+      },
+      ...(reassigned ? { reassigned: true } : {}),
+    },
   ];
   return save(
     {
@@ -466,7 +491,11 @@ export function approve(
       approved: true,
       // The answer completes an open point, so its first words stay beside it.
       quotes: item.label === "unclear" || item.evidence ? item.quotes : [],
-      evidence: { question, reply },
+      evidence: {
+        question,
+        reply,
+        ...(reassigned ? { reassigned: true } : {}),
+      },
       wording: false,
       manual: undefined,
     },
@@ -532,6 +561,9 @@ function parseReply(
   if (!other && optionStart.test(body)) return;
   const words =
     other?.[2] ??
+    raw.match(
+      /^Q?\s*[1-9]\d*\s+((?:haan|han|हाँ|हां|yes|no|nahi|nahin|नहीं)[.!]?)$/i,
+    )?.[1] ??
     (/^q/i.test(raw) || (uniqueDeadline && asksDeadline(question))
       ? deadlineReply.exec(raw)?.[2]
       : undefined) ??
@@ -577,6 +609,12 @@ export function assign(
   };
 }
 
+// An explicit correction can read a code against another copied question.
+// Never rewrite the original code, or discard a possible quantity.
+export function reassign(raw: string, question: Question, position: number) {
+  return assign(raw, question, position) ?? parseReply(raw, question);
+}
+
 export function match(text: string, list: Question[]) {
   const result: {
     raw: string;
@@ -586,13 +624,13 @@ export function match(text: string, list: Question[]) {
   }[] = [];
   const uniqueDeadline = list.filter(asksDeadline).length === 1;
   const parts = text.split(
-    /[\n;]+|,\s*(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b|by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b))/i,
+    /[\n;]+|,\s*(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b|(?:haan|han|हाँ|हां|yes|no|nahi|nahin|नहीं)[.!]?(?=\s*(?:[,;\n]|$))|by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b))/i,
   );
   for (const part of parts) {
     let raw = part.trim();
     while (raw) {
       const first = raw.match(
-        /^(Q?\s*\d+\s*[.)\-:–—]?\s*(?:option\s+)?[A-D])(?:\s*,\s*|(?:\s*(?:&|\band\b|\baur\b)\s*|\s+)(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b|by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)))/i,
+        /^(Q?\s*\d+\s*[.)\-:–—]?\s*(?:option\s+)?[A-D])(?:\s*,\s*|(?:\s*(?:&|\band\b|\baur\b)\s*|\s+)(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b|(?:haan|han|हाँ|हां|yes|no|nahi|nahin|नहीं)[.!]?(?=\s*(?:[,;\n]|$))|by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)))/i,
       );
       const chunk = first?.[1] ?? raw;
       const number = chunk.match(numbered);
