@@ -10,6 +10,7 @@ import {
 import type { Review, Span } from "../contract";
 import type { Reading } from "./read";
 import { fixedDate, timing, missingMonth } from "./dates";
+import { designPair } from "./scope";
 import { negative } from "./qualifiers";
 
 const money =
@@ -76,7 +77,8 @@ function evidence(text: string, spans: Span[], kind: Kind) {
         section: "constraints",
       });
     for (const [pattern, decision, section] of excluded ? [] : details) {
-      const found = sentence.match(pattern);
+      const pair = decision === "deliverable" && designPair(sentence);
+      const found = pair ? [pair] : sentence.match(pattern);
       if (found)
         data.unclear.push({
           spanId,
@@ -132,6 +134,16 @@ export function fallback(
   );
   for (const item of review.items) {
     item.readings = readingsFor(item, keys, kind);
+  }
+  if (
+    kind === "design" &&
+    review.items.some(
+      (i) => i.id === "deliverable" && i.quotes.some((q) => designPair(q.text)),
+    )
+  ) {
+    review.items = review.items.filter(
+      (i) => i.id !== "size" || i.label !== "missing",
+    );
   }
   // "3 posters" already answers how many, so do not ask it twice.
   const counted = review.items.some(

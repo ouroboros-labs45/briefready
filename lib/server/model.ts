@@ -161,6 +161,8 @@ export async function ask<T extends z.ZodType>(
   for (const { service, call } of list) {
     if (service === refused) continue;
     signal.throwIfAborted();
+    // Reserve time for another model when the first connection goes silent.
+    const attemptSignal = AbortSignal.timeout(10000);
     attempt?.();
     const start = performance.now();
     let status: number | string = "transport";
@@ -169,7 +171,7 @@ export async function ask<T extends z.ZodType>(
         method: "POST",
         headers: { "Content-Type": "application/json", ...call.headers },
         body: JSON.stringify(call.body),
-        signal,
+        signal: AbortSignal.any([signal, attemptSignal]),
         cache: "no-store",
         redirect: "error",
       });
@@ -191,6 +193,9 @@ export async function ask<T extends z.ZodType>(
       const parsed = schema.parse(JSON.parse(call.read(await response.json())));
       status = response.status;
       return parsed;
+    } catch (error) {
+      if (!attemptSignal.aborted || signal.aborted) throw error;
+      status = "timeout";
     } finally {
       console.info(
         "review_model",

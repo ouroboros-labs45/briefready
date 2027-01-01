@@ -158,7 +158,7 @@ export function copy(s: State, tab: string, format: (typeof formats)[number]) {
                 : "";
           const detail =
             effective.label === "confirmed" &&
-            (!checklist || !effective.approved || i.wording)
+            (!checklist || !effective.approved || i.wording || i.evidence)
               ? "\n" + evidenceLines(i).join("\n")
               : "";
           const open = i.label === "missing" || i.label === "unclear";

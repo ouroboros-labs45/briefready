@@ -9,7 +9,7 @@ import {
   type Decisions,
   type Kind,
 } from "./rank";
-import { covers, withdrawals } from "./scope";
+import { covers, listedSize, withdrawals } from "./scope";
 
 const line = z.string().trim().min(1).max(240);
 const response = z.object({
@@ -127,6 +127,9 @@ export async function second(
   for (const id of ["deliverable", "size"]) {
     if (
       !baselines[kind].includes(id) ||
+      (id === "size" &&
+        kind === "design" &&
+        listedSize(review.items, review.text, review.spans)) ||
       review.items.some((i) => keys.get(i.id) === id || covers(i, id))
     )
       continue;

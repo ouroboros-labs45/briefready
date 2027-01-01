@@ -1,0 +1,116 @@
+import { it, expect, vi, afterEach } from "vitest";
+import { check } from "../lib/server/check";
+import { split } from "../lib/split";
+import { fallback } from "../lib/server/fallback";
+import { review } from "../lib/server/review";
+import { copy } from "../lib/output";
+import { sample } from "../lib/sample";
+import { start, approve, items, match } from "../lib/state";
+
+const empty = {
+  client: "",
+  website: false,
+  relevant: [],
+  facts: [],
+  unclear: [],
+  vague: [],
+};
+const fact = (quote: string, claim = quote) => ({
+  spanId: "S1",
+  section: "project" as const,
+  topic: "Work",
+  decision: "deliverable",
+  quote,
+  claim,
+});
+const read = (text: string, facts = [fact(text)]) =>
+  check(text, split(text).spans, { ...empty, facts });
+it("keeps reported ideas open even when only the feature is quoted", () => {
+  const text = "My sister thinks we should add a blog.";
+  expect(read(text, [fact("add a blog", "Add a blog")]).items[0]).toMatchObject(
+    { label: "unclear", quotes: [{ text }] },
+  );
+  expect(
+    read("My sister will approve the logo.", [
+      fact(
+        "My sister will approve the logo",
+        "The sister will approve the logo",
+      ),
+    ]).items[0].label,
+  ).toBe("confirmed");
+});
+it("recovers the words behind missing decisions without borrowing builder lines", () => {
+  const text = "Client: It should look modern.\nMe: ASAP!";
+  const review = check(text, split(text).spans, {
+    ...empty,
+    vague: [{ ...fact("It should look modern."), decision: "style" }],
+  });
+  expect(review.items.find((i) => i.id === "style")).toMatchObject({
+    label: "unclear",
+    quotes: [{ text: "modern" }],
+  });
+  expect(review.vague.map((v) => v.quote.text)).toEqual(["modern"]);
+  expect(review.items.find((i) => i.id === "deadline")?.label).toBe("missing");
+});
+it.each([
+  "a logo and a two sided flyer",
+  "a poster and a double-sided brochure",
+])("recognises a closed list of pieces in %s", (pair) => {
+  const text = "Please design " + pair + ".";
+  for (const review of [read(text, [fact(pair)]), fallback(text)])
+    expect(review.items.some((i) => i.id === "size")).toBe(false);
+});
+it("does not take print sides or an incomplete list as a piece count", () => {
+  for (const text of [
+    "Design two sided flyers",
+    "Design a logo and some flyers",
+    "Design a logo and a flyer and more posters",
+  ])
+    expect(read(text).items.find((i) => i.id === "size")?.label).toBe(
+      "missing",
+    );
+});
+it("keeps a reply code and question in the copied checklist", () => {
+  const s = start(sample),
+    { question, reply } = match("1A", s.questions)[0];
+  const text = copy(
+    approve(s, items(s)[4], question!, reply!),
+    "Checklist",
+    "Email",
+  );
+  expect(text).toContain("Reply: “1A”");
+  expect(text).toContain(question!.text);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+it("switches models after a silent attempt within the same stage", async () => {
+  vi.stubEnv("GEMINI_API_KEY", "fake");
+  vi.stubEnv("ADAPTION_API_KEY", "");
+  const silent = new AbortController();
+  vi.spyOn(AbortSignal, "timeout")
+    .mockImplementationOnce(() => new AbortController().signal)
+    .mockImplementationOnce(() => silent.signal);
+  const response = (v: unknown) =>
+    Response.json({
+      candidates: [{ content: { parts: [{ text: JSON.stringify(v) }] } }],
+    });
+  const fetch = vi
+    .fn()
+    .mockImplementationOnce((_, { signal }) => {
+      silent.abort();
+      signal.throwIfAborted();
+    })
+    .mockResolvedValueOnce(
+      response({ ...empty, facts: [fact("Design a logo")] }),
+    )
+    .mockResolvedValueOnce(
+      response({ checks: [], questions: [], readings: [] }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  expect((await review("Design a logo")).source).toBe("model");
+  expect(fetch.mock.calls[0][0]).not.toBe(fetch.mock.calls[1][0]);
+  expect(fetch).toHaveBeenCalledTimes(3);
+});

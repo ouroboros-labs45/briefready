@@ -6,6 +6,7 @@ import { fixedDate, missingMonth } from "./dates";
 import { negative, qualify } from "./qualifiers";
 import { correctedBy, namedScope, sameExclusion } from "./claims";
 import {
+  listedSize,
   affectsWork,
   broaderExclusion,
   covers,
@@ -279,6 +280,37 @@ export function check(
       continue;
     add(unclear, null);
   }
+  // The model sometimes flags only a whole sentence as vague and omits
+  // the open decision. Recover narrow, literal cues from client spans only.
+  if (source === "model") {
+    const cues =
+      /\b(?:modern|sleek|stylish|classy|quickly|asap|jaldi|urgent|soon)\b|जल्दी/giu;
+    for (const span of spans) {
+      if (span.speaker !== "client") continue;
+      const sentence = text.slice(span.start, span.end);
+      for (const match of sentence.matchAll(cues)) {
+        const quote = match[0];
+        const time = /^(?:quickly|asap|jaldi|urgent|soon|जल्दी)$/iu.test(quote);
+        if (
+          !time &&
+          /\b(?:called|named|brand|company|name is)\s*$/i.test(
+            sentence.slice(0, match.index),
+          )
+        )
+          continue;
+        const decision = time ? "deadline" : "style";
+        const cue = {
+          spanId: span.id,
+          quote,
+          decision,
+          topic: table[decision][1],
+          section: table[decision][0],
+        };
+        if (!decisions.has(decision)) add(cue, null);
+        extractedVague.push(cue);
+      }
+    }
+  }
   // An apparent withdrawal can only lower confidence. Only a separately
   // validated model fact can settle it, and only for the same work.
   for (const { spanId, word } of removed) {
@@ -329,6 +361,18 @@ export function check(
       drop("vague");
       continue;
     }
+    // A broad highlight obscures the actual vague word and adjacent links.
+    if (
+      source === "model" &&
+      quote.text.split(/\s+/).length > 1 &&
+      extractedVague.some(
+        (other) =>
+          other.spanId === v.spanId &&
+          other.quote.length < v.quote.length &&
+          v.quote.includes(other.quote),
+      )
+    )
+      continue;
     const key = quote.start + ":" + quote.end;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -350,7 +394,13 @@ export function check(
   const missing: BriefItem[] = [...relevant]
     .filter(
       (id) =>
-        !decisions.has(id) && ![...items.values()].some((i) => covers(i, id)),
+        !decisions.has(id) &&
+        ![...items.values()].some((i) => covers(i, id)) &&
+        !(
+          id === "size" &&
+          kind === "design" &&
+          listedSize([...items.values()], text, spans)
+        ),
     )
     .map((id) => {
       keys.set(id, id);
