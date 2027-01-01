@@ -872,6 +872,30 @@ try {
     await fixture(p, true);
     assert.equal(await p.getByText("Review ready").count(), 0);
   });
+  await review("comparison and decision", async (p) => {
+    const choice = p.getByLabel("Compare an open point");
+    assert.equal(await choice.inputValue(), "goal");
+    await p.getByText("0 of 2 confirmed").waitFor();
+    const lean = await button(p, "Use Lean").boundingBox();
+    const ambitious = await button(p, "Use Ambitious").boundingBox();
+    assert.ok(lean.x < ambitious.x && Math.abs(lean.y - ambitious.y) < 2);
+    await item(p, "style").getByText("Compare readings").click();
+    assert.equal(await choice.inputValue(), "style");
+    await click(p, "Use Ambitious");
+    assert.equal(
+      await p.getByLabel("Label", { exact: true }).inputValue(),
+      "decision",
+    );
+    await click(p, "Save item");
+    await item(p, "style").getByText("Decided by you").waitFor();
+    await click(p, "Brief");
+    const brief = await copy(p, "Brief");
+    assert.match(
+      brief,
+      /Custom lettering and animated illustrations .*Decided by you/,
+    );
+    assert.ok(!brief.includes("Simple type and a neutral palette"));
+  });
   for (const width of [360, 390, 768, 1280]) {
     await test("Round two " + width, () => roundTwo(width));
     await test("Bakery " + width, () => path(width));

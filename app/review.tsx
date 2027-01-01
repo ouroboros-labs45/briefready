@@ -81,7 +81,9 @@ function Editor({
         requestAnimationFrame(() =>
           document
             .getElementById("entry-" + item.id)
-            ?.querySelector("button")
+            ?.querySelector<HTMLElement>(
+              ".topic, .entry-tools button:last-child",
+            )
             ?.focus(),
         );
       }}
@@ -153,7 +155,9 @@ function Editor({
             () =>
               document
                 .getElementById("entry-" + item.id)
-                ?.querySelector<HTMLButtonElement>(".row button:last-child")
+                ?.querySelector<HTMLButtonElement>(
+                  ".entry-tools button:last-child",
+                )
                 ?.focus() ?? undefined,
           );
         }}
@@ -170,126 +174,117 @@ function Entry({
   review,
   selected,
   select,
+  compare,
 }: Props & {
   item: Item;
   review: boolean;
   selected: boolean;
   select: () => void;
+  compare?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [suggestion, setSuggestion] = useState<string>();
+
   const effective = status(s, item);
-  const source = s.review.items.find((i) => i.id === item.id);
+
   return (
     <article className={selected ? "selected" : ""} id={"entry-" + item.id}>
       <div className="row entry-title">
-        {review ? (
-          <button aria-pressed={selected} onClick={select} className="topic">
-            {item.topic}
+        <div className="entry-name">
+          {review && item.quotes.length ? (
+            <button aria-pressed={selected} onClick={select} className="topic">
+              {item.topic}
+            </button>
+          ) : (
+            <strong>{item.topic}</strong>
+          )}
+          <span
+            className={
+              "stamp " +
+              effective.label +
+              (effective.pending ? " pending-confirmation" : "")
+            }
+          >
+            {effective.pending
+              ? effective.check
+                ? "Check quote"
+                : "Needs your OK"
+              : itemLabel(item)}
+          </span>
+        </div>
+        <div className="entry-tools">
+          {review && !editing && (
+            <button
+              className="delete"
+              onClick={() => {
+                const editor = document.querySelector<HTMLInputElement>(
+                  ".readings form input",
+                );
+                if (editor) return editor.focus();
+                update(remove(s, item.id), "Item deleted");
+              }}
+            >
+              Delete
+            </button>
+          )}
+          <button
+            onClick={() => setEditing(true)}
+            disabled={editing}
+            aria-expanded={editing}
+          >
+            Edit
           </button>
-        ) : (
-          <strong>{item.topic}</strong>
-        )}
-        <button
-          onClick={() => {
-            setSuggestion(undefined);
-            setEditing(!editing);
-          }}
-          aria-expanded={editing}
-        >
-          Edit
-        </button>
+        </div>
       </div>
-      <div className="stamps">
-        <span
-          className={
-            "stamp " +
-            effective.label +
-            (effective.pending ? " pending-confirmation" : "")
-          }
-        >
-          {itemLabel(item)}
-          {effective.pending ? " · needs your OK" : ""}
-        </span>
-        {item.manual && <b>Added by you</b>}
-        {s.review.source === "fallback" && item.label === "missing" && (
-          <small>Check manually</small>
-        )}
-      </div>
-      {(item.topic !== item.value || item.evidence) && <p>{valueOf(item)}</p>}
+      {item.manual && <b>Added by you</b>}
+      {s.review.source === "fallback" && item.label === "missing" && (
+        <small>Check manually</small>
+      )}
+      {(item.topic !== item.value || item.evidence) &&
+        (!review || item.value || openConflict(item)) && <p>{valueOf(item)}</p>}
       {effective.check && <b className="open">Check this quote</b>}
       {item.wording && (
         <p className="open">
-          Your wording ·{" "}
-          <span>
-            You changed this wording. Check it still matches the quote.
-          </span>
+          You changed this wording. Check it still matches the quote.
         </p>
       )}
-      {(review || item.label === "confirmed" || item.label === "unclear") &&
-        evidenceLines(item).map((line, n) => (
-          <blockquote key={n}>{line}</blockquote>
-        ))}
-      {editing ? (
+      <div className="proof">
+        <div>
+          {evidenceLines(item).map((line, n) => (
+            <blockquote key={n}>
+              {!item.evidence && <b>[{item.quotes[n].spanId}] </b>}
+              {line}
+            </blockquote>
+          ))}
+        </div>
+        {!editing && effective.pending && (
+          <button
+            className="approve"
+            onClick={(e) => {
+              e.currentTarget
+                .closest("article")
+                ?.querySelector<HTMLElement>(
+                  ".topic, .entry-tools button:last-child",
+                )
+                ?.focus();
+              update(save(s, { ...item, approved: true }), "Approved");
+            }}
+          >
+            Approve
+          </button>
+        )}
+        {!editing && compare && (
+          <button className="compare" onClick={compare}>
+            Compare readings
+          </button>
+        )}
+      </div>
+      {editing && (
         <Editor
           s={s}
           update={update}
           item={item}
-          suggestion={suggestion}
-          close={() => {
-            setEditing(false);
-            setSuggestion(undefined);
-          }}
+          close={() => setEditing(false)}
         />
-      ) : (
-        (review || item.label === "confirmed") && (
-          <>
-            {effective.pending && (
-              <button
-                onClick={(e) => {
-                  e.currentTarget
-                    .closest("article")
-                    ?.querySelector("button")
-                    ?.focus();
-                  update(save(s, { ...item, approved: true }), "Approved");
-                }}
-              >
-                Approve
-              </button>
-            )}
-            {review && (
-              <button
-                className="delete"
-                onClick={() => update(remove(s, item.id), "Item deleted")}
-              >
-                Delete
-              </button>
-            )}
-            {source?.readings && !item.value && (
-              <div className="readings">
-                <small>
-                  {suggestionLabel(s.review.source)}. These are ideas.
-                </small>
-                <div>
-                  {(["floor", "ceiling"] as const).map((key) => (
-                    <section key={key}>
-                      <b>{key === "floor" ? "Lean" : "Ambitious"}</b>
-                      <p>{source.readings![key]}</p>
-                      <button
-                        onClick={() => {
-                          setSuggestion(source.readings![key]);
-                          setEditing(true);
-                        }}
-                      >
-                        Use {key === "floor" ? "Lean" : "Ambitious"}
-                      </button>
-                    </section>
-                  ))}
-                </div>
-              </div>
-            )}
-          </>
-        )
       )}
     </article>
   );
@@ -339,11 +334,92 @@ export function Brief({
     </section>
   );
 }
+function Comparison({
+  s,
+  update,
+  options,
+  current,
+  choose,
+}: Props & {
+  options: Item[];
+  current: Item;
+  choose: (id: string) => void;
+}) {
+  const [choice, setChoice] = useState<{ id: string; value: string }>();
+  const suggestion = choice?.id === current.id ? choice.value : undefined;
+  const readings = s.review.items.find((i) => i.id === current.id)!.readings!;
+  return (
+    <section className="readings" aria-labelledby="comparison-title">
+      <div className="row">
+        <h2 id="comparison-title" tabIndex={-1}>
+          Floor vs Ceiling
+        </h2>
+        <small>{suggestionLabel(s.review.source)} only</small>
+      </div>
+      <select
+        aria-label="Compare an open point"
+        value={current.id}
+        disabled={!!suggestion}
+        onChange={(e) => choose(e.target.value)}
+      >
+        {options.map((i) => (
+          <option key={i.id} value={i.id}>
+            {i.topic} · {itemLabel(i)}
+            {i.quotes[0] && " [" + i.quotes[0].spanId + "]"}
+          </option>
+        ))}
+      </select>
+      {suggestion ? (
+        <Editor
+          item={current}
+          suggestion={suggestion}
+          s={s}
+          update={update}
+          close={() => {
+            setChoice(undefined);
+            document.getElementById("comparison-title")?.focus();
+          }}
+        />
+      ) : (
+        <div className="pair">
+          {(["floor", "ceiling"] as const).map((key) => {
+            const name = key === "floor" ? "Lean" : "Ambitious";
+            return (
+              <section key={key}>
+                <b>{name}</b>
+                <p>{readings[key]}</p>
+                <button
+                  onClick={() =>
+                    setChoice({ id: current.id, value: readings[key] })
+                  }
+                >
+                  Use {name}
+                </button>
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
 export function ReviewScreen({ s, update }: Props) {
   const [selected, setSelected] = useState("");
   const [adding, setAdding] = useState(false);
   const message = useMemo(() => lines(s), [s]);
   const list = items(s);
+  const [comparison, setComparison] = useState("");
+  const ranked = s.questions.map((q) => q.itemId);
+  const options = list
+    .filter(
+      (i) => !i.value && s.review.items.find((r) => r.id === i.id)?.readings,
+    )
+    .sort(
+      (a, b) =>
+        (ranked.includes(a.id) ? ranked.indexOf(a.id) : Infinity) -
+        (ranked.includes(b.id) ? ranked.indexOf(b.id) : Infinity),
+    );
+  const current = options.find((i) => i.id === comparison) ?? options[0];
   const warning = list.find(openConflict);
   const pending = unchecked(s);
   const [scroll, setScroll] = useState(false);
@@ -368,165 +444,212 @@ export function ReviewScreen({ s, update }: Props) {
   }
   return (
     <>
-      <div className="counts">
-        {(["confirmed", "unclear", "missing"] as const).map((label) => {
-          const count = list.filter(
-            (item) => status(s, item).label === label,
-          ).length;
-          return (
-            <button
-              key={label}
-              disabled={!count}
-              onClick={() => document.getElementById("group-" + label)?.focus()}
-            >
-              {count} {label}
-            </button>
-          );
-        })}
-      </div>
-      <div className="split">
-        <details
-          open
-          className="message"
-          ref={(node) => {
-            if (node) setScroll(node.scrollHeight > node.clientHeight + 2);
-          }}
-          onScroll={(e) => {
-            const node = e.currentTarget;
-            setScroll(
-              node.scrollHeight > node.scrollTop + node.clientHeight + 2,
-            );
-          }}
-        >
-          <summary>
-            Client message{" "}
-            {scroll && <span className="scroll-cue">Scroll for more</span>}
-          </summary>
-          <small>Choose a client sentence number to add its exact words.</small>
-          {message
-            .filter((line) => line.parts.length)
-            .map(({ span, parts }, n) => (
-              <div
-                key={n}
-                className={
-                  span?.speaker === "builder" ? "sentence builder" : "sentence"
+      <div className="review-guide">
+        <p>
+          {pending.length
+            ? "Only approved claims count as facts."
+            : "Open points stay out of the agreed work."}
+        </p>
+        <div className="counts">
+          {(["confirmed", "unclear", "missing"] as const).map((label) => {
+            const count = list.filter(
+              (item) => status(s, item).label === label,
+            ).length;
+            return (
+              <button
+                key={label}
+                disabled={!count}
+                onClick={() =>
+                  document
+                    .getElementById(
+                      label === "confirmed" && pending.length
+                        ? "pending-review"
+                        : "group-" + label,
+                    )
+                    ?.focus()
                 }
               >
-                {span && (
-                  <b>
-                    {span.speaker === "client" ? (
-                      <button
-                        aria-pressed={sentence === span.id}
-                        onClick={() =>
-                          setSentence(sentence === span.id ? "" : span.id)
-                        }
-                      >
-                        {span.id}
-                      </button>
-                    ) : (
-                      <>
-                        {span.id}
-                        <span>Builder</span>
-                      </>
-                    )}
-                  </b>
+                {label === "confirmed" && pending.length ? (
+                  <>
+                    {count - pending.length} of <span>{count} confirmed</span>
+                  </>
+                ) : (
+                  <span>
+                    {count} {label}
+                  </span>
                 )}
-                {parts.map((part, k) => {
-                  const id = part.ids.find((id) =>
-                    list.some((i) => i.id === id),
-                  );
-                  if (!part.ids.length) return <span key={k}>{part.text}</span>;
-                  return (
-                    <mark
-                      key={k}
-                      className={
-                        (part.solid && part.vague < 0 ? "solid" : "dashed") +
-                        (part.ids.includes(selected) && selected
-                          ? " active"
-                          : "")
-                      }
-                    >
-                      {part.vague >= 0 ? (
-                        <Word
-                          aria-expanded={word === part.vague}
-                          onClick={(e) => {
-                            if (id) setSelected(id);
-                            const bounds =
-                              e.currentTarget.getBoundingClientRect();
-                            setPosition({
-                              left: Math.max(
-                                8,
-                                Math.min(bounds.left, window.innerWidth - 155),
-                              ),
-                              top: Math.min(
-                                bounds.bottom,
-                                window.innerHeight - 70,
-                              ),
-                            });
-                            setWord(part.vague);
-                            const popup = document.getElementById("word-menu");
-                            popup?.showPopover();
-                            popup?.querySelector("button")?.focus();
-                          }}
-                        >
-                          {part.text}
-                        </Word>
-                      ) : id ? (
-                        <Word onClick={() => select(id, true)}>
-                          {part.text}
-                        </Word>
-                      ) : (
-                        part.text
-                      )}
-                    </mark>
-                  );
-                })}
-                {span && sentence === span.id && (
-                  <div className="sentence-action">
-                    <button
-                      onClick={() => {
-                        const next = addSentence(
-                          s,
-                          span.id,
-                          crypto.randomUUID(),
-                        );
-                        if (next) update(next, "Sentence added");
-                        setSentence("");
-                      }}
-                      disabled={list.some(
-                        (i) => i.manual && i.quotes[0].spanId === span.id,
-                      )}
-                    >
-                      Add as confirmed
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-
-          <div
-            popover="auto"
-            id="word-menu"
-            style={position}
-            onToggle={(e) => {
-              if (e.newState === "closed") setWord(undefined);
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="split workspace">
+        <aside>
+          <details
+            open
+            className="message paper"
+            ref={(node) => {
+              if (node) setScroll(node.scrollHeight > node.clientHeight + 2);
+            }}
+            onScroll={(e) => {
+              const node = e.currentTarget;
+              setScroll(
+                node.scrollHeight > node.scrollTop + node.clientHeight + 2,
+              );
             }}
           >
-            <button
-              onClick={() => {
-                if (word === undefined) return;
-                document.getElementById("word-menu")?.hidePopover();
-                update(dismiss(s, word), "Word dismissed");
-                document
-                  .querySelector<HTMLElement>(".message summary")
-                  ?.focus();
+            <summary>
+              Client message{" "}
+              {scroll && <span className="scroll-cue">Scroll for more</span>}
+            </summary>
+            <small>
+              Choose a number to add a sentence. Dashed words may be vague.
+            </small>
+            {message
+              .filter((line) => line.parts.length)
+              .map(({ span, parts }, n) => (
+                <div
+                  key={n}
+                  className={
+                    span?.speaker === "builder"
+                      ? "sentence builder"
+                      : "sentence"
+                  }
+                >
+                  {span && (
+                    <b>
+                      {span.speaker === "client" ? (
+                        <button
+                          aria-pressed={sentence === span.id}
+                          onClick={() =>
+                            setSentence(sentence === span.id ? "" : span.id)
+                          }
+                        >
+                          {span.id}
+                        </button>
+                      ) : (
+                        <>
+                          {span.id}
+                          <span>Builder</span>
+                        </>
+                      )}
+                    </b>
+                  )}
+                  {parts.map((part, k) => {
+                    const id = part.ids.find((id) =>
+                      list.some((i) => i.id === id),
+                    );
+                    if (!part.ids.length)
+                      return <span key={k}>{part.text}</span>;
+                    return (
+                      <mark
+                        key={k}
+                        className={
+                          (part.vague >= 0
+                            ? "dashed"
+                            : part.solid
+                              ? "solid"
+                              : "candidate") +
+                          (part.ids.includes(selected) && selected
+                            ? " active"
+                            : "")
+                        }
+                      >
+                        {part.vague >= 0 ? (
+                          <Word
+                            aria-expanded={word === part.vague}
+                            onClick={(e) => {
+                              if (id) setSelected(id);
+                              const bounds =
+                                e.currentTarget.getBoundingClientRect();
+                              setPosition({
+                                left: Math.max(
+                                  8,
+                                  Math.min(
+                                    bounds.left,
+                                    window.innerWidth - 155,
+                                  ),
+                                ),
+                                top: Math.min(
+                                  bounds.bottom,
+                                  window.innerHeight - 70,
+                                ),
+                              });
+                              setWord(part.vague);
+                              const popup =
+                                document.getElementById("word-menu");
+                              popup?.showPopover();
+                              popup?.querySelector("button")?.focus();
+                            }}
+                          >
+                            {part.text}
+                          </Word>
+                        ) : id ? (
+                          <Word onClick={() => select(id, true)}>
+                            {part.text}
+                          </Word>
+                        ) : (
+                          part.text
+                        )}
+                      </mark>
+                    );
+                  })}
+                  {span && sentence === span.id && (
+                    <div className="sentence-action">
+                      <button
+                        onClick={() => {
+                          const next = addSentence(
+                            s,
+                            span.id,
+                            crypto.randomUUID(),
+                          );
+                          if (next) update(next, "Sentence added");
+                          setSentence("");
+                        }}
+                        disabled={list.some(
+                          (i) => i.manual && i.quotes[0].spanId === span.id,
+                        )}
+                      >
+                        Add as confirmed
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+            <div
+              popover="auto"
+              id="word-menu"
+              style={position}
+              onToggle={(e) => {
+                if (e.newState === "closed") setWord(undefined);
               }}
             >
-              Not vague
-            </button>
-          </div>
-        </details>
-        <section>
+              <button
+                onClick={() => {
+                  if (word === undefined) return;
+                  document.getElementById("word-menu")?.hidePopover();
+                  update(dismiss(s, word), "Word dismissed");
+                  document
+                    .querySelector<HTMLElement>(".message summary")
+                    ?.focus();
+                }}
+              >
+                Not vague
+              </button>
+            </div>
+          </details>
+          {current && (
+            <Comparison
+              s={s}
+              update={update}
+              options={options}
+              current={current}
+              choose={setComparison}
+            />
+          )}
+        </aside>
+        <section className="decisions">
           {warning && (
             <section className="conflict" aria-labelledby="conflict-title">
               <h2 id="conflict-title">These may clash</h2>
@@ -539,8 +662,14 @@ export function ReviewScreen({ s, update }: Props) {
               </p>
             </section>
           )}
+          {pending.some((i) => status(s, i).check) && (
+            <p className="open">
+              Some claims lack a clear support check. Review each one
+              separately.
+            </p>
+          )}
           {pending.length > 0 && (
-            <div className="row pending">
+            <div className="row pending" id="pending-review" tabIndex={-1}>
               <b>Needs your OK · {pending.length}</b>
               <button
                 disabled={pending.every((i) => !status(s, i).bulk)}
@@ -565,7 +694,9 @@ export function ReviewScreen({ s, update }: Props) {
                       label === "unclear" || label === "missing" ? "open" : ""
                     }
                   >
-                    {labels[label]} · {group.length}
+                    {label === "confirmed" && pending.length
+                      ? "Check against the message"
+                      : labels[label]}
                   </h2>
                   {group.map((item) => (
                     <Entry
@@ -576,6 +707,25 @@ export function ReviewScreen({ s, update }: Props) {
                       review
                       selected={selected === item.id}
                       select={() => select(item.id, false)}
+                      compare={
+                        options.includes(item)
+                          ? () => {
+                              const panel =
+                                document.querySelector(".readings form");
+                              if (panel) {
+                                panel.querySelector("input")?.focus();
+                                return;
+                              }
+                              setComparison(item.id);
+                              requestAnimationFrame(() => {
+                                const heading =
+                                  document.getElementById("comparison-title");
+                                heading?.focus({ preventScroll: true });
+                                heading?.scrollIntoView({ block: "nearest" });
+                              });
+                            }
+                          : undefined
+                      }
                     />
                   ))}
                 </div>
