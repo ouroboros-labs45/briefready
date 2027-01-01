@@ -8,6 +8,21 @@ const uncertain =
   /\b(?:maybe|perhaps|possibly|probably|might|could be|may be|might be|unsure|thinking|considering|consider|exploring|potentially|tentative|depending on|whether|shayad|if|unless|provided that|subject to|also|extra|additional|as well|too|bhi|optional|or|ya|like|similar|reference|inspired|example|same as|existing|current|already|old|instead|dropped|cancelled|scrapped|later|eventually|next year|(?:phase|stage|version)\s*[-:]?\s*(?:2|two|ii)|second phase|next phase|next month|next quarter|someday|afterwards|later on|future|baad\s+me(?:in)?|pehle|socha)\b|शायद|अगर|यदि|भी|बाद में|पहले|अगले साल/iu;
 const otherWork =
   /\b(?:logo|poster|banner|flyer|landing page|contact form|gallery|posts?|screenshots?|app launch|app icon|app design|app store|app screenshots?|(?:our|my|their|your) (?:mobile |web )?app|(?:mobile |web )?app (?:we have|we use|already|users|screens|icon|logo|launch|store|marketing|promo|design|demo|prototype|mockup|wireframe|banner|poster|landing page)|the app we have|prototype|wireframes?|mockups?|app ka logo|app ke liye|app ki|for (?:our|my|the|an?) (?:mobile |web )?app|update|redesign|maintain)\b|लोगो|पोस्टर/iu;
+const product =
+  "(?:[A-Z][\\p{L}\\p{N}]+|uber|ola|rapido|zomato|swiggy|blinkit|zepto|dunzo|amazon|flipkart|myntra|meesho|olx|airbnb|oyo|netflix|youtube|instagram|whatsapp|facebook|linkedin|urban company)";
+// "An app like Uber" asks for that kind of app. "Something like an app" does not.
+const modelled = new RegExp(
+  `\\b([Aa]pp(?:lication)?|[Mm]arketplace|[Pp]latform)\\s+(?:just |exactly )?(?:like|similar to)\\s+${product}(?![\\p{L}\\p{N}])`,
+  "gu",
+);
+const modelledHindi = new RegExp(
+  `(?<![\\p{L}\\p{N}])${product}\\s+(?:jais[aei]|जैस[ाेी])\\s+(?:ek\\s+|एक\\s+)?(app(?:lication)?|marketplace|platform|ऐप)(?![\\p{L}\\p{M}])`,
+  "gu",
+);
+/** Put the requested kind of product in place of the comparison. */
+const plain = (text: string) =>
+  text.replace(modelled, "mobile $1").replace(modelledHindi, "mobile $1");
+
 // Big work, and what the client's sentence must also say for it to be big.
 // An online store or a dashboard alone can be small.
 const big: [RegExp, RegExp?][] = [
@@ -20,8 +35,9 @@ const big: [RegExp, RegExp?][] = [
   ],
   [
     /\bapp(?:lication)?\b/iu,
-    /\b(?:booking|delivery|log[- ]?ins?|sign[- ]?ins?|payments?)\b/iu,
+    /\b(?:booking|delivery|log[- ]?ins?|sign[- ]?ins?|payments?|gps|live tracking|drivers?|riders?|ios|android)\b/iu,
   ],
+  [/\bmobile platform\b/iu],
   [
     /\b(?:online (?:store|shop)|e-?commerce)\b/iu,
     /\b(?:payments?|checkout|pay|upi|razorpay|stripe)\b/iu,
@@ -57,7 +73,27 @@ function large(claim: string, quote: string, sentence: string) {
 const partial =
   /\b(?:first|initial|drafts?|mockups?|quotes?|quotation|calls?|meetings?|logos?|posters?|content|photos?|images?|assets?|samples?|prototypes?|designs?|demo|preview|proposal|estimate|feedback|approval|hosting|domain|advance|deposit|balance|instal+l?ments?|monthly|weekly|daily|yearly|each|per|every|a month|a week|a day|trial|open|shipping|delivery time|delivery in|delivery within|delivery takes|renewal|maintenance|subscription|rent|salary|ads?|marketing|tax|upfront|retainer|milestone|start|begin|discuss|kickoff|invoice|refunds?|orders?|customers?|users?|availability|reply|review|har|mahine|mahina|bhej(?:na|unga|enge)?|shuru)\b|\/\s*(?:mo(?:nth)?|day|week|reel|video|page|hour)\b|प्रति|महीने|अग्रिम|भेज/iu;
 
+// A weekday alone is at most seven days away. With a date it may not be.
+const weekday =
+  /\b(?:by|before|until|till|this|deadline(?: is|:)?)\s+(?:this\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\s+(?:tak|se pehle)\b|(?:सोम|मंगल|बुध|गुरु|शुक्र|शनि|रवि)वार\s+(?:तक|से पहले)/iu;
+const month = "(?:jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)[a-z]*";
+const farDay = new RegExp(
+  `^(?:\\s*,)?\\s*(?:the\\s+)?(?:\\d|${month}\\b|(?:next|after|following|in|of|week)\\b)`,
+  "iu",
+);
+const calendar = new RegExp(
+  `\\d(?:st|nd|rd|th)?\\s+(?:of\\s+)?${month}\\b|\\b${month}\\s+\\d|\\d[/-]\\d`,
+  "iu",
+);
+
 function shortTime(text: string) {
+  const due = text.match(weekday);
+  if (
+    due &&
+    !calendar.test(text) &&
+    !farDay.test(text.slice(due.index! + due[0].length))
+  )
+    return due[0].replace(/^deadline(?: is|:)?\s+/i, "");
   const day = text.match(
     /\b(?:today|tonight|(?:day after )?tomorrow|this weekend|(?:kal|parso|parson) tak)\b|आज(?: रात| तक)?|(?:कल|परसों|परसो) तक/iu,
   );
@@ -114,25 +150,26 @@ export function conflict(review: Review, keys: Decisions) {
     review.spans.map((s) => [s.id, review.text.slice(s.start, s.end)]),
   );
   const clear = (q: Quote) => {
-    const sentence = sentences.get(q.spanId)!;
+    const sentence = plain(sentences.get(q.spanId)!);
     return !negative.test(sentence) && !uncertain.test(sentence);
   };
   let work: Quote | undefined;
   for (const item of review.items) {
+    const claim = plain(item.claim ?? "");
     if (
-      !item.claim ||
+      !claim ||
       item.section === "responsibilities" ||
       ["exclusions", "deadline", "budget"].includes(keys.get(item.id) ?? "") ||
-      negative.test(item.claim) ||
-      uncertain.test(item.claim) ||
-      otherWork.test(item.claim)
+      negative.test(claim) ||
+      uncertain.test(claim) ||
+      otherWork.test(claim)
     )
       continue;
     work = item.quotes.find(
       (q) =>
         clear(q) &&
         !otherWork.test(sentences.get(q.spanId)!) &&
-        large(item.claim!, q.text, sentences.get(q.spanId)!),
+        large(claim, plain(q.text), plain(sentences.get(q.spanId)!)),
     );
     if (work) break;
   }
