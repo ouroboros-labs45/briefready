@@ -117,7 +117,19 @@ export function qualify(
   }
   const stated = other ? clause.replace(contrast, "") : clause;
   const neg = negative.test(reply(stated));
+  // A clipped endpoint must not turn a budget range into one settled figure.
+  const range = /\d[\d,.]*\s*k?\s*(?:to|[-–—]|se)\s*[₹$]?\s*\d/iu;
   const open =
+    (decision === "budget" &&
+      range.test(sentence) &&
+      (!range.test(quote.text) || !range.test(claim))) ||
+    (/^(?:we|i) (?:run|own|operate|have)\b/i.test(clause) &&
+      !/\b(?:need|want|please|build|create|make|design|write)\b/i.test(
+        clause,
+      ) &&
+      /\b(?:wants?|needs?|build|create|develop|deliver|make|design|request(?:s|ed)?)\b/i.test(
+        claim,
+      )) ||
     attributed.test(clause) ||
     tentative.test(clause) ||
     proposal(clause, claim, decision) ||

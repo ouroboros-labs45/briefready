@@ -19,7 +19,7 @@ export function sameExclusion(claim: string, quoted: string) {
     /,\s*not\s+[\p{L}\p{N} ]{1,24}[.!]?$/iu,
     "",
   );
-  if (!negative.test(quote)) return true;
+  if (!negative.test(quote)) return !/^no\s/i.test(claim);
   const excluded = new Set(words(quote));
   // A translated claim may share no words. The second check reads those.
   if (!words(claim).some((word) => excluded.has(word))) return true;
@@ -137,7 +137,7 @@ export function competingAnswers(text: string, spans: Span[]) {
         ? "pages"
         : "budget";
     const value = line.slice(heading[0].length);
-    const numbers = quantities(value.replace(/(\d)\s*k\b/g, "$1 thousand"));
+    const numbers = quantities(value);
     const date = value.match(fixedDate)?.[0];
     const answer =
       key === "deadline"

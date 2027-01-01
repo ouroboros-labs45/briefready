@@ -140,10 +140,8 @@ function smallBudget(text: string, sentence: string) {
     /(?:₹\s*|\b(?:rs\.?|inr|rupees?)\s*)?(?:[\p{N}]+(?:,\d{2,3})*(?:\.\d+)?|[\p{L}\p{M}]+(?=\s+(?:haza{1,2}r|thousand|lakhs?|हजार|हज़ार|लाख)))(?:\s*(?:k\b|haza{1,2}r\b|thousand\b|lakhs?\b|हजार|हज़ार|लाख))?(?:\s*(?:rupees?\b|rs\b|inr\b|रुपये))?/iu,
   );
   if (!amount) return;
-  const values = quantities(sentence.replace(/(\d)\s*k\b/gi, "$1 thousand"));
-  const value = Number(
-    [...quantities(amount[0].replace(/(\d)\s*k\b/gi, "$1 thousand"))][0],
-  );
+  const values = quantities(sentence);
+  const value = Number([...quantities(amount[0])][0]);
   if (
     values.size === 1 &&
     values.has(String(value)) &&

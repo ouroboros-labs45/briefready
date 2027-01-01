@@ -64,7 +64,7 @@ export function split(text: string) {
   const contact = /^(?:[^\s@]+@[^\s@]+\.[^\s@]+|\+?[\d\s()-]{8,20})$/;
   let end = tail.length;
   while (end > 1 && contact.test(content[tail[end - 1]].trim())) end--;
-  const last = tail[end - 1];
+
   const signoff =
     /^(?:--|(?:best |kind |warm )?regards|(?:best|warm) wishes|(?:yours )?sincerely|cheers|(?:many )?thanks(?: and regards)?|धन्यवाद)[,.!]?$/iu;
   const nameOnly = /^\p{Lu}[\p{L}\p{M}.'’ -]*$/u;
@@ -72,6 +72,25 @@ export function split(text: string) {
     const words = value.split(/\s+/);
     return words.length <= 3 && words.every((word) => nameOnly.test(word));
   };
+  // A reply often signs off immediately above the quoted conversation.
+  // Keep a standalone forward readable when there is no reply above it.
+  const replyTail = tail.slice(0, end).filter((i) => !quoted.has(i));
+  if (replyTail.some((i) => work.test(content[i]))) {
+    const at = replyTail.findLastIndex((i) => signoff.test(content[i].trim()));
+    const linesAfter = replyTail.slice(at + 1);
+    if (
+      at > 0 &&
+      linesAfter.length <= 3 &&
+      linesAfter.every((i) => signature(content[i].trim())) &&
+      !linesAfter.some((i) =>
+        /^(?:send|please|need|deliver|include|payment|budget|deadline|use|add)\b/i.test(
+          content[i],
+        ),
+      )
+    )
+      for (const i of replyTail.slice(at)) ignored.add(i);
+  }
+  const last = tail[end - 1];
   if (last !== undefined) {
     const before = tail[end - 2];
     const value = content[last].trim();
