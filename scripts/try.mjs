@@ -194,8 +194,8 @@ export async function runCases(entries, max, review) {
 }
 
 async function main() {
-  if (!process.env.GEMINI_API_KEY) {
-    console.log("No GEMINI_API_KEY set. No requests sent.");
+  if (!process.env.GEMINI_API_KEY && !process.env.ADAPTION_API_KEY) {
+    console.log("No GEMINI_API_KEY or ADAPTION_API_KEY set. No requests sent.");
     return;
   }
   const options = parseArgs(process.argv.slice(2));

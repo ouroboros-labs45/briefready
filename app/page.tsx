@@ -115,9 +115,10 @@ function Start({
         Hide emails and phone numbers first
       </label>
       <small>
-        Google&apos;s Gemini reads your message. On its free plan Google may use
-        it to improve its products, so leave out private details. We don&apos;t
-        store it. Your draft saves in this browser before masking.
+        Google&apos;s Gemini reads your message, or Adaption&apos;s AI if Gemini
+        is busy. They may keep it or use it to improve their products, so leave
+        out private details. We don&apos;t store it. Your draft saves in this
+        browser before masking.
       </small>
       <p role="alert">{error}</p>
       <div className="actions">

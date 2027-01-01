@@ -45,6 +45,8 @@ const fake = (first: unknown, follow: unknown = second) => {
 beforeEach(() => {
   vi.stubEnv("GEMINI_API_KEY", "test");
   vi.stubEnv("GEMINI_MODEL", "");
+  vi.stubEnv("ADAPTION_API_KEY", "");
+  vi.stubEnv("AI_FIRST", "");
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -869,3 +871,61 @@ it.each([
     if (asked) expect(asked.text).toContain("You wrote");
   },
 );
+
+const other = (value: unknown) =>
+  Response.json({
+    status: "completed",
+    output: [
+      { type: "reasoning", content: null },
+      {
+        type: "message",
+        content: [
+          {
+            type: "output_text",
+            text: "```json\n" + JSON.stringify(value) + "\n```",
+          },
+        ],
+      },
+    ],
+  });
+it("moves to Adaption when every free Gemini model is busy", async () => {
+  vi.stubEnv("ADAPTION_API_KEY", "dummy-other");
+  const fetch = fake(data);
+  fetch
+    .mockReset()
+    .mockImplementation(async (url, init) =>
+      String(url).includes("adaptionlabs.ai")
+        ? other(
+            JSON.parse(String(init?.body)).instructions.includes(
+              "readings pair",
+            )
+              ? second
+              : data,
+          )
+        : new Response(null, { status: 429 }),
+    );
+  const result = await review(text);
+  expect(result.source).toBe("model");
+  expect(fetch).toHaveBeenCalledTimes(8);
+  const [url, init] = fetch.mock.calls[3];
+  expect(url).toBe("https://api.prod.adaptionlabs.ai/api/v1/responses");
+  expect(init?.headers).toMatchObject({ Authorization: "Bearer dummy-other" });
+  expect(init?.headers).not.toHaveProperty("x-goog-api-key");
+  expect(JSON.parse(String(init?.body))).toMatchObject({ store: false });
+});
+it("can ask Adaption first or alone, and skips a service that refuses", async () => {
+  vi.stubEnv("ADAPTION_API_KEY", "dummy-other");
+  vi.stubEnv("AI_FIRST", "adaption");
+  const fetch = fake(data);
+  const run = async () => {
+    fetch.mockReset().mockResolvedValue(new Response(null, { status: 401 }));
+    expect((await review(text)).source).toBe("fallback");
+    return fetch.mock.calls.map(([url]) => String(url).split("/")[2]);
+  };
+  expect(await run()).toEqual([
+    "api.prod.adaptionlabs.ai",
+    "generativelanguage.googleapis.com",
+  ]);
+  vi.stubEnv("GEMINI_API_KEY", "");
+  expect(await run()).toEqual(["api.prod.adaptionlabs.ai"]);
+});

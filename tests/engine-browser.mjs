@@ -96,6 +96,7 @@ try {
         stdio: "inherit",
         env: {
           ...process.env,
+          ADAPTION_API_KEY: "",
           GEMINI_API_KEY: model ? "fake" : "",
           GEMINI_TEST_BASE_URL: base,
         },

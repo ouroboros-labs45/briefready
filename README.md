@@ -15,7 +15,7 @@ npm run check          # types, lint and tests
 npm run build && npm run test:browser   # walks the whole app in Chromium, at four screen sizes
 ```
 
-Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY` to use Gemini. Leave the key empty for the local fallback. `GEMINI_MODEL` overrides the first model. Use `GEMINI_TEST_BASE_URL` only for a local fake server with a dummy key.
+Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY` to use Gemini. Set `ADAPTION_API_KEY` to add Adaption as a second service for when Gemini is busy, or `AI_FIRST=adaption` to ask it first. With neither key, the app uses the local fallback. `GEMINI_MODEL` overrides the first model. Use `GEMINI_TEST_BASE_URL` only for a local fake server with a dummy key.
 
 On the free tier, Google may use message text to improve its products and people may read it. Leave out private details. The review stays in your browser.
 
@@ -49,7 +49,7 @@ flowchart LR
 2. Code verifies exact client quotes, checks quantities and qualifiers, and adds open decisions for the kind of work. Gemini reviews each claim against its quotes and the full client sentences, then suggests readings and questions.
 3. Code ranks distinct decisions by impact and effort, adds the open choice and validates the review with `lib/contract.ts`. You decide what to accept.
 
-Each of the two model stages has a shared 20-second timeout. Only 404, 429 and 503 trigger a switch to another model. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates, budgets, quantities, named features and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
+Each of the two model stages has a shared 20-second timeout. 404, 429 and 503 trigger a switch to the next model. Any other refusal skips to the other service, if it has a key. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates, budgets, quantities, named features and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
 
 Speaker, name, quantity and date detection use heuristics. A single named sender is treated as the client. Ambiguous chats can lose evidence. A real quote can still be misinterpreted. The rate limit is per process.
 
@@ -66,14 +66,14 @@ Use `--file /tmp/cases.json` to add cases stored outside the checkout. The JSON 
 | `lib/contract.ts` | The rules a review must meet. A quote that is not in the client's words fails here. |
 | `lib/split.ts` | Sentences, chat speakers, email headings |
 | `lib/server/check.ts`, `claims.ts`, `details.ts`, `qualifiers.ts` | Checks on every proposed fact |
-| `lib/server/read.ts`, `second.ts`, `model.ts` | The two Gemini stages |
+| `lib/server/read.ts`, `second.ts`, `model.ts` | The two AI stages, and switching between services |
 | `lib/server/rank.ts`, `fallback.ts` | Open decisions, question order, reviews without AI |
 | `lib/state.ts`, `lib/output.ts`, `app/` | Approval, reply rounds, copied text, screens |
 | `tests/` | Unit tests and browser walks |
 
 ## Privacy
 
-There is no account and no database. The server passes the message to Gemini and does not store or log its text. Your draft and review stay in this browser's local storage until you choose Delete. Masking of emails and phone numbers is on by default and runs in the browser before sending. It does not hide names or addresses.
+There is no account and no database. The server passes the message to Gemini, or to Adaption when Gemini is busy, and does not store or log its text. We ask Adaption not to keep responses (`store: false`). We have not been able to confirm how Adaption uses the text otherwise. Your draft and review stay in this browser's local storage until you choose Delete. Masking of emails and phone numbers is on by default and runs in the browser before sending. It does not hide names or addresses.
 
 ## Accessibility
 
@@ -101,6 +101,6 @@ Browser tests cover screen sizes from 360 to 1280 pixels, focus and labels. Stat
 
 - Started from `create-next-app` 16 on 31 Dec 2026. No earlier project code is used.
 - Libraries: Next.js, React, Tailwind CSS, Zod, Vitest, Playwright, Prettier, ESLint, TypeScript.
-- Service: Google Gemini API.
+- Services: Google Gemini API and, as a second choice, the Adaption API (credits given to event participants).
 - Fonts: Figtree and Young Serif, under the licences in `app/fonts`.
 - AI coding tools: Claude, OpenAI Codex and Google Antigravity help write, test and review the code. The team decides, checks and is responsible for all of it.
