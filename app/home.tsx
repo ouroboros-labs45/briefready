@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import {
   useState,
   useEffect,
@@ -13,6 +14,7 @@ import { getReview } from "@/lib/engine";
 import { mask } from "@/lib/input";
 import { copied, questions, restore, start, type State } from "@/lib/state";
 import { copy, formats } from "@/lib/output";
+import { saveToArchive } from "@/lib/workspace";
 import { Brief, ReviewScreen } from "./review";
 import { Questions } from "./questions";
 import { confirmLeave, dirtyEditor, returnOffset } from "./editor";
@@ -39,6 +41,7 @@ function visit(name: string) {
   window.history.pushState({ briefTab: name, y: 0, position }, "");
   return position;
 }
+
 function Start({
   open,
   input,
@@ -55,11 +58,13 @@ function Start({
   const [hide, setHide] = useState(true);
   const [loading, setLoading] = useState(false);
   const [slow, setSlow] = useState(false);
+
   useEffect(() => {
     if (!loading) return;
     const timer = window.setTimeout(() => setSlow(true), 4000);
     return () => window.clearTimeout(timer);
   }, [loading]);
+
   const active = useRef(true);
   useEffect(() => {
     active.current = true;
@@ -67,7 +72,9 @@ function Start({
       active.current = false;
     };
   }, []);
+
   const [error, setError] = useState("");
+
   async function submit() {
     const text = hide ? mask(input) : input;
     setInput(text);
@@ -77,95 +84,193 @@ function Start({
     try {
       const review = await getReview(text, names.length ? client : undefined);
       if (active.current) open(start(review));
-    } catch (error) {
+    } catch (err) {
       setError(
-        error instanceof Error
-          ? error.message
+        err instanceof Error
+          ? err.message
           : "We couldn’t review this message. Your text is still here.",
       );
       setLoading(false);
     }
   }
+
   return (
-    <form
-      className="start"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <h1>No quote, no fact.</h1>
-      <p>Get an editable brief, a checklist and questions for your client.</p>
-      <div className="preview">
-        Build a <mark className="dashed">modern</mark> <mark>website</mark>{" "}
-        <mark className="dashed">quickly</mark> for my bakery.
-        <small>
-          Website is clear. What does “modern” mean? When is it due?
-        </small>
-      </div>
-      <label>
-        Client message
-        <textarea
-          rows={9}
-          placeholder="Paste your client’s request here…"
-          value={input}
-          maxLength={20000}
-          readOnly={loading}
-          onChange={(e) => {
-            if (
-              JSON.stringify(speakers(e.target.value)) !== JSON.stringify(names)
-            )
-              setClient("");
-            setInput(e.target.value);
+    <div>
+      <section className="intake-hero">
+        <h1>No quote, no fact.</h1>
+        <p className="intake-lead">
+          Paste a messy client chat or email to separate verbatim requirements from vague wording, clashes, and missing decisions.
+        </p>
+      </section>
+
+      <div className="intake-grid">
+        <form
+          className="surface composer-frame start"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
           }}
-        />
-      </label>
-      {input.length >= 18000 && (
-        <small>{20000 - input.length} characters left</small>
-      )}
-      {names.length > 0 && (
-        <fieldset>
-          <legend>Who is the client?</legend>
-          {names.map((name) => (
-            <label key={name} className="mask">
-              <input
-                type="radio"
-                name="client"
-                value={name}
-                checked={name === client}
-                onChange={() => setClient(name)}
-                required
-              />
-              {name}
-            </label>
-          ))}
-        </fieldset>
-      )}
-      <label className="mask">
-        <input
-          type="checkbox"
-          checked={hide}
-          disabled={loading}
-          onChange={(e) => setHide(e.target.checked)}
-        />
-        Hide emails and phone numbers first
-      </label>
-      <small>
-        {privacy} We don&apos;t store it. Your draft saves in this browser
-        before masking.
-      </small>
-      <p role="alert">{error}</p>
-      <div className="actions">
-        <button
-          disabled={loading || !input.trim() || (!!names.length && !client)}
-          className="primary"
         >
-          {loading ? "Reviewing…" : error ? "Try again" : "Review request"}
-        </button>
+          <label className="field" style={{ marginTop: 0 }}>
+            Client message
+            <textarea
+              rows={8}
+              placeholder="Paste a WhatsApp thread, email, or brief here…"
+              value={input}
+              maxLength={20000}
+              readOnly={loading}
+              onChange={(e) => {
+                if (
+                  JSON.stringify(speakers(e.target.value)) !==
+                  JSON.stringify(names)
+                )
+                  setClient("");
+                setInput(e.target.value);
+              }}
+            />
+          </label>
+          {input.length >= 18000 && (
+            <p className="num" style={{ fontSize: "0.8125rem", color: "var(--ink-3)", marginTop: 4 }}>
+              {20000 - input.length} characters left
+            </p>
+          )}
+          {names.length > 0 && (
+            <fieldset
+              style={{
+                margin: "12px 0",
+                padding: "12px 14px",
+                border: "1px solid var(--line-strong)",
+                borderRadius: "var(--r-control)",
+                background: "var(--recess)",
+              }}
+            >
+              <legend style={{ fontWeight: 600, fontSize: "0.875rem", padding: "0 4px" }}>
+                Who is the client?
+              </legend>
+              <div className="action-row" style={{ marginTop: 4 }}>
+                {names.map((name) => (
+                  <label key={name} className="check-label">
+                    <input
+                      type="radio"
+                      name="client"
+                      value={name}
+                      checked={name === client}
+                      onChange={() => setClient(name)}
+                      required
+                    />
+                    {name}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
+          <div className="composer-bar">
+            <label className="check-label">
+              <input
+                type="checkbox"
+                checked={hide}
+                disabled={loading}
+                onChange={(e) => setHide(e.target.checked)}
+              />
+              Hide emails and phone numbers first
+            </label>
+            <button
+              disabled={loading || !input.trim() || (!!names.length && !client)}
+              className="primary"
+            >
+              {loading ? "Reviewing…" : error ? "Try again" : "Review request"}
+            </button>
+          </div>
+
+          <p role="alert">{error}</p>
+          {loading && slow && (
+            <p role="status" style={{ marginTop: 8, fontSize: "0.875rem", color: "var(--ink-2)" }}>
+              Still reviewing your message.
+            </p>
+          )}
+          <p className="privacy-note">
+            {privacy} We don&apos;t store it on a server. Your draft saves locally in this browser before masking.
+          </p>
+        </form>
+
+        <aside className="surface specimen-panel" aria-label="How quote verification works">
+          <h3>Live evidence proof</h3>
+          <p style={{ marginTop: 4, fontSize: "0.875rem", color: "var(--ink-3)" }}>
+            Every claim must bind to exact character offsets in the client’s own words.
+          </p>
+          <div className="specimen-sample">
+            Build a <mark className="dashed">modern</mark>{" "}
+            <mark>website</mark> <mark className="dashed">quickly</mark> for my
+            bakery.
+          </div>
+          <div className="specimen-rows">
+            <div className="specimen-row">
+              <span className="stamp confirmed">Confirmed</span>
+              <span>Deliverable is a bakery website (quoted verbatim)</span>
+            </div>
+            <div className="specimen-row">
+              <span className="stamp unclear">Unclear</span>
+              <span>“modern” visual style and “quickly” launch target</span>
+            </div>
+            <div className="specimen-row">
+              <span className="stamp missing">Missing</span>
+              <span>Page list, who supplies copy/photos, and sign-off rules</span>
+            </div>
+          </div>
+        </aside>
       </div>
-      {loading && slow && <p role="status">Still reviewing your message.</p>}
-      <Examples open={open} disabled={loading} />
-    </form>
+
+      <section className="sample-strip" aria-labelledby="samples-heading">
+        <h2 id="samples-heading">Start from a real-world example</h2>
+        <div className="sample-list examples">
+          {examples.map(({ name, review, description }) => (
+            <button
+              key={name}
+              type="button"
+              className="sample-item"
+              disabled={loading}
+              onClick={() => open(start(review))}
+            >
+              <span className="sample-title">
+                Try the {name.toLowerCase()} example
+              </span>
+              <span className="sample-desc">{description}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="pillar-strip" aria-label="BriefReady workspace capabilities">
+        <div className="pillar-cell">
+          <h3>Multi-brief local archive</h3>
+          <p>
+            Save active client reviews side by side in your browser with confirmation counts and clash flags, no login required.
+          </p>
+          <Link href="/briefs" className="pillar-link">
+            Open Briefs archive
+          </Link>
+        </div>
+        <div className="pillar-cell">
+          <h3>Zero-money Anti-LARP Commons</h3>
+          <p>
+            Browse field notes by client type, load reusable scope playbooks into Studio, and read verified open briefs with zero rate flexing.
+          </p>
+          <Link href="/commons" className="pillar-link">
+            Explore Commons
+          </Link>
+        </div>
+        <div className="pillar-cell">
+          <h3>Deterministic verification gates</h3>
+          <p>
+            Inspect how speaker isolation, prompt-injection blocking, negation checks, and clash rules guard every brief.
+          </p>
+          <Link href="/how-it-works" className="pillar-link">
+            Inspect verification gates
+          </Link>
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -177,18 +282,20 @@ function Examples({
   disabled?: boolean;
 }) {
   return (
-    <div className="examples">
+    <div className="sample-list examples" style={{ marginTop: 12 }}>
       {examples.map(({ name, review, description }) => (
-        <div key={name}>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => open(start(review))}
-          >
+        <button
+          key={name}
+          type="button"
+          className="sample-item"
+          disabled={disabled}
+          onClick={() => open(start(review))}
+        >
+          <span className="sample-title">
             Try the {name.toLowerCase()} example
-          </button>
-          <small>{description}</small>
-        </div>
+          </span>
+          <span className="sample-desc">{description}</span>
+        </button>
       ))}
     </div>
   );
@@ -201,6 +308,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
   const [status, setStatus] = useState("");
   const [undo, setUndo] = useState<State>();
   const [reset, setReset] = useState(0);
+  const [archiveId, setArchiveId] = useState<string>();
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewing = Boolean(s);
   const [showExamples, setShowExamples] = useState(false);
@@ -214,6 +322,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
   const [blocked, setBlocked] = useState(false);
   const last = useRef<string | null>(null);
   const lastDraft = useRef<string | null>(null);
+
   const load = useCallback(() => {
     try {
       const raw = localStorage.getItem(key);
@@ -245,6 +354,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
       setBlocked(true);
     }
   }, []);
+
   useEffect(() => {
     const timer = window.setTimeout(load, 0);
     function external(e: StorageEvent) {
@@ -273,6 +383,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
       window.removeEventListener("beforeunload", warn);
     };
   }, [load]);
+
   useEffect(() => {
     function pop() {
       const target = window.history.state?.position ?? 0;
@@ -300,36 +411,14 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   }, [load, reviewing]);
+
   useLayoutEffect(() => {
     if (reviewing) heading.current?.focus({ preventScroll: true });
     else if (reset)
       document.querySelector("textarea")?.focus({ preventScroll: true });
     if (reset) window.scrollTo(0, window.history.state?.y ?? 0);
   }, [tab, reviewing, reset]);
-  function update(next: State, message: string) {
-    const reversible = [
-      "Item deleted",
-      "Question removed",
-      "Word dismissed",
-    ].includes(message);
-    setUndo(reversible ? s : undefined);
-    if (reversible)
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLElement>("[role=status] button")?.focus(),
-      );
-    setState(next);
-    setManualCopy(undefined);
-    if (message === "Item restored") heading.current?.focus();
-    setStatus(message);
-    persist(
-      next,
-      next.review.source === "sample"
-        ? draft
-        : next.review.source === "fallback"
-          ? next.review.text
-          : "",
-    );
-  }
+
   function persist(next: State | undefined, text: string, force = false) {
     if (blocked) return;
     try {
@@ -359,6 +448,32 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
       setBlocked(true);
     }
   }
+
+  function update(next: State, message: string) {
+    const reversible = [
+      "Item deleted",
+      "Question removed",
+      "Word dismissed",
+    ].includes(message);
+    setUndo(reversible ? s : undefined);
+    if (reversible)
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>("[role=status] button")?.focus(),
+      );
+    setState(next);
+    setManualCopy(undefined);
+    if (message === "Item restored") heading.current?.focus();
+    setStatus(message);
+    persist(
+      next,
+      next.review.source === "sample"
+        ? draft
+        : next.review.source === "fallback"
+          ? next.review.text
+          : "",
+    );
+  }
+
   function clear() {
     if (
       !window.confirm(
@@ -378,6 +493,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
     }
     replaceTab("Start");
     setState(undefined);
+    setArchiveId(undefined);
     setManualCopy(undefined);
     setShowExamples(false);
     setDraft("");
@@ -387,16 +503,19 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
     setTab("Review");
     setReset((n) => n + 1);
   }
+
   function open(next: State) {
     if (!s) position.current = visit("Review");
     else replaceTab("Review");
     if (next.review.source === "fallback") setDraft(next.review.text);
     else if (next.review.source !== "sample") setDraft("");
+    setArchiveId(undefined);
     setShowExamples(false);
     setTab("Review");
     setReset((n) => n + 1);
     update(next, "");
   }
+
   function back() {
     replaceTab("Start");
     setState(undefined);
@@ -408,6 +527,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
     setReset((n) => n + 1);
     persist(undefined, draft);
   }
+
   function navigate(name: string) {
     if (name !== tab && dirtyEditor() && !confirmLeave()) return;
     if (name !== tab) position.current = visit(name);
@@ -416,6 +536,19 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
     setUndo(undefined);
     setStatus("");
   }
+
+  function handleSaveArchive() {
+    if (!s) return;
+    const saved = saveToArchive(s, archiveId);
+    if (saved) {
+      setArchiveId(saved.id);
+      window.dispatchEvent(new Event("briefready:archive"));
+      setStatus("Saved to Briefs archive");
+    } else {
+      setStatus("Couldn’t save to Briefs archive");
+    }
+  }
+
   async function clipboard() {
     if (!s) return;
     const text = copy(s, tab, format);
@@ -433,46 +566,33 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
       );
     }
   }
+
   return (
-    <div className="page">
-      <a className="skip" href="#main">
-        Skip to content
-      </a>
-      <header>
-        <strong>BriefReady</strong>
-        {(s || draft) && <button onClick={clear}>Start over</button>}
-      </header>
-      {s && (
-        <nav aria-label="Review pages">
-          {tabs.map((name) => (
-            <button
-              key={name}
-              aria-current={tab === name ? "page" : undefined}
-              onClick={() => navigate(name)}
-            >
-              {name}
-            </button>
-          ))}
-        </nav>
-      )}
+    <div className="shell">
       <main id="main" tabIndex={-1}>
         {blocked && (
-          <p role="alert">Saving is off. Browser storage is unavailable.</p>
-        )}
-        {conflict && (
-          <div role="alert">
-            Another tab saved changes. Choose which version to keep.
-            <button onClick={load}>Load other tab</button>
-            <button
-              onClick={() => {
-                persist(s, draft, true);
-                setConflict(false);
-              }}
-            >
-              Keep this tab
-            </button>
+          <div className="alert-strip" role="alert">
+            Saving is off. Browser storage is unavailable.
           </div>
         )}
+        {conflict && (
+          <div className="alert-strip" role="alert">
+            <span>Another tab saved changes. Choose which version to keep.</span>
+            <div className="action-row">
+              <button onClick={load}>Load other tab</button>
+              <button
+                className="primary"
+                onClick={() => {
+                  persist(s, draft, true);
+                  setConflict(false);
+                }}
+              >
+                Keep this tab
+              </button>
+            </div>
+          </div>
+        )}
+
         {!s ? (
           <>
             <Start
@@ -485,78 +605,125 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
               }}
               open={open}
             />
-            <div role="status">{status}</div>
+            <div className={status ? "status-bar" : "status-bar-empty"} role="status">
+              {status}
+            </div>
           </>
         ) : (
           <>
             {s.review.source === "sample" && (
-              <div className="row">
-                <b>Example, written by hand</b>
-                <button onClick={back}>Back to my message</button>
+              <div className="summary-strip" style={{ marginBottom: 16 }}>
+                <span style={{ fontWeight: 600, fontSize: "0.875rem" }}>
+                  Example, written by hand
+                </span>
+                <button className="ghost" onClick={back}>
+                  Back to my message
+                </button>
               </div>
             )}
+
             {s.review.source === "fallback" && (
-              <section>
-                <p role="alert">
-                  Our AI isn’t available right now. We marked vague words and
-                  listed common questions. Nothing is confirmed yet.
-                </p>
-                <div className="actions">
+              <section className="alert-strip" role="alert">
+                <div>
+                  <strong>Local check mode:</strong> Our AI isn’t available right
+                  now. We marked vague words and listed common questions. Nothing
+                  is confirmed yet.
+                </div>
+                <div className="action-row">
                   <button onClick={back}>Try again</button>
                   <button
+                    className="ghost"
                     onClick={() => setShowExamples(!showExamples)}
                     aria-expanded={showExamples}
                   >
                     See an example
                   </button>
                 </div>
-                {showExamples && <Examples open={open} />}
               </section>
             )}
-            <div className="row">
-              <h1 ref={heading} tabIndex={-1}>
-                {tab}
-              </h1>
-              {tab === "Review" ? (
-                <button className="primary" onClick={() => navigate("Brief")}>
-                  Go to brief
+            {s.review.source === "fallback" && showExamples && (
+              <div style={{ marginBottom: 24 }}>
+                <Examples open={open} />
+              </div>
+            )}
+
+            <div className="workbench-head">
+              <div>
+                <h1 ref={heading} tabIndex={-1}>
+                  {tab}
+                </h1>
+              </div>
+              <div className="action-row">
+                <button onClick={handleSaveArchive}>
+                  {archiveId ? "Update archive" : "Save to archive"}
                 </button>
-              ) : (
-                <div className="actions">
-                  <select
-                    aria-label="Copy format"
-                    value={format}
-                    onChange={(e) => {
-                      const choice = formats.find((f) => f === e.target.value);
-                      if (!choice) return;
-                      setFormat(choice);
-                      try {
-                        localStorage.setItem(key + ".format", choice);
-                      } catch {
-                        setStatus("Couldn’t save the format");
-                      }
-                    }}
-                  >
-                    {["WhatsApp", "Email", "Markdown"].map((f) => (
-                      <option key={f}>{f}</option>
-                    ))}
-                  </select>
-                  <button className="primary" onClick={clipboard}>
-                    Copy {tab.toLowerCase()}
+                <button className="ghost" onClick={clear}>
+                  Start over
+                </button>
+                {tab === "Review" ? (
+                  <button className="primary" onClick={() => navigate("Brief")}>
+                    Go to brief
                   </button>
-                </div>
-              )}
+                ) : (
+                  <>
+                    <select
+                      className="compact"
+                      aria-label="Copy format"
+                      value={format}
+                      onChange={(e) => {
+                        const choice = formats.find(
+                          (f) => f === e.target.value,
+                        );
+                        if (!choice) return;
+                        setFormat(choice);
+                        try {
+                          localStorage.setItem(key + ".format", choice);
+                        } catch {
+                          setStatus("Couldn’t save the format");
+                        }
+                      }}
+                    >
+                      {["WhatsApp", "Email", "Markdown"].map((f) => (
+                        <option key={f}>{f}</option>
+                      ))}
+                    </select>
+                    <button className="primary" onClick={clipboard}>
+                      Copy {tab.toLowerCase()}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-            <div role="status">
-              {status}
+
+            <nav className="workbench-tabs" aria-label="Review pages">
+              {tabs.map((name) => (
+                <button
+                  key={name}
+                  aria-current={tab === name ? "page" : undefined}
+                  onClick={() => navigate(name)}
+                >
+                  {name}
+                </button>
+              ))}
+            </nav>
+
+            <div
+              className={status || undo ? "status-bar" : "status-bar-empty"}
+              role="status"
+            >
+              {status && <span>{status}</span>}
               {undo && (
-                <button onClick={() => update(undo, "Item restored")}>
+                <button
+                  className="ghost"
+                  onClick={() => update(undo, "Item restored")}
+                >
                   Undo
                 </button>
               )}
             </div>
+
             {manualCopy && (
-              <label>
+              <label className="field">
                 Text to copy
                 <textarea
                   id="copy-text"
@@ -581,6 +748,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                 />
               </label>
             )}
+
             {tab === "Review" ? (
               <ReviewScreen key={reset} s={s} update={update} />
             ) : tab === "Questions" ? (
@@ -595,12 +763,18 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
             )}
           </>
         )}
-      </main>
-      {!blocked && (s || draft) && (
-        <footer>
-          Saved only in this browser. <button onClick={clear}>Delete</button>
+
+        <footer className="site-footer">
+          <span>
+            BriefReady: Quote-locked client briefs. Saved locally in your browser.
+          </span>
+          {!blocked && (s || draft) && (
+            <button className="danger-ghost" onClick={clear}>
+              Delete saved draft
+            </button>
+          )}
         </footer>
-      )}
+      </main>
     </div>
   );
 }

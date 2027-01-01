@@ -2,7 +2,7 @@ import { ReviewRequest } from "../../../lib/contract";
 import { review } from "../../../lib/server/review";
 import { split } from "../../../lib/split";
 
-export const maxDuration = 45;
+export const maxDuration = 60;
 
 // Best effort per process. Proxies can share addresses or supply spoofable headers.
 const limits = new Map<string, { until: number; count: number }>();

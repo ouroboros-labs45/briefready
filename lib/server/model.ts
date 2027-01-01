@@ -37,7 +37,8 @@ function gemini(key: string, model: string, prompt: Prompt): Call {
       contents: [{ role: "user", parts: [{ text: prompt.data }] }],
       generationConfig: {
         temperature: 0.1,
-        thinkingConfig: { thinkingLevel: "LOW" },
+        maxOutputTokens: 2400,
+        thinkingConfig: { thinkingLevel: "MINIMAL" },
         responseFormat: {
           text: { mimeType: "APPLICATION_JSON", schema: prompt.schema },
         },

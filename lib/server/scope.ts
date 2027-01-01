@@ -43,12 +43,19 @@ function counts(text: string) {
     )
       continue;
     const before = text.slice(0, match.index);
-    if (/\b(?:for|from|with|by|of|at|in|on)\s*$/i.test(before)) continue;
+    if (
+      /\b(?:from|with|by|of|at|in|on)\s*$/i.test(before) ||
+      (/\bfor\s*$/i.test(before) && !outputs(noun).length)
+    )
+      continue;
     if (outputs(noun).length || action.test(text) || requesting.test(text))
       result.add([...quantities(number)][0] + " " + unit(noun));
   }
   return result;
 }
+
+const explicitMoney =
+  /(?:₹|\brs\.?|\binr\b|\busd\b|\$)\s*\d|\b\d[\d,.]*\s*(?:rupees?|lakhs?|crores?|hazaa?r|k)\b|(?:रुपये|रुपए|लाख|हज़ार|हजार)/iu;
 
 export function covers(item: BriefItem, decision: string) {
   if (
@@ -61,6 +68,12 @@ export function covers(item: BriefItem, decision: string) {
   )
     return false;
   const claim = item.claim;
+  if (
+    decision === "budget" &&
+    explicitMoney.test(claim) &&
+    item.quotes.some(({ text }) => explicitMoney.test(text))
+  )
+    return true;
   return item.quotes.some(({ text }) => {
     if (
       negative.test(text) ||

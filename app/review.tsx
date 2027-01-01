@@ -25,6 +25,7 @@ import {
   source as origin,
 } from "@/lib/output";
 import { lines } from "@/lib/marks";
+import { estimateItemRisk, inferContext } from "@/lib/context";
 
 function Word(props: ComponentProps<"span">) {
   return (
@@ -41,7 +42,9 @@ function Word(props: ComponentProps<"span">) {
     />
   );
 }
+
 export type Props = { s: State; update: (s: State, message: string) => void };
+
 function Editor({
   s,
   update,
@@ -56,6 +59,7 @@ function Editor({
   const needsQuote = label === "confirmed" || label === "unclear";
   return (
     <form
+      className="inline-editor"
       onChange={(e) => {
         e.currentTarget.dataset.dirty = "true";
       }}
@@ -86,36 +90,38 @@ function Editor({
         );
       }}
     >
-      <label>
+      <label className="field">
         Topic
         <input name="topic" defaultValue={item.topic} required autoFocus />
       </label>
-      <label>
-        Section
-        <select name="section" defaultValue={item.section}>
-          {Section.options.map((k) => (
-            <option key={k} value={k}>
-              {headings[k]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Label
-        <select
-          aria-label="Label"
-          value={label}
-          onChange={(e) => setLabel(e.target.value as Item["label"])}
-        >
-          {Object.entries(labels).map(([key, name]) => (
-            <option key={key} value={key}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="editor-grid">
+        <label className="field">
+          Section
+          <select name="section" defaultValue={item.section}>
+            {Section.options.map((k) => (
+              <option key={k} value={k}>
+                {headings[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Label
+          <select
+            aria-label="Label"
+            value={label}
+            onChange={(e) => setLabel(e.target.value as Item["label"])}
+          >
+            {Object.entries(labels).map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       {(label === "confirmed" || label === "decision") && (
-        <label>
+        <label className="field">
           Wording
           <input
             name="value"
@@ -125,7 +131,7 @@ function Editor({
         </label>
       )}
       {needsQuote && (
-        <label>
+        <label className="field">
           Exact client quote
           <textarea
             name="quote"
@@ -133,7 +139,7 @@ function Editor({
             placeholder={
               item.quotes.length
                 ? "Leave blank to keep the quotes above"
-                : "Paste words from the message"
+                : "Paste exact words from one client sentence"
             }
             required={
               !item.evidence &&
@@ -144,25 +150,29 @@ function Editor({
         </label>
       )}
       <p role="alert">{error}</p>
-      <button className="primary">Save item</button>{" "}
-      <button
-        type="button"
-        onClick={() => {
-          close();
-          requestAnimationFrame(
-            () =>
-              document
-                .getElementById("entry-" + item.id)
-                ?.querySelector<HTMLButtonElement>(".row button:last-child")
-                ?.focus() ?? undefined,
-          );
-        }}
-      >
-        Cancel
-      </button>
+      <div className="entry-actions">
+        <button className="primary">Save item</button>
+        <button
+          type="button"
+          className="ghost"
+          onClick={() => {
+            close();
+            requestAnimationFrame(
+              () =>
+                document
+                  .getElementById("entry-" + item.id)
+                  ?.querySelector<HTMLButtonElement>(".entry-top button:last-child")
+                  ?.focus() ?? undefined,
+            );
+          }}
+        >
+          Cancel
+        </button>
+      </div>
     </form>
   );
 }
+
 function Entry({
   s,
   update,
@@ -180,17 +190,51 @@ function Entry({
   const [suggestion, setSuggestion] = useState<string>();
   const effective = status(s, item);
   const source = s.review.items.find((i) => i.id === item.id);
+  const risk = useMemo(
+    () => (item.label === "unclear" || item.label === "missing" ? estimateItemRisk(item) : null),
+    [item],
+  );
+
   return (
-    <article className={selected ? "selected" : ""} id={"entry-" + item.id}>
-      <div className="row entry-title">
-        {review ? (
-          <button aria-pressed={selected} onClick={select} className="topic">
-            {item.topic}
-          </button>
-        ) : (
-          <strong>{item.topic}</strong>
-        )}
+    <article
+      className={selected ? "entry-row selected" : "entry-row"}
+      id={"entry-" + item.id}
+    >
+      <div className="entry-top">
+        <div className="entry-title-group">
+          {review ? (
+            <button
+              aria-pressed={selected}
+              onClick={select}
+              className="topic-btn topic"
+            >
+              {item.topic}
+            </button>
+          ) : (
+            <h3>{item.topic}</h3>
+          )}
+          <span
+            className={
+              "stamp " +
+              effective.label +
+              (effective.pending ? " pending-confirmation" : "")
+            }
+          >
+            {itemLabel(item)}
+            {effective.pending ? ": needs your OK" : ""}
+          </span>
+          {item.manual && <span className="stamp">Added by you</span>}
+          {s.review.source === "fallback" && item.label === "missing" && (
+            <span className="stamp missing">Check manually</span>
+          )}
+          {review && risk && (
+            <span className="stamp num">
+              {risk.minDays} to {risk.maxDays}d swing
+            </span>
+          )}
+        </div>
         <button
+          className="ghost"
           onClick={() => {
             setSuggestion(undefined);
             setEditing(!editing);
@@ -200,36 +244,24 @@ function Entry({
           Edit
         </button>
       </div>
-      <div className="stamps">
-        <span
-          className={
-            "stamp " +
-            effective.label +
-            (effective.pending ? " pending-confirmation" : "")
-          }
-        >
-          {itemLabel(item)}
-          {effective.pending ? " · needs your OK" : ""}
-        </span>
-        {item.manual && <b>Added by you</b>}
-        {s.review.source === "fallback" && item.label === "missing" && (
-          <small>Check manually</small>
-        )}
-      </div>
-      {(item.topic !== item.value || item.evidence) && <p>{valueOf(item)}</p>}
-      {effective.check && <b className="open">Check this quote</b>}
+
+      {(item.topic !== item.value || item.evidence) && (
+        <p className="entry-value">{valueOf(item)}</p>
+      )}
+      {effective.check && <p className="drift-note">Check this quote</p>}
       {item.wording && (
-        <p className="open">
-          Your wording ·{" "}
-          <span>
-            You changed this wording. Check it still matches the quote.
-          </span>
+        <p className="drift-note">
+          Your wording: You changed this wording. Check it still matches the
+          quote.
         </p>
       )}
       {(review || item.label === "confirmed" || item.label === "unclear") &&
         evidenceLines(item).map((line, n) => (
-          <blockquote key={n}>{line}</blockquote>
+          <blockquote className="quote-block" key={n}>
+            {line}
+          </blockquote>
         ))}
+
       {editing ? (
         <Editor
           s={s}
@@ -243,9 +275,10 @@ function Entry({
         />
       ) : (
         (review || item.label === "confirmed") && (
-          <>
+          <div className="entry-actions">
             {effective.pending && (
               <button
+                className="signal"
                 onClick={(e) => {
                   e.currentTarget
                     .closest("article")
@@ -257,91 +290,186 @@ function Entry({
                 Approve
               </button>
             )}
+            {source?.readings && !item.value && (
+              <>
+                <button
+                  onClick={() => {
+                    setSuggestion(source.readings!.floor);
+                    setEditing(true);
+                  }}
+                >
+                  Use Lean
+                </button>
+                <button
+                  onClick={() => {
+                    setSuggestion(source.readings!.ceiling);
+                    setEditing(true);
+                  }}
+                >
+                  Use Ambitious
+                </button>
+              </>
+            )}
             {review && (
               <button
-                className="delete"
+                className="danger-ghost delete"
                 onClick={() => update(remove(s, item.id), "Item deleted")}
               >
                 Delete
               </button>
             )}
-            {source?.readings && !item.value && (
-              <div className="readings">
-                <small>
-                  {suggestionLabel(s.review.source)}. These are ideas.
-                </small>
-                <div>
-                  {(["floor", "ceiling"] as const).map((key) => (
-                    <section key={key}>
-                      <b>{key === "floor" ? "Lean" : "Ambitious"}</b>
-                      <p>{source.readings![key]}</p>
-                      <button
-                        onClick={() => {
-                          setSuggestion(source.readings![key]);
-                          setEditing(true);
-                        }}
-                      >
-                        Use {key === "floor" ? "Lean" : "Ambitious"}
-                      </button>
-                    </section>
-                  ))}
-                </div>
-              </div>
-            )}
-          </>
+          </div>
         )
       )}
     </article>
   );
 }
+
+function ContextLensPanel({ s }: { s: State }) {
+  const ctx = useMemo(() => inferContext(s.review), [s.review]);
+  return (
+    <section className="surface lens-panel" aria-labelledby="lens-heading">
+      <div className="entry-top">
+        <div>
+          <h2 id="lens-heading">Project, Audience & Client Context</h2>
+          <p style={{ marginTop: 4, fontSize: "0.875rem", color: "var(--ink-3)" }}>
+            Inferred framing to help you ask sharper questions. Never treated as a confirmed client fact.
+          </p>
+        </div>
+        <span className="stamp signal-mark">{ctx.archetypeLabel}</span>
+      </div>
+      <div className="lens-grid">
+        <div className="lens-col">
+          <h3>Project & v1 Norms</h3>
+          <p style={{ fontSize: "0.875rem" }}>{ctx.project.summary}</p>
+          <ul>
+            {ctx.project.v1Baseline.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <p style={{ fontSize: "0.8125rem", fontWeight: 600, color: "var(--warn)", marginTop: 8 }}>
+            Watch for hidden traps
+          </p>
+          <ul>
+            {ctx.project.hiddenTraps.map((trap) => (
+              <li key={trap}>{trap}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="lens-col">
+          <h3>Target Audience & Usage</h3>
+          <p style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--ink)" }}>
+            {ctx.audience.heading}
+          </p>
+          <p style={{ fontSize: "0.875rem" }}>{ctx.audience.summary}</p>
+          <ul>
+            {ctx.audience.surfaces.map((surf) => (
+              <li key={surf}>{surf}</li>
+            ))}
+            {ctx.audience.constraints.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="lens-col">
+          <h3>Client Mindset & Framing</h3>
+          <p style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--ink)" }}>
+            {ctx.mindset.heading}
+          </p>
+          <p style={{ fontSize: "0.875rem" }}>{ctx.mindset.summary}</p>
+          <blockquote className="quote-block" style={{ marginTop: 8 }}>
+            Framing tip: {ctx.mindset.framingAdvice}
+          </blockquote>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function Brief({
   s,
   update,
   checklist,
 }: Props & { checklist: boolean }) {
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const listGroups = groups(s, checklist);
+
   return (
-    <section className="brief">
-      {groups(s, checklist).map((g) => (
-        <div key={g.title}>
-          <h2>{g.title}</h2>
-          {!g.items.length && <p>Nothing yet</p>}
-          {g.items.map((item) =>
-            checklist ? (
-              <p className="check" key={item.id}>
-                <span aria-hidden="true">□</span> {item.topic}
-                {(item.topic !== item.value || item.evidence) &&
-                  ": " + valueOf(item)}
-                {[
-                  origin(item, s.review.source === "fallback"),
-                  (item.label === "unclear" || item.label === "missing") &&
-                    itemLabel(item),
-                  status(s, item).pending && "Confirmed · needs your OK",
-                  item.manual && "Added by you",
-                  item.label === "decision" && "Decided by you",
-                ]
-                  .filter(Boolean)
-                  .map((part) => " · " + part)}
+    <div>
+      <section className={checklist ? "brief-grid" : "brief-grid"}>
+        {listGroups.map((g) => (
+          <div key={g.title} className="brief-section">
+            <h2>{g.title}</h2>
+            {!g.items.length && (
+              <p style={{ padding: "12px 0", fontSize: "0.875rem", color: "var(--ink-3)" }}>
+                Nothing yet
               </p>
-            ) : (
-              <Entry
-                key={item.id}
-                s={s}
-                update={update}
-                item={item}
-                review={false}
-                selected={false}
-                select={() => {}}
-              />
-            ),
-          )}
-        </div>
-      ))}
-    </section>
+            )}
+            {g.items.map((item) =>
+              checklist ? (
+                <div
+                  className={checked[item.id] ? "check-item checked" : "check-item"}
+                  key={item.id}
+                >
+                  <input
+                    type="checkbox"
+                    id={"chk-" + item.id}
+                    checked={Boolean(checked[item.id])}
+                    onChange={(e) =>
+                      setChecked({ ...checked, [item.id]: e.target.checked })
+                    }
+                  />
+                  <label htmlFor={"chk-" + item.id} className="check-body" style={{ cursor: "pointer" }}>
+                    <div style={{ fontWeight: 600, color: "var(--ink)", fontSize: "0.9375rem" }}>
+                      {item.topic}
+                      {(item.topic !== item.value || item.evidence) && (
+                        <span style={{ fontWeight: 400, color: "var(--ink-2)" }}>
+                          {": " + valueOf(item)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="check-meta">
+                      <span
+                        className={
+                          "stamp " +
+                          status(s, item).label +
+                          (status(s, item).pending ? " pending-confirmation" : "")
+                        }
+                      >
+                        {itemLabel(item)}
+                        {status(s, item).pending ? ": needs your OK" : ""}
+                      </span>
+                      {origin(item, s.review.source === "fallback") && (
+                        <span>{origin(item, s.review.source === "fallback")}</span>
+                      )}
+                      {item.manual && <span className="stamp">Added by you</span>}
+                    </div>
+                  </label>
+                </div>
+              ) : (
+                <Entry
+                  key={item.id}
+                  s={s}
+                  update={update}
+                  item={item}
+                  review={false}
+                  selected={false}
+                  select={() => {}}
+                />
+              ),
+            )}
+          </div>
+        ))}
+      </section>
+      {!checklist && <ContextLensPanel s={s} />}
+    </div>
   );
 }
+
 export function ReviewScreen({ s, update }: Props) {
   const [selected, setSelected] = useState("");
   const [adding, setAdding] = useState(false);
+  const [dayRate, setDayRate] = useState("");
   const message = useMemo(() => lines(s), [s]);
   const list = items(s);
   const warning = list.find(openConflict);
@@ -350,6 +478,22 @@ export function ReviewScreen({ s, update }: Props) {
   const [sentence, setSentence] = useState("");
   const [word, setWord] = useState<number>();
   const [position, setPosition] = useState({ left: 0, top: 0 });
+
+  const openWithReadings = list
+    .filter((i) => i.label === "unclear" || i.label === "missing")
+    .map((i) => ({
+      item: i,
+      readings: s.review.items.find((r) => r.id === i.id)?.readings ?? null,
+      risk: estimateItemRisk(i),
+    }))
+    .filter((row) => row.readings);
+
+  const numericRate = Number(dayRate) > 0 ? Number(dayRate) : 0;
+  const totalSwing = {
+    min: openWithReadings.reduce((sum, r) => sum + r.risk.minDays, 0),
+    max: openWithReadings.reduce((sum, r) => sum + r.risk.maxDays, 0),
+  };
+
   function select(id: string, fromText: boolean) {
     setSelected(id);
     if (fromText)
@@ -366,28 +510,56 @@ export function ReviewScreen({ s, update }: Props) {
           ?.scrollIntoView({ block: "nearest" });
       });
   }
+
   return (
     <>
-      <div className="counts">
-        {(["confirmed", "unclear", "missing"] as const).map((label) => {
-          const count = list.filter(
-            (item) => status(s, item).label === label,
-          ).length;
-          return (
+      <div className="summary-strip">
+        <div className="summary-counts counts">
+          {(["confirmed", "unclear", "missing"] as const).map((label) => {
+            const count = list.filter(
+              (item) => status(s, item).label === label,
+            ).length;
+            const tone =
+              label === "confirmed"
+                ? "ok-text"
+                : label === "unclear"
+                  ? "warn-text"
+                  : "";
+            return (
+              <button
+                key={label}
+                className={"count-btn " + tone}
+                disabled={!count}
+                onClick={() => document.getElementById("group-" + label)?.focus()}
+              >
+                {count} {label}
+              </button>
+            );
+          })}
+        </div>
+        {pending.length > 0 && (
+          <div className="action-row">
+            <span style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--verified)" }} className="num">
+              Needs your OK ({pending.length})
+            </span>
             <button
-              key={label}
-              disabled={!count}
-              onClick={() => document.getElementById("group-" + label)?.focus()}
+              className="signal"
+              disabled={pending.every((i) => !status(s, i).bulk)}
+              onClick={() => {
+                update(approveAll(s), "Checked items approved");
+                document.querySelector<HTMLElement>(".topic")?.focus();
+              }}
             >
-              {count} {label}
+              Approve all
             </button>
-          );
-        })}
+          </div>
+        )}
       </div>
+
       <div className="split">
         <details
           open
-          className="message"
+          className="evidence-pane message"
           ref={(node) => {
             if (node) setScroll(node.scrollHeight > node.clientHeight + 2);
           }}
@@ -399,120 +571,137 @@ export function ReviewScreen({ s, update }: Props) {
           }}
         >
           <summary>
-            Client message{" "}
-            {scroll && <span className="scroll-cue">Scroll for more</span>}
+            <span>Client message</span>
+            {scroll && (
+              <span className="stamp">Scroll for more</span>
+            )}
           </summary>
-          <small>Choose a client sentence number to add its exact words.</small>
-          {message
-            .filter((line) => line.parts.length)
-            .map(({ span, parts }, n) => (
-              <div
-                key={n}
-                className={
-                  span?.speaker === "builder" ? "sentence builder" : "sentence"
-                }
-              >
-                {span && (
-                  <b>
-                    {span.speaker === "client" ? (
-                      <button
-                        aria-pressed={sentence === span.id}
-                        onClick={() =>
-                          setSentence(sentence === span.id ? "" : span.id)
+          <p className="evidence-hint">
+            Select a sentence number to add its exact words. Dashed words are vague.
+          </p>
+          <div style={{ marginTop: 12 }}>
+            {message
+              .filter((line) => line.parts.length)
+              .map(({ span, parts }, n) => (
+                <div
+                  key={n}
+                  className={
+                    span?.speaker === "builder" ? "sentence builder" : "sentence"
+                  }
+                >
+                  {span && (
+                    <b>
+                      {span.speaker === "client" ? (
+                        <button
+                          className="span-pick"
+                          aria-pressed={sentence === span.id}
+                          onClick={() =>
+                            setSentence(sentence === span.id ? "" : span.id)
+                          }
+                        >
+                          {span.id}
+                        </button>
+                      ) : (
+                        <>
+                          {span.id}
+                          <span>Builder</span>
+                        </>
+                      )}
+                    </b>
+                  )}
+                  {parts.map((part, k) => {
+                    const id = part.ids.find((id) =>
+                      list.some((i) => i.id === id),
+                    );
+                    if (!part.ids.length || !part.text.trim()) {
+                      return <span key={k}>{part.text}</span>;
+                    }
+                    return (
+                      <mark
+                        key={k}
+                        className={
+                          (part.solid && part.vague < 0 ? "solid" : "dashed") +
+                          (part.ids.includes(selected) && selected
+                            ? " active"
+                            : "")
                         }
                       >
-                        {span.id}
+                        {part.vague >= 0 ? (
+                          <Word
+                            aria-expanded={word === part.vague}
+                            onClick={(e) => {
+                              if (id) setSelected(id);
+                              const bounds =
+                                e.currentTarget.getBoundingClientRect();
+                              setPosition({
+                                left: Math.max(
+                                  8,
+                                  Math.min(bounds.left, window.innerWidth - 155),
+                                ),
+                                top: Math.min(
+                                  bounds.bottom + 4,
+                                  window.innerHeight - 70,
+                                ),
+                              });
+                              setWord(part.vague);
+                              const popup = document.getElementById("word-menu");
+                              popup?.showPopover();
+                              popup?.querySelector("button")?.focus();
+                            }}
+                          >
+                            {part.text}
+                          </Word>
+                        ) : id ? (
+                          <Word onClick={() => select(id, true)}>
+                            {part.text}
+                          </Word>
+                        ) : (
+                          part.text
+                        )}
+                      </mark>
+                    );
+                  })}
+                  {span && sentence === span.id && (
+                    <div className="span-action">
+                      <button
+                        className="signal"
+                        onClick={() => {
+                          const next = addSentence(
+                            s,
+                            span.id,
+                            crypto.randomUUID(),
+                          );
+                          if (next) update(next, "Sentence added");
+                          setSentence("");
+                        }}
+                        disabled={list.some(
+                          (i) => i.manual && i.quotes[0].spanId === span.id,
+                        )}
+                      >
+                        Add as confirmed
                       </button>
-                    ) : (
-                      <>
-                        {span.id}
-                        <span>Builder</span>
-                      </>
-                    )}
-                  </b>
-                )}
-                {parts.map((part, k) => {
-                  const id = part.ids.find((id) =>
-                    list.some((i) => i.id === id),
-                  );
-                  if (!part.ids.length) return <span key={k}>{part.text}</span>;
-                  return (
-                    <mark
-                      key={k}
-                      className={
-                        (part.solid && part.vague < 0 ? "solid" : "dashed") +
-                        (part.ids.includes(selected) && selected
-                          ? " active"
-                          : "")
-                      }
-                    >
-                      {part.vague >= 0 ? (
-                        <Word
-                          aria-expanded={word === part.vague}
-                          onClick={(e) => {
-                            if (id) setSelected(id);
-                            const bounds =
-                              e.currentTarget.getBoundingClientRect();
-                            setPosition({
-                              left: Math.max(
-                                8,
-                                Math.min(bounds.left, window.innerWidth - 155),
-                              ),
-                              top: Math.min(
-                                bounds.bottom,
-                                window.innerHeight - 70,
-                              ),
-                            });
-                            setWord(part.vague);
-                            const popup = document.getElementById("word-menu");
-                            popup?.showPopover();
-                            popup?.querySelector("button")?.focus();
-                          }}
-                        >
-                          {part.text}
-                        </Word>
-                      ) : id ? (
-                        <Word onClick={() => select(id, true)}>
-                          {part.text}
-                        </Word>
-                      ) : (
-                        part.text
-                      )}
-                    </mark>
-                  );
-                })}
-                {span && sentence === span.id && (
-                  <div className="sentence-action">
-                    <button
-                      onClick={() => {
-                        const next = addSentence(
-                          s,
-                          span.id,
-                          crypto.randomUUID(),
-                        );
-                        if (next) update(next, "Sentence added");
-                        setSentence("");
-                      }}
-                      disabled={list.some(
-                        (i) => i.manual && i.quotes[0].spanId === span.id,
-                      )}
-                    >
-                      Add as confirmed
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+          </div>
 
           <div
             popover="auto"
             id="word-menu"
-            style={position}
+            style={{
+              ...position,
+              padding: "6px",
+              border: "1px solid var(--line-strong)",
+              borderRadius: "var(--r-control)",
+              background: "var(--sheet)",
+            }}
             onToggle={(e) => {
               if (e.newState === "closed") setWord(undefined);
             }}
           >
             <button
+              className="ghost"
               onClick={() => {
                 if (word === undefined) return;
                 document.getElementById("word-menu")?.hidePopover();
@@ -526,47 +715,39 @@ export function ReviewScreen({ s, update }: Props) {
             </button>
           </div>
         </details>
-        <section>
+
+        <div>
           {warning && (
-            <section className="conflict" aria-labelledby="conflict-title">
+            <section className="clash-box conflict" aria-labelledby="conflict-title">
               <h2 id="conflict-title">These may clash</h2>
               {evidenceLines(warning).map((line, n) => (
                 <blockquote key={n}>{line}</blockquote>
               ))}
-              <p>
+              <p className="clash-foot">
                 Agree what comes first. This is our warning, not something the
                 client said.
               </p>
             </section>
           )}
-          {pending.length > 0 && (
-            <div className="row pending">
-              <b>Needs your OK · {pending.length}</b>
-              <button
-                disabled={pending.every((i) => !status(s, i).bulk)}
-                onClick={() => {
-                  update(approveAll(s), "Checked items approved");
-                  document.querySelector<HTMLElement>(".topic")?.focus();
-                }}
-              >
-                Approve all
-              </button>
-            </div>
+
+          {pending.length > 0 && pending.every((i) => !status(s, i).bulk) && (
+            <p className="drift-note" style={{ marginBottom: 16 }}>
+              Some claims lack a full second-stage check. Review each quote individually before approving.
+            </p>
           )}
+
           {(["confirmed", "unclear", "missing", "decision"] as const).map(
             (label) => {
               const group = list.filter((i) => status(s, i).label === label);
-              return group.length ? (
-                <div key={label}>
-                  <h2
-                    id={"group-" + label}
-                    tabIndex={-1}
-                    className={
-                      label === "unclear" || label === "missing" ? "open" : ""
-                    }
-                  >
-                    {labels[label]} · {group.length}
-                  </h2>
+              if (!group.length) return null;
+              const isOpen = label === "unclear" || label === "missing";
+              return (
+                <section key={label} className="group-block">
+                  <div className={isOpen ? "group-head warn-head" : "group-head"}>
+                    <h2 id={"group-" + label} tabIndex={-1}>
+                      {labels[label]} ({group.length})
+                    </h2>
+                  </div>
                   {group.map((item) => (
                     <Entry
                       key={item.id}
@@ -578,10 +759,11 @@ export function ReviewScreen({ s, update }: Props) {
                       select={() => select(item.id, false)}
                     />
                   ))}
-                </div>
-              ) : null;
+                </section>
+              );
             },
           )}
+
           {adding ? (
             <Editor
               s={s}
@@ -609,7 +791,71 @@ export function ReviewScreen({ s, update }: Props) {
               Add item
             </button>
           )}
-        </section>
+
+          {openWithReadings.length > 0 && (
+            <section className="surface readings-panel" aria-labelledby="gap-heading">
+              <div className="readings-header">
+                <div>
+                  <h2 id="gap-heading">Expectation Gaps (Lean vs Ambitious)</h2>
+                  <p style={{ marginTop: 4, fontSize: "0.8125rem", color: "var(--ink-3)" }}>
+                    {suggestionLabel(s.review.source)}: private to you, never copied into client messages.
+                  </p>
+                </div>
+                <label className="rate-control">
+                  <span>Private day rate (₹)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="500"
+                    placeholder="Optional"
+                    value={dayRate}
+                    onChange={(e) => setDayRate(e.target.value)}
+                    aria-label="Private day rate in rupees"
+                  />
+                </label>
+              </div>
+              <p className="num" style={{ marginTop: 12, fontSize: "0.875rem", color: "var(--ink-2)" }}>
+                Unresolved effort swing:{" "}
+                <strong style={{ color: "var(--ink)" }}>
+                  {totalSwing.min} to {totalSwing.max} days
+                </strong>
+                {numericRate > 0 && (
+                  <>
+                    {" "}
+                    (private rework exposure:{" "}
+                    <strong style={{ color: "var(--warn)" }}>
+                      ₹{Math.round(totalSwing.min * numericRate).toLocaleString("en-IN")} to ₹
+                      {Math.round(totalSwing.max * numericRate).toLocaleString("en-IN")}
+                    </strong>
+                    )
+                  </>
+                )}
+              </p>
+              <table className="readings-table">
+                <thead>
+                  <tr>
+                    <th>Open point</th>
+                    <th>Lean (Floor)</th>
+                    <th>Ambitious (Ceiling)</th>
+                    <th>Swing</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {openWithReadings.map(({ item, readings, risk }) => (
+                    <tr key={item.id}>
+                      <td>{item.topic}</td>
+                      <td>{readings!.floor}</td>
+                      <td>{readings!.ceiling}</td>
+                      <td className="num" style={{ whiteSpace: "nowrap" }}>
+                        {risk.minDays} to {risk.maxDays}d
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+        </div>
       </div>
     </>
   );

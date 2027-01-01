@@ -25,9 +25,10 @@ function QuestionRow({
 }: Props & { q: Question; index: number }) {
   const [editing, setEditing] = useState(false);
   return (
-    <article id={"question-" + q.id}>
+    <article className="question-row" id={"question-" + q.id}>
       {editing ? (
         <form
+          className="inline-editor"
           onChange={(e) => {
             e.currentTarget.dataset.dirty = "true";
           }}
@@ -51,70 +52,87 @@ function QuestionRow({
             );
           }}
         >
-          <label>
+          <label className="field">
             Question {index + 1}
             <input name="question" required autoFocus defaultValue={q.text} />
           </label>
           {q.options.map((o) => (
-            <label key={o.id}>
+            <label className="field" key={o.id}>
               Option {o.id}
               <input required name={o.id} defaultValue={o.text} />
             </label>
           ))}
-          <button className="primary">Save question</button>{" "}
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(false);
-              requestAnimationFrame(() =>
-                document
-                  .getElementById("question-" + q.id)
-                  ?.querySelector("button")
-                  ?.focus(),
-              );
-            }}
-          >
-            Cancel
-          </button>
+          <div className="entry-actions">
+            <button className="primary">Save question</button>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => {
+                setEditing(false);
+                requestAnimationFrame(() =>
+                  document
+                    .getElementById("question-" + q.id)
+                    ?.querySelector("button")
+                    ?.focus(),
+                );
+              }}
+            >
+              Cancel
+            </button>
+          </div>
         </form>
       ) : (
         <>
-          <h3>
-            {index + 1}. {q.text}
-          </h3>
-          {q.options.map((o) => (
-            <p key={o.id}>
-              {o.id}. {o.text}
-            </p>
-          ))}
-          <small>Why this matters · {q.why}</small>
-          <div>
-            <button onClick={() => setEditing(true)}>Edit question</button>{" "}
-            <button
-              onClick={() =>
-                update(
-                  {
-                    ...s,
-                    questions: s.questions.filter((old) => old.id !== q.id),
-                  },
-                  "Question removed",
-                )
-              }
-            >
-              Remove
-            </button>
+          <div className="entry-top">
+            <h3>
+              <span className="mono" style={{ color: "var(--signal)", marginRight: 8 }}>
+                {index + 1}.
+              </span>
+              {q.text}
+            </h3>
+            <div className="action-row">
+              <button className="ghost" onClick={() => setEditing(true)}>
+                Edit question
+              </button>
+              <button
+                className="danger-ghost"
+                onClick={() =>
+                  update(
+                    {
+                      ...s,
+                      questions: s.questions.filter((old) => old.id !== q.id),
+                    },
+                    "Question removed",
+                  )
+                }
+              >
+                Remove
+              </button>
+            </div>
           </div>
+          <ul className="question-options">
+            {q.options.map((o) => (
+              <li key={o.id}>
+                <span className="mono" style={{ fontWeight: 600, color: "var(--ink)", marginRight: 8 }}>
+                  {o.id}.
+                </span>
+                {o.text}
+              </li>
+            ))}
+          </ul>
+          <p className="question-why">Why this matters: {q.why}</p>
         </>
       )}
     </article>
   );
 }
+
 export function Questions({ s, update }: Props) {
   const text = s.replyDraft ?? "";
   const setText = (value: string) => update(draftReply(s, value), "");
   const edit = useRef({ type: "", whole: false });
   const replaced = useRef<typeof s>(undefined);
-  // React's own onBeforeInput misses pasted text in some browsers.
+
   const watchEdits = useCallback((box: HTMLTextAreaElement | null) => {
     if (!box) return;
     const before = (e: InputEvent) => {
@@ -128,6 +146,7 @@ export function Questions({ s, update }: Props) {
     box.addEventListener("beforeinput", before);
     return () => box.removeEventListener("beforeinput", before);
   }, []);
+
   const list = questions(s);
   const [manual, setManual] = useState<Record<number, string>>({});
   const sent = sentQuestions(s);
@@ -135,62 +154,62 @@ export function Questions({ s, update }: Props) {
   const history = s.history ?? [];
   const matches = draftMatches(s);
   const latest = s.rounds?.length ?? 0;
+
   const switchRound = (replyRound: number) => {
     setManual({});
     update({ ...s, replyRound }, "");
   };
+
   return (
     <>
-      <a
-        className="reply-link"
-        href="#reply"
-        onClick={(e) => {
-          e.preventDefault();
-          const field = document.getElementById("reply");
-          field?.focus({ preventScroll: true });
-          field?.scrollIntoView({ block: "center" });
-        }}
-      >
-        Got a reply?
-      </a>
       {s.rounds && (
-        <label>
-          Reply round
-          <select
-            value={round}
-            onChange={(e) => switchRound(Number(e.target.value))}
-          >
-            {round === 0 && <option value="0">Current questions</option>}
-            {s.rounds.map((r, n) => (
-              <option key={n} value={n + 1}>
-                Round {n + 1} ·{" "}
-                {new Date(r.date + "T12:00").toLocaleDateString("en-IN", {
-                  day: "numeric",
-                  month: "short",
-                })}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="summary-strip" style={{ marginBottom: 16 }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: "0.875rem", fontWeight: 600 }}>
+            <span>Reply round</span>
+            <select
+              className="compact"
+              value={round}
+              onChange={(e) => switchRound(Number(e.target.value))}
+            >
+              {round === 0 && <option value="0">Current questions</option>}
+              {s.rounds.map((r, n) => (
+                <option key={n} value={n + 1}>
+                  Round {n + 1} (
+                  {new Date(r.date + "T12:00").toLocaleDateString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                  })}
+                  )
+                </option>
+              ))}
+            </select>
+          </label>
+          {changed(s) && (
+            <span style={{ fontSize: "0.8125rem", color: "var(--warn)", fontWeight: 600 }}>
+              Changed since you copied. Replies still match the copied version: copy questions again to update.
+            </span>
+          )}
+        </div>
       )}
-      {changed(s) && (
-        <p>
-          <span>
-            Changed since you copied. Replies still match the copied version.
-          </span>{" "}
-          Copy questions again to use this list.
-        </p>
-      )}
-      <div className="split">
+
+      <div className="questions-split">
         <section className="question-list">
-          {!list.length && <p>All questions are settled.</p>}
+          {!list.length && (
+            <p style={{ padding: "24px 0", fontSize: "0.9375rem", color: "var(--verified)", fontWeight: 600 }}>
+              All questions are settled.
+            </p>
+          )}
           {list.map((q, index) => (
             <QuestionRow key={q.id} q={q} index={index} s={s} update={update} />
           ))}
         </section>
-        <section className="reply">
+
+        <section className="surface reply-panel reply">
           <h2>Client’s reply</h2>
-          <label>
+          <p style={{ marginTop: 4, fontSize: "0.8125rem", color: "var(--ink-3)" }}>
+            Paste replies like 1A, 2B or numbered lines. Approve each answer before it updates the brief.
+          </p>
+          <label className="field">
             Paste their answer
             <textarea
               id="reply"
@@ -206,22 +225,22 @@ export function Questions({ s, update }: Props) {
                 if (whole || (type.startsWith("history") && other))
                   replaced.current = s;
                 if (type.startsWith("history") && other?.replyDraft === value) {
-                  // Undo brings the old reply back with the round it answered.
                   const { replyDraft, replyRound, draftQuestions } = other;
                   update({ ...s, replyDraft, replyRound, draftQuestions }, "");
                 } else update(draftReply(s, value, whole), "");
               }}
             />
           </label>
+
           {text && latest > round && (
-            <p>
-              {round ? "Reply for round " + round : "Reply from before copying"}
-              .{" "}
-              <button onClick={() => switchRound(latest)}>
+            <p style={{ fontSize: "0.8125rem", marginBottom: 12 }}>
+              {round ? "Reply for round " + round : "Reply from before copying"}.{" "}
+              <button className="ghost" onClick={() => switchRound(latest)}>
                 Match to round {latest}
               </button>
             </p>
           )}
+
           {matches.map(
             ({ raw, question: matched, reply: answer, unclear }, n) => {
               const question = matched ?? sent.find((q) => q.id === manual[n]);
@@ -230,12 +249,12 @@ export function Questions({ s, update }: Props) {
                 (question && assign(raw, question, sent.indexOf(question) + 1));
               if (!reply || !question)
                 return (
-                  <div key={n}>
-                    <p className="open">
-                      {unclear ? "Not a clear answer" : "Unmatched"} · {raw}
+                  <div className="reply-match" key={n}>
+                    <p className="drift-note">
+                      {unclear ? "Not a clear answer" : "Unmatched"}: {raw}
                     </p>
                     {sent.some((q) => assign(raw, q)) && (
-                      <label>
+                      <label className="field">
                         Choose a question
                         <select
                           value={manual[n] ?? ""}
@@ -263,17 +282,22 @@ export function Questions({ s, update }: Props) {
               )!;
               const accepted = approvedReply(s, question, reply);
               return (
-                <article key={n}>
-                  <b>
-                    {raw} · {question.text}
-                  </b>
-                  <p>
+                <article className="reply-match" key={n}>
+                  <div style={{ fontWeight: 600, fontSize: "0.875rem", color: "var(--ink)" }}>
+                    <span className="mono" style={{ color: "var(--signal)", marginRight: 6 }}>
+                      {raw}
+                    </span>
+                    {question.text}
+                  </div>
+                  <p style={{ marginTop: 4, fontSize: "0.875rem" }}>
                     {reply.optionId && reply.optionId + ". "}
                     {clientAnswer(reply.answer)}
                   </p>
                   {deleted ? (
-                    <>
-                      <p>This item was deleted.</p>
+                    <div className="entry-actions">
+                      <span style={{ fontSize: "0.8125rem", color: "var(--ink-3)" }}>
+                        This item was deleted.
+                      </span>
                       <button
                         onClick={() =>
                           update(restoreItem(s, item.id), "Item restored")
@@ -281,85 +305,97 @@ export function Questions({ s, update }: Props) {
                       >
                         Restore item
                       </button>
-                    </>
+                    </div>
                   ) : accepted ? (
-                    <strong
-                      tabIndex={-1}
-                      ref={(node) => {
-                        if (node && document.activeElement === document.body)
-                          node.focus();
-                      }}
-                    >
-                      Approved
-                    </strong>
+                    <div style={{ marginTop: 8 }}>
+                      <strong
+                        className="stamp confirmed"
+                        tabIndex={-1}
+                        ref={(node) => {
+                          if (node && document.activeElement === document.body)
+                            node.focus();
+                        }}
+                      >
+                        Approved
+                      </strong>
+                    </div>
                   ) : (
                     <>
                       {item.value && (
-                        <div>
-                          Current · {valueOf(item)}{" "}
-                          {item.label === "decision" && "· Decided by you"}
+                        <div style={{ marginTop: 6, fontSize: "0.8125rem", color: "var(--ink-3)" }}>
+                          Current: {valueOf(item)}{" "}
+                          {item.label === "decision" && "(Decided by you)"}
                           {evidenceLines(item).map((line, i) => (
-                            <blockquote key={i}>{line}</blockquote>
+                            <blockquote className="quote-block" key={i}>
+                              {line}
+                            </blockquote>
                           ))}
                         </div>
                       )}
-                      <button
-                        onClick={() => {
-                          if (
-                            item.evidence &&
-                            !window.confirm(
-                              "Replace the previous answer with this reply?",
-                            )
-                          )
-                            return;
-                          update(
-                            approve(s, item, question, reply, round),
-                            "Answer approved",
-                          );
-                        }}
-                      >
-                        {item.value ? "Use reply" : "Approve answer"}
-                      </button>
-                      {item.value && (
+                      <div className="entry-actions">
                         <button
+                          className="signal"
                           onClick={() => {
-                            setManual({});
-                            setText(
-                              matches
-                                .filter((_, i) => i !== n)
-                                .map((m) => m.raw)
-                                .join(", "),
+                            if (
+                              item.evidence &&
+                              !window.confirm(
+                                "Replace the previous answer with this reply?",
+                              )
+                            )
+                              return;
+                            update(
+                              approve(s, item, question, reply, round),
+                              "Answer approved",
                             );
-                            document.querySelector("textarea")?.focus();
                           }}
                         >
-                          Keep current
+                          {item.value ? "Use reply" : "Approve answer"}
                         </button>
-                      )}
+                        {item.value && (
+                          <button
+                            className="ghost"
+                            onClick={() => {
+                              setManual({});
+                              setText(
+                                matches
+                                  .filter((_, i) => i !== n)
+                                  .map((m) => m.raw)
+                                  .join(", "),
+                              );
+                              document.querySelector("textarea")?.focus();
+                            }}
+                          >
+                            Keep current
+                          </button>
+                        )}
+                      </div>
                     </>
                   )}
                 </article>
               );
             },
           )}
+
+          {history.length > 0 && (
+            <div className="reply-log">
+              <h3>What changed</h3>
+              {history.map(({ question, reply, previous, round: r }, n) => (
+                <div className="reply-match" key={n}>
+                  <div style={{ fontWeight: 600, fontSize: "0.8125rem", color: "var(--ink)" }}>
+                    {r ? "Round " + r : "Before copying"}: {question.text}
+                  </div>
+                  <p style={{ fontSize: "0.8125rem", marginTop: 2 }}>
+                    {previous} to {clientAnswer(reply.answer)}
+                  </p>
+                  <p style={{ fontSize: "0.75rem", color: "var(--ink-3)", marginTop: 2 }}>
+                    Reply: “{reply.replyQuote}”
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
-      {history.length > 0 && (
-        <section>
-          <h2>What changed</h2>
-          {history.map(({ question, reply, previous, round }, n) => (
-            <article key={n}>
-              <b>
-                {round ? "Round " + round : "Before copying"} · {question.text}
-              </b>
-              <p>
-                {previous} → {clientAnswer(reply.answer)}
-              </p>
-              <p>Reply: “{reply.replyQuote}”</p>
-            </article>
-          ))}
-        </section>
-      )}
     </>
   );
 }

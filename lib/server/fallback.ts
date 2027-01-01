@@ -19,7 +19,9 @@ const design =
 const pages =
   /\b(?:(?:\d+|one|single|ek)[- ]page|\d+[- ]pages|landing page)\b/iu;
 const amount =
-  /\b\d+\s+(?:people|persons?|users?|guests?|students?|members?|log|logos?|posters?|banners?|flyers?|reels?|videos?|posts?|images?|photos?|products?|items?|designs?|slides?)\b/iu;
+  /\b\d+\s+(?:(?:instagram|insta|promo|print|a[34]|short|social|custom)\s+){0,2}(?:people|persons?|users?|guests?|students?|members?|log|logos?|posters?|banners?|flyers?|reels?|videos?|posts?|images?|photos?|products?|items?|designs?|slides?)\b/iu;
+const assetShare =
+  /\b(?:i|we)\s+(?:will|'ll|can)\s+(?:share|send|provide|supply|upload|email)\b/i;
 const files =
   /\b(?:png|svg|pdf|jpe?g|psd|figma|editable|source files?|print[- ]ready)\b/iu;
 const attendance = /\b(?:check[- ]?in|rsvp|attendance)\b|उपस्थिति/iu;
@@ -41,8 +43,9 @@ function evidence(text: string, spans: Span[], kind: Kind) {
     if (span.speaker !== "client") continue;
     const sentence = text.slice(span.start, span.end);
     const spanId = span.id;
+    const sharesAssets = assetShare.test(sentence);
     const when = sentence.match(timing) ?? sentence.match(fixedDate);
-    if (when || missingMonth(sentence)) {
+    if ((when || missingMonth(sentence)) && !sharesAssets) {
       const quote =
         when && /^(?:asap|quickly|jaldi|urgent|soon|जल्दी)$/iu.test(when[0])
           ? when[0]
@@ -53,6 +56,15 @@ function evidence(text: string, spans: Span[], kind: Kind) {
         topic: "Deadline",
         decision: "deadline",
         section: "dates",
+      });
+    }
+    if (sharesAssets) {
+      data.unclear.push({
+        spanId,
+        quote: sentence,
+        topic: "Content and who provides it",
+        decision: "content",
+        section: "responsibilities",
       });
     }
     // Copy details the client wrote. They stay unclear until someone confirms.

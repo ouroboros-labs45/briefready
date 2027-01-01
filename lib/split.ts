@@ -1,10 +1,12 @@
 import type { Span } from "./contract";
 
 const stamp =
-  /^(?:\[\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]\s*|\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s+-\s*)/iu;
-const name = /^([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._'’+-]{0,48}):\s*/u;
-const client = /^(client|customer|buyer|ग्राहक)$/iu;
-const builder = /^(me|you|builder|freelancer|developer|designer|मैं)$/iu;
+  /^(?:\[\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]\s*|\[\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]\s*|\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s+-\s*)/iu;
+const name = /^([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._'’+()-]{0,48}):\s*/u;
+const client =
+  /^(?:client|customer|buyer|ग्राहक)$|\(\s*(?:client|customer|buyer|ग्राहक)\s*\)$/iu;
+const builder =
+  /^(?:me|you|builder|freelancer|developer|designer|मैं)$|\(\s*(?:me|you|builder|freelancer|dev|developer|designer|मैं)\s*\)$/iu;
 const unknown = /^(?:unknown(?: sender)?|anonymous|deleted user|system)$/iu;
 const heading =
   /^(?:target|format|output|tone|size|dimensions?|channel|platform|summary|background|context|details?|description|purpose|theme|tagline|title|event|venue|topic|task|project name|client name|quantity|usage|printing?|duration|length|music|inspiration|must haves?|nice to haves?|exclusions?|priority|status|important|example|links?|budget|deadline|timeline|launch|delivery|pages?|sections?|features?|scope|subject|re|from|to|cc|style|colou?rs?|content|goals?|objective|overview|about|domain|hosting|project|business|company|brand|audience|services?|references?|languages?|design|notes?|ps|price|cost|time|date|requirements?|deliverables?|(?:we |i )?needs?|(?:we |i )?wants?|payment|logo|website|site|app|location|address|phone|email|contact|thanks|regards|https?)$/i;
