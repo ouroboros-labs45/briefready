@@ -70,6 +70,14 @@ function Start({
   const [error, setError] = useState("");
   async function submit() {
     const text = hide ? mask(input) : input;
+    // The selected sender travels in a separate field. A phone-number
+    // sender must never bypass masking or change who counts as the client.
+    if (hide && JSON.stringify(speakers(text)) !== JSON.stringify(names)) {
+      setError(
+        "Masking changes the chat names. Replace phone numbers in sender names with initials first.",
+      );
+      return;
+    }
     setInput(text);
     setSlow(false);
     setLoading(true);
@@ -413,6 +421,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
     setReset((n) => n + 1);
   }
   function open(next: State) {
+    if (s && dirtyEditor() && !confirmLeave()) return;
     if (!s) position.current = visit("Review");
     else replaceTab("Review");
     if (next.review.source === "fallback") setDraft(next.review.text);
@@ -423,6 +432,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
     update(next, "");
   }
   function back() {
+    if (dirtyEditor() && !confirmLeave()) return;
     replaceTab("Start");
     setState(undefined);
     setUndo(undefined);

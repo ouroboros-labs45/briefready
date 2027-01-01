@@ -3,7 +3,7 @@ import type { Reading } from "./read";
 import { baselines, extras, kindOf, table, type Decisions } from "./rank";
 import { detailsMatch } from "./details";
 import { fixedDate, missingMonth } from "./dates";
-import { negative, qualify } from "./qualifiers";
+import { attributed, negative, qualify } from "./qualifiers";
 import { correctedBy, namedScope, sameExclusion } from "./claims";
 import {
   listedSize,
@@ -46,6 +46,11 @@ function locate(
   )
     return;
   // Map the normalised range back to UTF-16 offsets, including whole whitespace runs.
+  if (source.length === raw.length) {
+    const start = span.start + index;
+    const end = start + needle.length;
+    return { start, end, spanId: span.id, text: text.slice(start, end) };
+  }
   const units = [...raw.matchAll(/\s+|[^\s]/g)];
   const start = span.start + units[index].index;
   const last = units[index + needle.length - 1];
@@ -134,6 +139,12 @@ export function check(
     if (
       (day && !missingMonth(quote.text)) ||
       (missingMonth(quote.text) && !missingMonth(sentence))
+    )
+      quote = locate(text, byId.get(e.spanId), sentence)!;
+    if (
+      !claim &&
+      attributed.test(sentence) &&
+      (!decision || decision === "features" || decision === "deliverable")
     )
       quote = locate(text, byId.get(e.spanId), sentence)!;
     const proposed = claim;
@@ -252,14 +263,17 @@ export function check(
   for (const fact of data.facts) add(fact, fact.claim);
   // One sentence offered as evidence for many open decisions is evidence for
   // none of them. Those decisions are simply missing.
-  const sharing = (entry: Reading["unclear"][number]) =>
-    new Set(
-      data.unclear
-        .filter((u) => u.spanId === entry.spanId && u.quote === entry.quote)
-        .map((u) => u.decision),
-    ).size;
+  const shared = new Map<string, Set<string>>();
+  const evidenceKey = (e: Reading["unclear"][number]) =>
+    JSON.stringify([e.spanId, e.quote]);
+  for (const entry of data.unclear) {
+    const key = evidenceKey(entry);
+    const set = shared.get(key) ?? new Set<string>();
+    set.add(entry.decision);
+    shared.set(key, set);
+  }
   for (const unclear of data.unclear) {
-    if (sharing(unclear) >= 3) {
+    if (shared.get(evidenceKey(unclear))!.size >= 3) {
       drop("shared");
       continue;
     }
@@ -288,7 +302,11 @@ export function check(
     for (const span of spans) {
       if (span.speaker !== "client") continue;
       const sentence = text.slice(span.start, span.end);
+      // locate resolves the first occurrence of each literal in a sentence.
+      const words = new Set<string>();
       for (const match of sentence.matchAll(cues)) {
+        if (words.has(match[0])) continue;
+        words.add(match[0]);
         const quote = match[0];
         const time = /^(?:quickly|asap|jaldi|urgent|soon|जल्दी)$/iu.test(quote);
         if (

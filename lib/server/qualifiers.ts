@@ -9,7 +9,7 @@ export const reply = (text: string) =>
     "",
   );
 // A suggestion reported by the client is not a request from the client.
-const attributed =
+export const attributed =
   /\b(?:(?:my|our|the)\s+(?:[a-z]+\s+){1,3}|(?:he|she|they)\s+)(?:thinks?|suggests?|suggested|recommends?|recommended|wants?|wanted|proposed|would like|says? we should)\b/i;
 const tentative =
   /\b(?:maybe|perhaps|possibly|probably|might|not sure|unsure|thinking (?:of|about)|shayad)\b|शायद|पहले.*सोचा/iu;

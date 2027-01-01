@@ -55,6 +55,7 @@ export function groups(s: State, checklist = false) {
 }
 function checklistGroup(i: Item) {
   if (openConflict(i)) return "Limits and dates";
+  if (i.evidence && i.value === "Leave it out") return "Not included";
   // A quote can hold more than its point, so read it only while the point is open.
   // A feature that lets people cancel is work to deliver, not cancelled work.
   const text = (

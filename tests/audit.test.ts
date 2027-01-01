@@ -125,3 +125,94 @@ it("copies the exact evidence but withholds an unapproved interpretation", () =>
     expect(text).not.toContain("Works on phones");
   }
 });
+
+it("rejects cross-site posts before asking a model", async () => {
+  const { POST } = await import("../app/api/review/route");
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const req = new Request("http://localhost/api/review", {
+    method: "POST",
+    headers: { "sec-fetch-site": "cross-site" },
+    body: JSON.stringify({ text: "A logo" }),
+  });
+  expect((await POST(req)).status).toBe(403);
+  expect(fetch).not.toHaveBeenCalled();
+});
+it("keeps long messages usable while preserving exact vague words", async () => {
+  const { mask } = await import("../lib/input");
+  const text = "modern ".repeat(2100) + "t".repeat(5200);
+  expect(mask(text)).toBe(text);
+  expect(fallback(text).vague.map((v) => v.quote.text)).toEqual(["modern"]);
+});
+it("leaves generated prices and delivery estimates out of options and readings", async () => {
+  vi.stubEnv("GEMINI_API_KEY", "fake");
+  vi.stubEnv("ADAPTION_API_KEY", "");
+  const response = (v: unknown) =>
+    Response.json({
+      candidates: [{ content: { parts: [{ text: JSON.stringify(v) }] } }],
+    });
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(
+        response({ ...empty, facts: [fact("Design a logo")] }),
+      )
+      .mockResolvedValueOnce(
+        response({
+          checks: [],
+          readings: [
+            { id: "deadline", floor: "Within 2 days", ceiling: "One week" },
+          ],
+          questions: [
+            {
+              id: "deadline",
+              question: "When should we start?",
+              choices: ["After ten thousand rupees", "After a deposit"],
+            },
+          ],
+        }),
+      ),
+  );
+  const result = await review("Design a logo");
+  expect(result.source).toBe("model");
+  expect(result.items.find((i) => i.id === "deadline")?.readings).toBeNull();
+  expect(result.questions.find((q) => q.itemId === "deadline")?.text).toBe(
+    "When do you need the work?",
+  );
+});
+
+it("asks whether a reported idea belongs in scope without assuming it does", async () => {
+  const { questions } = await import("../lib/server/rank");
+  const text = "My sister thinks we should add a blog.";
+  const keys = new Map<string, string>();
+  const result = check(
+    text,
+    split(text).spans,
+    {
+      ...empty,
+      website: true,
+      unclear: [{ ...fact("a blog"), decision: "features" }],
+    },
+    undefined,
+    keys,
+  );
+  const q = questions(
+    result.items,
+    keys,
+    "website",
+    new Map([
+      [
+        "features",
+        { question: "What goes on the blog?", choices: ["News", "Events"] },
+      ],
+    ]),
+  ).find((q) => q.itemId === "features")!;
+  expect(q.text).toContain("Should we include this suggestion?");
+  expect(q.text).toContain(text);
+  expect(q.options.map((o) => o.text)).toEqual([
+    "Include it",
+    "Leave it out",
+    "Something else / not sure",
+  ]);
+});

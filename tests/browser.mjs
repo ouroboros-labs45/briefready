@@ -872,6 +872,42 @@ try {
     await fixture(p, true);
     assert.equal(await p.getByText("Review ready").count(), 0);
   });
+  await test("Message end and source focus", async () => {
+    const p = await page();
+    try {
+      await fixture(p);
+      const panel = p.locator(".message");
+      await panel.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await p.locator(".scroll-cue").waitFor({ state: "hidden" });
+      await item(p, "site").locator(".topic").click();
+      await panel.locator("mark.active [role=button]:focus").first().waitFor();
+      await p.locator(".scroll-cue").waitFor();
+    } finally {
+      await p.close();
+    }
+  });
+  await test("Masked sender stays private", async () => {
+    const p = await page();
+    try {
+      let sent = false;
+      await p.route("**/api/review", (route) => {
+        sent = true;
+        return route.abort();
+      });
+      await p.goto(url);
+      await p
+        .getByLabel("Client message")
+        .fill("9876543210: Need a logo.\nAsha: Sure.");
+      await p.getByRole("radio", { name: "9876543210" }).check();
+      await click(p, "Review request");
+      await p.getByText(/Masking changes the chat names/).waitFor();
+      assert.equal(sent, false);
+    } finally {
+      await p.close();
+    }
+  });
   await review("copied questions and empty list", async (p) => {
     await click(p, "Questions");
     await copy(p, "Questions");

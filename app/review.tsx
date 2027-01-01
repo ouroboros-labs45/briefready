@@ -1,4 +1,4 @@
-import { useState, useMemo, type ComponentProps } from "react";
+import { useState, useMemo, useCallback, type ComponentProps } from "react";
 import { Section } from "@/lib/contract";
 import {
   items,
@@ -151,6 +151,7 @@ function Editor({
         type="button"
         onClick={() => {
           close();
+          if (suggestion) return;
           requestAnimationFrame(
             () =>
               document
@@ -428,19 +429,32 @@ export function ReviewScreen({ s, update }: Props) {
   const list = items(s);
   const [comparison, setComparison] = useState("");
   const ranked = s.questions.map((q) => q.itemId);
+  const priority = (item: Item) =>
+    ranked.includes(item.id) ? ranked.indexOf(item.id) : ranked.length;
   const options = list
     .filter(
       (i) => !i.value && s.review.items.find((r) => r.id === i.id)?.readings,
     )
-    .sort(
-      (a, b) =>
-        (ranked.includes(a.id) ? ranked.indexOf(a.id) : Infinity) -
-        (ranked.includes(b.id) ? ranked.indexOf(b.id) : Infinity),
-    );
+    .sort((a, b) => priority(a) - priority(b));
   const current = options.find((i) => i.id === comparison) ?? options[0];
   const warning = list.find(openConflict);
   const pending = unchecked(s);
   const [scroll, setScroll] = useState(false);
+  const observeMessage = useCallback((node: HTMLDetailsElement | null) => {
+    if (!node) return;
+    const measure = () =>
+      setScroll(
+        node.open && node.scrollHeight > node.scrollTop + node.clientHeight + 2,
+      );
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    for (const child of node.children) observer.observe(child);
+    node.addEventListener("scroll", measure);
+    return () => {
+      observer.disconnect();
+      node.removeEventListener("scroll", measure);
+    };
+  }, []);
   const [sentence, setSentence] = useState("");
   const [word, setWord] = useState<number>();
   const [position, setPosition] = useState({ left: 0, top: 0 });
@@ -455,9 +469,11 @@ export function ReviewScreen({ s, update }: Props) {
       requestAnimationFrame(() => {
         const panel = document.querySelector<HTMLDetailsElement>(".message");
         if (panel) panel.open = true;
-        document
-          .querySelector<HTMLElement>(".message mark.active")
-          ?.scrollIntoView({ block: "nearest" });
+        const evidence = document.querySelector<HTMLElement>(
+          ".message mark.active [role=button]",
+        );
+        evidence?.focus({ preventScroll: true });
+        evidence?.scrollIntoView({ block: "nearest" });
       });
   }
   return (
@@ -503,19 +519,7 @@ export function ReviewScreen({ s, update }: Props) {
       </div>
       <div className="split workspace">
         <aside>
-          <details
-            open
-            className="message paper"
-            ref={(node) => {
-              if (node) setScroll(node.scrollHeight > node.clientHeight + 2);
-            }}
-            onScroll={(e) => {
-              const node = e.currentTarget;
-              setScroll(
-                node.scrollHeight > node.scrollTop + node.clientHeight + 2,
-              );
-            }}
-          >
+          <details open className="message paper" ref={observeMessage}>
             <summary>
               Client message{" "}
               {scroll && <span className="scroll-cue">Scroll for more</span>}

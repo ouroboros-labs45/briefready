@@ -97,8 +97,7 @@ function evidence(text: string, spans: Span[], kind: Kind) {
         section: "features",
       });
     }
-    for (const match of sentence.matchAll(vagueWords)) {
-      const quote = match[0];
+    for (const quote of new Set(sentence.match(vagueWords) ?? [])) {
       const decision = timing.test(quote) ? "deadline" : "style";
       data.vague.push({ spanId, quote, topic: decision, decision });
       if (decision === "style")

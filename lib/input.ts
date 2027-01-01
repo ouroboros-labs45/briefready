@@ -1,6 +1,9 @@
 export function mask(text: string) {
   return text
-    .replace(/[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,}/gu, "[email]")
+    .replace(
+      /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,}/gu,
+      "[email]",
+    )
     .replace(
       /(?:\+[ \t]*)?(?:[(\[]\s*)?\d(?:[ \t()[\]-]*\d){9,}(?:[)\]])?/g,
       (candidate, offset, source: string) => {
