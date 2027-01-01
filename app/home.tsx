@@ -539,7 +539,8 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
               <section>
                 <p role="alert">
                   Our AI isn’t available right now. We marked vague words and
-                  listed common questions. Nothing is confirmed yet.
+                  listed common questions. Nothing is confirmed yet. Try again
+                  shortly.
                 </p>
                 <div className="actions">
                   <button onClick={back}>Try again</button>
@@ -626,7 +627,12 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
               </label>
             )}
             {tab === "Review" ? (
-              <ReviewScreen key={reset} s={s} update={update} />
+              <ReviewScreen
+                navigate={navigate}
+                key={reset}
+                s={s}
+                update={update}
+              />
             ) : tab === "Questions" ? (
               <Questions key={reset} s={s} update={update} />
             ) : (

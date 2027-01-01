@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback, type ComponentProps } from "react";
 import { Section } from "@/lib/contract";
 import {
   items,
+  questions,
   approveAll,
   unchecked,
   status,
@@ -48,7 +49,13 @@ function Editor({
   item,
   close,
   suggestion,
-}: Props & { item: Item; close: () => void; suggestion?: string }) {
+  canDelete,
+}: Props & {
+  item: Item;
+  close: () => void;
+  suggestion?: string;
+  canDelete?: boolean;
+}) {
   const [label, setLabel] = useState<Item["label"]>(
     suggestion ? "decision" : item.label,
   );
@@ -165,6 +172,23 @@ function Editor({
       >
         Cancel
       </button>
+      {canDelete && (
+        <button
+          type="button"
+          className="delete"
+          onClick={() => {
+            if (document.querySelector(".readings form")) {
+              document
+                .querySelector<HTMLInputElement>(".readings form input")
+                ?.focus();
+              return;
+            }
+            update(remove(s, item.id), "Item deleted");
+          }}
+        >
+          Delete
+        </button>
+      )}
     </form>
   );
 }
@@ -176,12 +200,14 @@ function Entry({
   selected,
   select,
   compare,
+  afterApproval,
 }: Props & {
   item: Item;
   review: boolean;
   selected: boolean;
   select: () => void;
   compare?: () => void;
+  afterApproval?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
 
@@ -192,7 +218,20 @@ function Entry({
       <div className="row entry-title">
         <div className="entry-name">
           {review && item.quotes.length ? (
-            <button aria-pressed={selected} onClick={select} className="topic">
+            <button
+              aria-pressed={selected}
+              title="Show in client message"
+              onClick={select}
+              className="topic"
+            >
+              {item.topic}
+            </button>
+          ) : compare ? (
+            <button
+              className="topic gap-link"
+              aria-label={"Compare readings for " + item.topic}
+              onClick={compare}
+            >
               {item.topic}
             </button>
           ) : (
@@ -213,7 +252,7 @@ function Entry({
           </span>
         </div>
         <div className="entry-tools">
-          {review && !editing && (
+          {review && openConflict(item) && !editing && (
             <button
               className="delete"
               onClick={() => {
@@ -228,7 +267,13 @@ function Entry({
             </button>
           )}
           <button
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              const other = document.querySelector<HTMLInputElement>(
+                ".readings form input",
+              );
+              if (other) return other.focus();
+              setEditing(true);
+            }}
             disabled={editing}
             aria-expanded={editing}
           >
@@ -261,19 +306,21 @@ function Entry({
           <button
             className="approve"
             onClick={(e) => {
-              e.currentTarget
-                .closest("article")
-                ?.querySelector<HTMLElement>(
-                  ".topic, .entry-tools button:last-child",
-                )
-                ?.focus();
+              if (!afterApproval)
+                e.currentTarget
+                  .closest("article")
+                  ?.querySelector<HTMLElement>(
+                    ".topic, .entry-tools button:last-child",
+                  )
+                  ?.focus();
               update(save(s, { ...item, approved: true }), "Approved");
+              afterApproval?.();
             }}
           >
             Approve
           </button>
         )}
-        {!editing && compare && (
+        {!editing && compare && item.quotes.length > 0 && (
           <button className="compare" onClick={compare}>
             Compare readings
           </button>
@@ -284,6 +331,7 @@ function Entry({
           s={s}
           update={update}
           item={item}
+          canDelete={review && !openConflict(item)}
           close={() => setEditing(false)}
         />
       )}
@@ -357,16 +405,13 @@ function Comparison({
   s,
   update,
   options,
-  current,
-  choose,
-}: Props & {
-  options: Item[];
-  current: Item;
-  choose: (id: string) => void;
-}) {
+  active,
+}: Props & { options: Item[]; active: string }) {
   const [choice, setChoice] = useState<{ id: string; value: string }>();
-  const suggestion = choice?.id === current.id ? choice.value : undefined;
-  const readings = s.review.items.find((i) => i.id === current.id)!.readings!;
+  const [expanded, setExpanded] = useState(false);
+  const showAll =
+    expanded ||
+    options.slice(3).some((i) => i.id === active || i.id === choice?.id);
   return (
     <section className="readings" aria-labelledby="comparison-title">
       <div className="row">
@@ -375,54 +420,94 @@ function Comparison({
         </h2>
         <small>{suggestionLabel(s.review.source)} only</small>
       </div>
-      <select
-        aria-label="Compare an open point"
-        value={current.id}
-        disabled={!!suggestion}
-        onChange={(e) => choose(e.target.value)}
-      >
-        {options.map((i) => (
-          <option key={i.id} value={i.id}>
-            {i.topic} · {itemLabel(i)}
-            {i.quotes[0] && " [" + i.quotes[0].spanId + "]"}
-          </option>
-        ))}
-      </select>
-      {suggestion ? (
-        <Editor
-          item={current}
-          suggestion={suggestion}
-          s={s}
-          update={update}
-          close={() => {
-            setChoice(undefined);
-            document.getElementById("comparison-title")?.focus();
-          }}
-        />
-      ) : (
-        <div className="pair">
-          {(["floor", "ceiling"] as const).map((key) => {
-            const name = key === "floor" ? "Lean" : "Ambitious";
-            return (
-              <section key={key}>
-                <b>{name}</b>
-                <p>{readings[key]}</p>
-                <button
-                  onClick={() =>
-                    setChoice({ id: current.id, value: readings[key] })
-                  }
-                >
-                  Use {name}
-                </button>
-              </section>
-            );
-          })}
-        </div>
+      <p>Choose a reading to edit it as your decision.</p>
+      <div className="pair">
+        <h3>Lean</h3>
+        <h3>Ambitious</h3>
+        {options.map((item, n) => {
+          const readings = s.review.items.find(
+            (i) => i.id === item.id,
+          )!.readings!;
+          const words =
+            item.quotes
+              .filter((q) => q.text.length < 40)
+              .map((q) => "“" + q.text + "”")
+              .join(", ") || item.topic;
+          return (
+            <div
+              className={
+                "range" +
+                (n >= 3 && !showAll ? " secondary" : "") +
+                (active === item.id ? " current" : "")
+              }
+              id={"range-" + item.id}
+              role="group"
+              aria-label={item.topic}
+              key={item.id}
+            >
+              {(["floor", "ceiling"] as const).map((key) => {
+                const name = key === "floor" ? "Lean" : "Ambitious";
+                return (
+                  <button
+                    key={key}
+                    aria-label={
+                      "Use " +
+                      name +
+                      " for " +
+                      item.topic +
+                      ": " +
+                      readings[key]
+                    }
+                    disabled={!!choice}
+                    onClick={() => {
+                      const editor = document.querySelector<HTMLInputElement>(
+                        ".decisions form input",
+                      );
+                      if (editor) return editor.focus();
+                      setChoice({ id: item.id, value: readings[key] });
+                    }}
+                  >
+                    <b>{words}</b>
+                    {readings[key]}
+                  </button>
+                );
+              })}
+              {choice?.id === item.id && (
+                <Editor
+                  item={item}
+                  suggestion={choice.value}
+                  s={s}
+                  update={update}
+                  close={() => {
+                    setChoice(undefined);
+                    requestAnimationFrame(() =>
+                      (
+                        document
+                          .getElementById("range-" + item.id)
+                          ?.querySelector("button") ??
+                        document.getElementById("comparison-title")
+                      )?.focus(),
+                    );
+                  }}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {options.length > 3 && !showAll && (
+        <button className="more-readings" onClick={() => setExpanded(true)}>
+          Compare {options.length - 3} more
+        </button>
       )}
     </section>
   );
 }
-export function ReviewScreen({ s, update }: Props) {
+export function ReviewScreen({
+  s,
+  update,
+  navigate,
+}: Props & { navigate: (tab: string) => void }) {
   const [selected, setSelected] = useState("");
   const [adding, setAdding] = useState(false);
   const message = useMemo(() => lines(s), [s]);
@@ -436,10 +521,18 @@ export function ReviewScreen({ s, update }: Props) {
       (i) => !i.value && s.review.items.find((r) => r.id === i.id)?.readings,
     )
     .sort((a, b) => priority(a) - priority(b));
-  const current = options.find((i) => i.id === comparison) ?? options[0];
+
   const warning = list.find(openConflict);
   const pending = unchecked(s);
   const [scroll, setScroll] = useState(false);
+  const pin = useCallback((node: HTMLElement | null) => {
+    if (!node) return;
+    const observer = new ResizeObserver(() =>
+      node.style.setProperty("--height", node.offsetHeight + "px"),
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   const observeMessage = useCallback((node: HTMLDetailsElement | null) => {
     if (!node) return;
     const measure = () =>
@@ -458,6 +551,32 @@ export function ReviewScreen({ s, update }: Props) {
   const [sentence, setSentence] = useState("");
   const [word, setWord] = useState<number>();
   const [position, setPosition] = useState({ left: 0, top: 0 });
+  function continueReview(remaining: Item[]) {
+    const next = remaining[0];
+    setSelected(next?.id ?? "");
+    requestAnimationFrame(() => {
+      const target = next
+        ? document
+            .getElementById("entry-" + next.id)
+            ?.querySelector<HTMLButtonElement>(".approve")
+        : document.querySelector<HTMLButtonElement>(".next-step button");
+      target?.focus({ preventScroll: true });
+      target
+        ?.closest("article,.next-step")
+        ?.scrollIntoView({ block: "nearest" });
+      if (next && window.matchMedia("(min-width: 761px)").matches) {
+        const mark = document.querySelector<HTMLElement>(
+          ".message mark.active",
+        );
+        const panel = document.querySelector<HTMLElement>(".message");
+        if (mark && panel)
+          panel.scrollTop +=
+            mark.getBoundingClientRect().top -
+            panel.getBoundingClientRect().top -
+            panel.clientHeight / 2;
+      }
+    });
+  }
   function select(id: string, fromText: boolean) {
     setSelected(id);
     if (fromText)
@@ -472,8 +591,13 @@ export function ReviewScreen({ s, update }: Props) {
         const evidence = document.querySelector<HTMLElement>(
           ".message mark.active [role=button]",
         );
-        evidence?.focus({ preventScroll: true });
-        evidence?.scrollIntoView({ block: "nearest" });
+        const target =
+          evidence ??
+          document.getElementById(
+            "source-" + list.find((i) => i.id === id)?.quotes[0]?.spanId,
+          );
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: "nearest" });
       });
   }
   return (
@@ -518,14 +642,14 @@ export function ReviewScreen({ s, update }: Props) {
         </div>
       </div>
       <div className="split workspace">
-        <aside>
+        <aside ref={pin}>
           <details open className="message paper" ref={observeMessage}>
             <summary>
               Client message{" "}
               {scroll && <span className="scroll-cue">Scroll for more</span>}
             </summary>
             <small>
-              Choose a number to add a sentence. Dashed words may be vague.
+              Numbers show linked points. Dashed words may be vague.
             </small>
             {message
               .filter((line) => line.parts.length)
@@ -542,7 +666,8 @@ export function ReviewScreen({ s, update }: Props) {
                     <b>
                       {span.speaker === "client" ? (
                         <button
-                          aria-pressed={sentence === span.id}
+                          id={"source-" + span.id}
+                          aria-expanded={sentence === span.id}
                           onClick={() =>
                             setSentence(sentence === span.id ? "" : span.id)
                           }
@@ -618,6 +743,15 @@ export function ReviewScreen({ s, update }: Props) {
                   })}
                   {span && sentence === span.id && (
                     <div className="sentence-action">
+                      {list
+                        .filter((i) =>
+                          i.quotes.some((q) => q.spanId === span.id),
+                        )
+                        .map((i) => (
+                          <button key={i.id} onClick={() => select(i.id, true)}>
+                            {i.topic} →
+                          </button>
+                        ))}
                       <button
                         onClick={() => {
                           const next = addSentence(
@@ -661,13 +795,12 @@ export function ReviewScreen({ s, update }: Props) {
               </button>
             </div>
           </details>
-          {current && (
+          {options.length > 0 && (
             <Comparison
               s={s}
               update={update}
               options={options}
-              current={current}
-              choose={setComparison}
+              active={comparison}
             />
           )}
         </aside>
@@ -690,6 +823,23 @@ export function ReviewScreen({ s, update }: Props) {
               separately.
             </p>
           )}
+          {!pending.length && (
+            <div className="row next-step">
+              <b>
+                {questions(s).length
+                  ? "Ready to ask the client?"
+                  : "Ready to check the brief?"}
+              </b>
+              <button
+                className="primary"
+                onClick={() =>
+                  navigate(questions(s).length ? "Questions" : "Brief")
+                }
+              >
+                {questions(s).length ? "See questions" : "Open brief"}
+              </button>
+            </div>
+          )}
           {pending.length > 0 && (
             <div className="row pending" id="pending-review" tabIndex={-1}>
               <b>Needs your OK · {pending.length}</b>
@@ -697,7 +847,7 @@ export function ReviewScreen({ s, update }: Props) {
                 disabled={pending.every((i) => !status(s, i).bulk)}
                 onClick={() => {
                   update(approveAll(s), "Checked items approved");
-                  document.querySelector<HTMLElement>(".topic")?.focus();
+                  continueReview(pending.filter((i) => !status(s, i).bulk));
                 }}
               >
                 Approve all
@@ -727,6 +877,9 @@ export function ReviewScreen({ s, update }: Props) {
                       s={s}
                       update={update}
                       review
+                      afterApproval={() =>
+                        continueReview(pending.filter((i) => i.id !== item.id))
+                      }
                       selected={selected === item.id}
                       select={() => select(item.id, false)}
                       compare={
@@ -740,9 +893,12 @@ export function ReviewScreen({ s, update }: Props) {
                               }
                               setComparison(item.id);
                               requestAnimationFrame(() => {
-                                const heading =
-                                  document.getElementById("comparison-title");
-                                heading?.focus({ preventScroll: true });
+                                const heading = document.getElementById(
+                                  "range-" + item.id,
+                                );
+                                heading
+                                  ?.querySelector("button")
+                                  ?.focus({ preventScroll: true });
                                 heading?.scrollIntoView({ block: "nearest" });
                               });
                             }

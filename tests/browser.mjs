@@ -714,6 +714,7 @@ try {
       )
       .waitFor();
     await click(p, "Review");
+    await edit(p, "goal");
     await item(p, "goal").getByText("Delete").click();
     await click(p, "Questions");
     await click(p, "Restore item");
@@ -752,6 +753,7 @@ try {
     const other = await page(390, p.context());
     await other.goto(url);
     await item(other, "pages").waitFor();
+    await edit(p, "pages");
     await item(p, "pages").getByText("Delete").click();
     await item(other, "pages").waitFor({ state: "detached" });
     await item(other, "phones").getByText("Approve", { exact: true }).click();
@@ -779,6 +781,7 @@ try {
     await p.close();
   });
   await review(8, async (p) => {
+    await edit(p, "pages");
     await item(p, "pages").getByText("Delete").click();
     await click(p, "Brief");
     assert.equal(await button(p, "Undo").count(), 0);
@@ -926,16 +929,40 @@ try {
     for (let n = 0; n < 3; n++) await click(p, "Remove");
     assert.ok(await button(p, "Copy questions").isDisabled());
   });
+  await review("sentence links and continuous approval", async (p) => {
+    await click(p, "S1");
+    const related = p.locator(".sentence-action");
+    await related.getByText("Deadline").click();
+    await item(p, "deadline").locator(".topic:focus").waitFor();
+    await item(p, "phones").locator(".topic").click();
+    assert.equal(
+      await p.locator(".message mark.active [role=button]:focus").textContent(),
+      "work on phones",
+    );
+    await item(p, "project").locator(".approve").press("Enter");
+    await item(p, "phones").locator(".approve:focus").waitFor();
+    await p.keyboard.press("Enter");
+    await p.locator(".next-step button:focus").waitFor();
+    await p.keyboard.press("Enter");
+    await button(p, "Copy questions").waitFor();
+  });
   await review("comparison and decision", async (p) => {
-    const choice = p.getByLabel("Compare an open point");
-    assert.equal(await choice.inputValue(), "goal");
+    const ranges = p.locator(".range:visible");
+    assert.equal(await ranges.count(), 3);
+    assert.equal(await ranges.first().getAttribute("id"), "range-goal");
     await p.getByText("0 of 2 confirmed").waitFor();
-    const lean = await button(p, "Use Lean").boundingBox();
-    const ambitious = await button(p, "Use Ambitious").boundingBox();
+    const lean = await ranges.first().locator("button").first().boundingBox();
+    const ambitious = await ranges
+      .first()
+      .locator("button")
+      .last()
+      .boundingBox();
     assert.ok(lean.x < ambitious.x && Math.abs(lean.y - ambitious.y) < 2);
     await item(p, "style").getByText("Compare readings").click();
-    assert.equal(await choice.inputValue(), "style");
-    await click(p, "Use Ambitious");
+    await p.locator("#range-style.current button:focus").waitFor();
+    await p
+      .getByRole("button", { name: /Use Ambitious for Visual style/ })
+      .click();
     assert.equal(
       await p.getByLabel("Label", { exact: true }).inputValue(),
       "decision",
