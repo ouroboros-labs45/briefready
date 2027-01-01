@@ -1,5 +1,6 @@
 import type { Span } from "../contract";
 import { quantities, quantityOf, translated } from "./details";
+import { fixedDate } from "./dates";
 import { negative, reply } from "./qualifiers";
 
 const filler = new Set(
@@ -108,4 +109,50 @@ export function correctedBy(
       [...quantities(later)].some((v) => !values.has(v))
     );
   });
+}
+
+/** Repeated explicit totals can disagree even if a reader only returns one.
+ * Keep milestones and per-piece prices separate from project-wide limits. */
+export function competingAnswers(text: string, spans: Span[]) {
+  const groups = new Map<string, Map<string, string>>();
+  for (const span of spans) {
+    if (span.speaker !== "client") continue;
+    const line = text
+      .slice(span.start, span.end)
+      .toLowerCase()
+      .replace(/[.!।]+$/u, "")
+      .trim();
+    if (
+      line.length > 100 ||
+      /[?;]|\b(?:per|each|for|from|or|if|maybe|plus|and)\b/i.test(line)
+    )
+      continue;
+    const heading = line.match(
+      /^(?:(?:our|my|the|total) )?(budget|deadline|due date|pages|बजट|डेडलाइन)(?=\s|[:=–-])\s*(?:is\b|[:=–-])?\s*/u,
+    );
+    if (!heading) continue;
+    const key = /deadline|due date|डेडलाइन/u.test(heading[1])
+      ? "deadline"
+      : heading[1] === "pages"
+        ? "pages"
+        : "budget";
+    const value = line.slice(heading[0].length);
+    const numbers = quantities(value.replace(/(\d)\s*k\b/g, "$1 thousand"));
+    const date = value.match(fixedDate)?.[0];
+    const answer =
+      key === "deadline"
+        ? date
+        : numbers.size === 1
+          ? [...numbers][0]
+          : undefined;
+    if (!answer) continue;
+    const group = groups.get(key) ?? new Map<string, string>();
+    group.set(span.id, answer);
+    groups.set(key, group);
+  }
+  const disputed = new Map<string, string>();
+  for (const [key, group] of groups)
+    if (new Set(group.values()).size > 1)
+      for (const id of group.keys()) disputed.set(id, key);
+  return disputed;
 }

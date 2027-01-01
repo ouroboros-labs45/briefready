@@ -137,10 +137,6 @@ export function qualify(
       end: offset + clause.length,
       text: clause,
     },
-    valid:
-      !open &&
-      !swapped &&
-      (!neg || negative.test(claim)) &&
-      (!condition || conditional.test(claim)),
+    valid: !open && !swapped && (!neg || negative.test(claim)) && !condition,
   };
 }

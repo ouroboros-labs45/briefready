@@ -1,7 +1,7 @@
 import type { Review, Quote } from "../contract";
 import { quantities, translated } from "./details";
 import { negative } from "./qualifiers";
-import type { Decisions } from "./rank";
+import { isDisputed, type Decisions } from "./rank";
 import { fixedDate } from "./dates";
 
 const uncertain =
@@ -191,6 +191,8 @@ export function conflict(review: Review, keys: Decisions) {
   if (said.some((s) => negative.test(s) && thing.test(s))) return;
 
   for (const key of ["deadline", "budget"]) {
+    if (review.items.some((i) => keys.get(i.id) === key && isDisputed(i)))
+      continue;
     // A later date or a bigger amount also stated makes the small one partial.
     const stated = review.items
       .filter((i) => keys.get(i.id) === key)

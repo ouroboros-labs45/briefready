@@ -3,6 +3,7 @@ import type { Review } from "../contract";
 import { ask } from "./model";
 import {
   baselines,
+  isDisputed,
   table,
   questions,
   rank,
@@ -89,6 +90,7 @@ export async function second(
     const pair = readings.get(item.id);
     if (
       item.label !== "confirmed" &&
+      !isDisputed(item) &&
       pair &&
       pair.floor.toLowerCase() !== pair.ceiling.toLowerCase() &&
       !estimate.test(pair.floor + " " + pair.ceiling) &&
