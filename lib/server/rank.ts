@@ -1,6 +1,6 @@
 import type { BriefItem, Question, Section } from "../contract";
 import { negative } from "./qualifiers";
-import { fixedDate } from "./dates";
+import { fixedDate, missingMonth } from "./dates";
 
 // Rough counts of dependent decisions and relative effort (1–3).
 // Ties retain table order. Each question asks for one decision.
@@ -324,6 +324,11 @@ export function kindOf(text: string, website = false): Kind {
 export function rank(items: BriefItem[], decisions: Decisions) {
   const seen = new Set<string>();
   const score = (item: BriefItem) => {
+    if (
+      decisions.get(item.id) === "deadline" &&
+      item.quotes.some((q) => missingMonth(q.text))
+    )
+      return 16;
     const row = table[decisions.get(item.id) ?? ""];
     return row ? row[2] * row[3] : 1;
   };
@@ -370,6 +375,12 @@ export function readingsFor(item: BriefItem, decisions: Decisions, kind: Kind) {
 
 export function template(item: BriefItem, decisions: Decisions, kind: Kind) {
   const key = decisions.get(item.id) ?? "";
+  if (key === "deadline" && item.quotes.some((q) => missingMonth(q.text)))
+    return {
+      text: "Which month is the deadline in?",
+      choices: ["This month", "Next month"],
+      why: table.deadline[7],
+    };
   if (given(item, key))
     return {
       text: `You wrote “${item.quotes[0].text.replace(/[.\s]+$/, "")}”. ${followUps[key][0]}`,
@@ -410,7 +421,13 @@ export function questions(
     const row = template(item, decisions, kind);
     const draft = drafts.get(item.id);
     const key = draft?.question.toLowerCase();
-    const useDraft = !!key && !used.has(key);
+    const useDraft =
+      !!key &&
+      !used.has(key) &&
+      !(
+        decisions.get(item.id) === "deadline" &&
+        item.quotes.some((q) => missingMonth(q.text))
+      );
     const text = useDraft ? draft!.question : row.text;
     const choices = useDraft ? draft!.choices : row.choices;
     used.add(text.toLowerCase());

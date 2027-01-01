@@ -2,9 +2,10 @@ import type { BriefItem, Quote, Review, Span } from "../contract";
 import type { Reading } from "./read";
 import { baselines, extras, kindOf, table, type Decisions } from "./rank";
 import { detailsMatch } from "./details";
-import { fixedDate } from "./dates";
-import { qualify } from "./qualifiers";
+import { fixedDate, missingMonth } from "./dates";
+import { negative, qualify } from "./qualifiers";
 import { correctedBy, namedScope, sameExclusion } from "./claims";
+import { covers, retire, withdrawals } from "./scope";
 
 export const vagueWords =
   /(\b(?:modern|simple|premium|quickly|asap|jaldi|ach+h?a|badhiya|user[- ]friendly|professional|fast|beautiful|nice|clean|sleek|urgent|soon|easy|cheap|affordable|attractive|basic|best|stylish|classy|jaldi se|accha)\b|जल्दी|अच्छा|बढ़िया|सुंदर)/giu;
@@ -76,6 +77,7 @@ export function check(
   data: Reading,
   drop: (code: string) => void = () => {},
   keys: Decisions = new Map(),
+  source: Review["source"] = "model",
 ): Review {
   const byId = new Map(spans.map((s) => [s.id, s]));
   const items = new Map<string, BriefItem>();
@@ -89,19 +91,45 @@ export function check(
   ]);
   const extractedVague = [...data.vague];
   const materials = new Set<string>();
+  const removed = withdrawals(text, spans);
   const add = (
     e: Reading["facts"][number] | Reading["unclear"][number],
     claim: string | null,
   ) => {
     let decision = Object.hasOwn(table, e.decision) ? e.decision : "";
-    if (!decision && claim && fixedDate.test(claim) && due.test(claim))
-      decision = "deadline";
-    if (decision) relevant.add(decision);
     let quote = locate(text, byId.get(e.spanId), e.quote);
     if (!quote) {
       drop("quote");
       return;
     }
+    const sentence = text.slice(
+      byId.get(e.spanId)!.start,
+      byId.get(e.spanId)!.end,
+    );
+    const day =
+      missingMonth(sentence) &&
+      /\p{N}/u.test(quote.text) &&
+      (decision === "deadline" ||
+        due.test(claim ?? "") ||
+        missingMonth(quote.text));
+    if (!decision && /\bbudget\b/i.test(claim ?? "")) decision = "budget";
+    if (
+      removed.some(
+        (r) =>
+          r.spanId === e.spanId &&
+          r.quote.includes(quote!.text) &&
+          (!claim || negative.test(claim)),
+      )
+    )
+      decision = "exclusions";
+    if (day || (!decision && claim && fixedDate.test(claim) && due.test(claim)))
+      decision = "deadline";
+    if (decision) relevant.add(decision);
+    if (
+      (day && !missingMonth(quote.text)) ||
+      (missingMonth(quote.text) && !missingMonth(sentence))
+    )
+      quote = locate(text, byId.get(e.spanId), sentence)!;
     const proposed = claim;
     let correction: Quote | undefined;
     if (claim) {
@@ -118,7 +146,7 @@ export function check(
       }
       const qualified = qualify(text, byId.get(quote.spanId)!, quote, claim);
       quote = qualified.quote;
-      if (!qualified.valid || !supported(claim, quote.text)) {
+      if (day || !qualified.valid || !supported(claim, quote.text)) {
         claim = null;
         drop("claim");
       } else {
@@ -184,8 +212,42 @@ export function check(
     keys.set(item.id, decision);
     if (decision && !decisions.has(decision)) decisions.set(decision, item);
   };
-  for (const fact of data.facts) add(fact, fact.claim);
-  for (const unclear of data.unclear) add(unclear, null);
+  for (const entry of [...data.facts, ...data.unclear]) {
+    if (!locate(text, byId.get(entry.spanId), entry.quote)) {
+      drop("quote");
+      continue;
+    }
+    for (const current of retire(entry, removed, spans, text)) {
+      const claim = "claim" in current ? current.claim : null;
+      if (
+        removed.some(
+          (r) =>
+            r.spanId === current.spanId &&
+            r.quote.includes(current.quote) &&
+            current.quote.includes(r.word),
+        ) &&
+        (!claim || !negative.test(claim))
+      )
+        continue;
+      add(current, claim);
+    }
+  }
+  for (const { spanId, quote, word } of removed) {
+    if (
+      [...items.values()].some((i) =>
+        i.quotes.some((q) => q.spanId === spanId && q.text.includes(word)),
+      )
+    )
+      continue;
+    const exclusion = {
+      spanId,
+      quote,
+      topic: "Not included",
+      decision: "exclusions",
+      section: "features" as const,
+    };
+    add(exclusion, source === "model" ? "No " + word : null);
+  }
   // A later settled answer replaces an earlier open one, such as 5 pages, then 3.
   for (const [key, item] of items) {
     const decision = keys.get(item.id)!;
@@ -225,7 +287,10 @@ export function check(
   )
     relevant.add("copy");
   const missing: BriefItem[] = [...relevant]
-    .filter((id) => !decisions.has(id))
+    .filter(
+      (id) =>
+        !decisions.has(id) && ![...items.values()].some((i) => covers(i, id)),
+    )
     .map((id) => {
       keys.set(id, id);
       return {
@@ -248,7 +313,7 @@ export function check(
   const all = [...items.values(), ...ordered];
   const review: Review = {
     version: 1,
-    source: "model",
+    source,
     text,
     spans,
     items: all,

@@ -9,7 +9,7 @@ import {
 } from "./rank";
 import type { Review, Span } from "../contract";
 import type { Reading } from "./read";
-import { fixedDate, timing } from "./dates";
+import { fixedDate, timing, missingMonth } from "./dates";
 import { negative } from "./qualifiers";
 
 const money =
@@ -42,10 +42,11 @@ function evidence(text: string, spans: Span[], kind: Kind) {
     const sentence = text.slice(span.start, span.end);
     const spanId = span.id;
     const when = sentence.match(timing) ?? sentence.match(fixedDate);
-    if (when) {
-      const quote = /^(?:asap|quickly|jaldi|urgent|soon|जल्दी)$/iu.test(when[0])
-        ? when[0]
-        : sentence;
+    if (when || missingMonth(sentence)) {
+      const quote =
+        when && /^(?:asap|quickly|jaldi|urgent|soon|जल्दी)$/iu.test(when[0])
+          ? when[0]
+          : sentence;
       data.unclear.push({
         spanId,
         quote,
@@ -127,8 +128,8 @@ export function fallback(
     evidence(text, spans, kind),
     undefined,
     keys,
+    "fallback",
   );
-  review.source = "fallback";
   for (const item of review.items) {
     item.readings = readingsFor(item, keys, kind);
   }

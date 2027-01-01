@@ -48,6 +48,9 @@ const numbers: Record<string, number> = {
   pachaas: 50,
   dhai: 2.5,
   dedh: 1.5,
+  sava: 1.25,
+  sawa: 1.25,
+  सवा: 1.25,
   एक: 1,
   दो: 2,
   तीन: 3,
@@ -107,11 +110,13 @@ export function quantities(text: string) {
   const result = new Set<string>();
   let current: number | undefined;
   let total = 0;
+  let fraction = 0;
   function flush() {
     if (current !== undefined || total)
       result.add(String(total + (current ?? 0)));
     current = undefined;
     total = 0;
+    fraction = 0;
   }
   for (const match of text.matchAll(tokens)) {
     const word = match[0]
@@ -125,8 +130,19 @@ export function quantities(text: string) {
       !auxiliary && Object.hasOwn(numbers, word)
         ? numbers[word]
         : Number(word.replaceAll(",", ""));
-    if (Object.hasOwn(scale, word)) {
-      const value = (current ?? 1) * scale[word];
+    if (
+      /^(?:paune|paunay|पौने|saadhe|sadhe|साढ़े|साढे|sava|sawa|सवा)$/u.test(word)
+    ) {
+      flush();
+      fraction = /^(?:paune|paunay|पौने)$/u.test(word)
+        ? -0.25
+        : /^(?:sava|sawa|सवा)$/u.test(word)
+          ? 0.25
+          : 0.5;
+    } else if (Object.hasOwn(scale, word)) {
+      const value =
+        (current ?? (fraction < 0 ? 2 : 1) + fraction) * scale[word];
+      fraction = 0;
       if (scale[word] === 100) current = value;
       else {
         total += value;
@@ -138,7 +154,8 @@ export function quantities(text: string) {
         !(current >= 20 && current % 10 === 0 && amount < 10)
       )
         flush();
-      current = (current ?? 0) + amount;
+      current = (current ?? 0) + amount + fraction;
+      fraction = 0;
     } else {
       flush();
       if (/^\d/u.test(word)) result.add(word);
@@ -173,7 +190,14 @@ export const translated =
 
 export function detailsMatch(claimed: string, quoted: string) {
   const claim = money(claimed);
-  const quote = money(quoted);
+  let quote = money(quoted).replace(/\binsta\b/gi, "Instagram");
+  if (
+    /\b(?:lakh[s]?|crores?|hazaa?r)\b|लाख|करोड़|हज़ार|हजार/iu.test(quoted) &&
+    !/\b(?:usd|inr|dollars?|euros?)\b|\p{Sc}/iu.test(quote)
+  )
+    quote += " inr";
+  if (/\bkal\b.{0,40}\b(?:bhej|de|kar|do)(?:u|oo|e|a|i)\w*\b/i.test(quoted))
+    quote += " tomorrow";
   const source = quote.toLowerCase();
   const english = !translated.test(quoted);
   const values = quantities(quote);

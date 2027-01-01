@@ -20,8 +20,46 @@ export function split(text: string) {
   // Two distinct prefixes can delimit a conversation even with unlabelled
   // continuation lines. An email heading alone is insufficient.
   const lines = text.split(/\r\n|\n|\r/);
+  // Filter before counting names. A forwarded sender must never take over
+  // the speaker of the client's next continuation line.
+  const ignored = new Set<number>();
+  let forwarded = false;
+  let signature = false;
+  for (const [index, line] of lines.entries()) {
+    const value = line.trim();
+    if (/^[-_]*\s*(?:end of |end )?forwarded message\s*[-_:]*$/i.test(value)) {
+      forwarded = !forwarded;
+      ignored.add(index);
+    } else if (forwarded || value.startsWith(">")) {
+      ignored.add(index);
+    } else if (
+      /^(?:--|(?:best |kind |warm )?regards|sincerely|cheers|thanks(?: and regards)?|धन्यवाद)[,.!]?$/iu.test(
+        value,
+      )
+    ) {
+      signature = true;
+      ignored.add(index);
+    } else if (
+      /^(?:(?:best |kind |warm )?regards|sincerely|cheers|thanks(?: and regards)?|धन्यवाद),\s*[\p{L}\p{M}.'’ -]+$/iu.test(
+        value,
+      )
+    ) {
+      ignored.add(index);
+    } else if (signature && value) {
+      if (
+        /^[\p{L}\p{M}.'’ -]+$/u.test(value) &&
+        value.split(/\s+/).length <= 4 &&
+        !/^(?:need|want|please|make|build|design|send|add|create|deliver|include|we|i|also|no|only)\b|चाहिए|chahiye/i.test(
+          value,
+        )
+      )
+        ignored.add(index);
+      signature = false;
+    }
+  }
   const prefixes = new Set<string>();
-  for (const line of lines) {
+  const own = lines.filter((_, index) => !ignored.has(index));
+  for (const line of own) {
     const part = line.trimStart();
     const found = part.replace(stamp, "").match(name)?.[1].trim();
     if (found && (stamp.test(part) || !heading.test(found)))
@@ -30,20 +68,21 @@ export function split(text: string) {
   // An email with a subject line uses "Name:" as a heading, unless a name
   // repeats the way people do in a chat.
   if (
-    /^\s*(?:subject|विषय)\s*:/imu.test(text) &&
-    !lines.some((line) => stamp.test(line.trimStart())) &&
+    /^\s*(?:subject|विषय)\s*:/imu.test(own.join("\n")) &&
+    !own.some((line) => stamp.test(line.trimStart())) &&
     [...prefixes].every(
       (p) =>
-        lines.filter((line) => line.trimStart().match(name)?.[1].trim() === p)
+        own.filter((line) => line.trimStart().match(name)?.[1].trim() === p)
           .length === 1,
     )
   )
     prefixes.clear();
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const start = offset;
     offset +=
       line.length + (text.startsWith("\r\n", offset + line.length) ? 2 : 1);
     let part = line.trimStart();
+    if (ignored.has(index)) continue;
     const date = part.match(stamp);
     if (date) part = part.slice(date[0].length);
     const prefix = part.match(name);

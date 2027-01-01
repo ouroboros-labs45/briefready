@@ -1,7 +1,15 @@
 import { z } from "zod";
 import type { Review } from "../contract";
 import { ask } from "./model";
-import { questions, rank, type Decisions, type Kind } from "./rank";
+import {
+  baselines,
+  table,
+  questions,
+  rank,
+  type Decisions,
+  type Kind,
+} from "./rank";
+import { covers, withdrawals } from "./scope";
 
 const line = z.string().trim().min(1).max(240);
 const response = z.object({
@@ -59,6 +67,7 @@ export async function second(
   const checks = unique(result.checks);
   const readings = unique(result.readings);
   const drafts = unique(result.questions);
+  const excluded = withdrawals(review.text, review.spans);
   for (const item of review.items) {
     if (item.label === "confirmed") {
       const verdict = checks.get(item.id)?.support;
@@ -89,6 +98,9 @@ export async function second(
   for (const [id, draft] of drafts) {
     const values = [draft.question, ...draft.choices].join(" ");
     if (
+      excluded.some(({ word }) =>
+        values.toLowerCase().includes(word.toLowerCase()),
+      ) ||
       (keys.get(id) === "style" && /\bpages?\b/i.test(values)) ||
       !draft.question.endsWith("?") ||
       draft.question.split("?").length !== 2 ||
@@ -99,6 +111,25 @@ export async function second(
         draft.choices.length
     )
       drafts.delete(id);
+  }
+  // The second pass may reject the only claim that answered a different key.
+  for (const id of ["deliverable", "size"]) {
+    if (
+      !baselines[kind].includes(id) ||
+      review.items.some((i) => keys.get(i.id) === id || covers(i, id))
+    )
+      continue;
+    keys.set(id, id);
+    review.items.push({
+      id,
+      section: table[id][0],
+      topic: table[id][1],
+      claim: null,
+      label: "missing",
+      quotes: [],
+      readings: null,
+      support: "unchecked",
+    });
   }
   review.questions = questions(review.items, keys, kind, drafts);
 }

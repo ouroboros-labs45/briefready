@@ -32,6 +32,8 @@ export function sameExclusion(claim: string, quoted: string) {
 
 // Work a client must name before it can count as a fact.
 const scope: [RegExp, RegExp][] = [
+  [/\breels?\b/i, /reel/i],
+  [/\bposts?\b/i, /post/i],
   [/\bcheckout\b/i, /checkout|cart|buy|pay|order|sell/i],
   [/\bpayments?\b/i, /pay|checkout|upi|razorpay|stripe/i],
   [/\b(?:bookings?|appointments?)\b/i, /book|appointment|reserv|slot/i],
@@ -44,6 +46,12 @@ const scope: [RegExp, RegExp][] = [
 ];
 /** Claims from Hindi and Hinglish quotes rely on the second check, since the words differ. */
 export function namedScope(claim: string, quote: string) {
+  if (
+    /\binsta(?:gram)?\b/i.test(quote) &&
+    /\breels?\b/i.test(claim) &&
+    !/\breels?\b/i.test(quote)
+  )
+    return false;
   return (
     translated.test(quote) ||
     scope.every(([term, source]) => !term.test(claim) || source.test(quote))
