@@ -41,9 +41,19 @@ export function unclearReason(item: Item) {
     return "The client is still considering this.";
   if (words.some((text) => /\b(?:or|ya)\b| या /iu.test(text)))
     return "The client mentions alternatives.";
-  if (words.every((text) => /^(?:quickly|asap|jaldi|soon|urgent|जल्दी)$/iu.test(text)))
+  if (
+    words.every((text) =>
+      /^(?:quickly|asap|jaldi|soon|urgent|जल्दी)$/iu.test(text),
+    )
+  )
     return "These words give no date.";
-  if (words.every((text) => /^(?:modern|simple|premium|professional|clean|stylish|sleek|classy|सुंदर)$/iu.test(text)))
+  if (
+    words.every((text) =>
+      /^(?:modern|simple|premium|professional|clean|stylish|sleek|classy|सुंदर)$/iu.test(
+        text,
+      ),
+    )
+  )
     return "These words could describe different styles.";
   return "The wording leaves the decision open.";
 }
@@ -58,6 +68,24 @@ export function valueOf(item: Item) {
   const first = item.quotes.map((q) => "“" + q.text + "”").join(", ");
   return (first && "Client wrote: " + first + " · ") + clientAnswer(item.value);
 }
+/** Use the order of the questions, then remaining open points in the brief.
+ * A removed question does not settle the point it referred to. */
+export function beforeQuote(s: State) {
+  const open = items(s).filter(
+    (i) => i.label === "missing" || i.label === "unclear",
+  );
+  const ordered = s.questions.map((q) =>
+    open.find((item) => item.id === q.itemId),
+  );
+  const topics = new Set<string>();
+  for (const item of [...ordered, ...open]) {
+    if (!item) continue;
+    topics.add(item.topic);
+    if (topics.size === 2) break;
+  }
+  return [...topics];
+}
+
 export function groups(s: State, checklist = false) {
   const list = items(s);
   const sections = checklist

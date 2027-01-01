@@ -1231,6 +1231,13 @@ form .delete {
 .brief {
   position: relative;
 }
+.before-quote {
+  padding: 0.5rem 0 0.8rem;
+  border-bottom: 1px solid var(--ink);
+}
+.before-quote strong {
+  color: var(--red);
+}
 .brief::before {
   content: "";
   position: absolute;
@@ -1382,6 +1389,7 @@ form .delete {
   .history-link,
   .next-step,
   .print-row,
+  .before-quote,
   .unclear-reason,
   .readings,
   [role="status"],

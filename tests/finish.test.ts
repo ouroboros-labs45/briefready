@@ -1,7 +1,13 @@
 import { expect, it, vi } from "vitest";
-import { unclearReason } from "../lib/output";
+import { beforeQuote, unclearReason } from "../lib/output";
 import { sample } from "../lib/sample";
-import { items, start } from "../lib/state";
+import { change, items, remove, start } from "../lib/state";
+import { readingGuard } from "../lib/server/readings";
+import { split } from "../lib/split";
+import type { Review } from "../lib/contract";
+import { second } from "../lib/server/second";
+import * as model from "../lib/server/model";
+import { mergeRepeatedCounts } from "../lib/server/claims";
 
 const bakery = items(start(sample));
 it.each([
@@ -25,10 +31,6 @@ it("gives reasons only for unclear items", () => {
     "These words give no date.",
   ]);
 });
-
-import { readingGuard } from "../lib/server/readings";
-import { split } from "../lib/split";
-import type { Review } from "../lib/contract";
 
 function scope(text: string, claims: string[]) {
   const review: Review = {
@@ -70,9 +72,6 @@ it("keeps client exclusions out of comparisons, even when no fact was extracted"
   expect(fits("Gallery", "goal")).toBe(true);
 });
 
-import { second } from "../lib/server/second";
-import * as model from "../lib/server/model";
-
 it.each([
   ["Simple informational site", "Class booking and a gallery", false],
   ["Class booking", "A photo gallery", false],
@@ -110,7 +109,6 @@ it.each([
   }
 });
 
-import { mergeRepeatedCounts } from "../lib/server/claims";
 function repeated(text: string, detail: string, count: string) {
   const spans = split(text).spans;
   return {
@@ -153,4 +151,20 @@ it("keeps separately quoted counts and different amounts apart", () => {
     mergeRepeatedCounts(review);
     expect(review.items).toHaveLength(2);
   }
+});
+
+it("shows the first open topics, following the question order and edits", () => {
+  const initial = start(sample);
+  expect(beforeQuote(initial)).toEqual(["Main goal", "Deadline"]);
+  const goal = bakery.find((i) => i.id === "goal")!;
+  const settled = change(initial, goal, "decision", goal.topic, "A menu", "")!;
+  expect(beforeQuote(remove(settled, "deadline"))).toEqual([
+    "Who provides text, logo and photos",
+    "Visual style",
+  ]);
+  const closed = {
+    ...initial,
+    deleted: bakery.filter((i) => !i.value).map((i) => i.id),
+  };
+  expect(beforeQuote(closed)).toEqual([]);
 });

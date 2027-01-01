@@ -15,6 +15,7 @@ import {
   type Item,
 } from "@/lib/state";
 import {
+  beforeQuote,
   labels,
   itemLabel,
   unclearReason,
@@ -357,8 +358,14 @@ export function Brief({
   navigate,
 }: Props & { checklist: boolean; navigate: (tab: string) => void }) {
   const open = questions(s).length;
+  const topics = checklist ? [] : beforeQuote(s);
   return (
     <section className={"brief paper " + (checklist ? "checklist" : "")}>
+      {topics.length > 0 && (
+        <p className="before-quote">
+          <strong>Settle before quoting</strong> · {topics.join(" · ")}
+        </p>
+      )}
       {groups(s, checklist).map((g) => (
         <div key={g.title}>
           <h2>{g.title}</h2>
