@@ -2,6 +2,8 @@
 
 **No quote, no fact.** Paste a client's message and get an editable brief, a deliverables checklist and 3 to 5 questions to send back. Every point is marked Confirmed, Unclear or Missing, and every confirmed point shows the client's exact words.
 
+Live: https://briefready-ten-blond.vercel.app (no login)
+
 Built for the final round of BuildWithBold India 2026 (31 Dec 2026 to 2 Jan 2027).
 
 ## Run it
