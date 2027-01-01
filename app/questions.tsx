@@ -200,19 +200,21 @@ export function Questions({
         </a>
       </div>
       {!!list.length && (
-        <section className="paper link-preview" aria-labelledby="link-preview-title">
-          <h3 id="link-preview-title">What the client link holds</h3>
-          <ol>
-            {list.map((q) => (
-              <li key={q.id}>
-                {q.text}
-                <span className="link-choices">
-                  {q.options.map((o) => `${o.id}. ${o.text}`).join(" · ")}
-                </span>
-              </li>
-            ))}
-          </ol>
-          <p>Anyone with this link can read these questions.</p>
+        <section className="paper link-preview">
+          <details>
+            <summary>See what the client gets</summary>
+            <h3 id="link-preview-title">What the client link holds</h3>
+            <ol>
+              {list.map((q) => (
+                <li key={q.id}>
+                  {q.text}
+                  <span className="link-choices">
+                    {q.options.map((o) => `${o.id}. ${o.text}`).join(" · ")}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </details>
           {!linkFits(list) && (
             <p className="open">
               This list is too long for a link. Use “Copy questions” instead.

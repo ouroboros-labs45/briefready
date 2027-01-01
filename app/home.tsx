@@ -630,6 +630,11 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                     ))}
                   </select>
                   {tab === "Questions" && (
+                    <p className="link-note">
+                      Anyone with this link can read these questions.
+                    </p>
+                  )}
+                  {tab === "Questions" && (
                     <button
                       onClick={() => void clipboard(undefined, true)}
                       disabled={
