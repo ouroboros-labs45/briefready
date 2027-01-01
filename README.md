@@ -48,7 +48,6 @@ flowchart LR
   M[Code lists what nobody mentioned] --> Q
 ```
 
-
 1. Code splits the message into numbered spans with UTF-16 offsets. A client selected by name takes precedence. The AI model reads the message as data, identifies an ambiguous speaker when possible and proposes facts, vague words and relevant decisions.
 2. Code verifies exact client quotes, checks quantities and qualifiers, and adds open decisions for the kind of work. The model reviews each claim against its quotes and the full client sentences, then suggests readings and questions.
 3. Code ranks distinct decisions by impact and effort, adds the open choice and validates the review with `lib/contract.ts`. You decide what to accept.
@@ -66,16 +65,16 @@ Use `--file /tmp/cases.json` to add cases stored outside the checkout. The JSON 
 
 ## Where things are
 
-| Path | Job |
-| --- | --- |
-| `lib/contract.ts` | The rules a review must meet. A quote that is not in the client's words fails here. |
-| `lib/split.ts` | Sentences, chat speakers, email headings |
-| `lib/server/check.ts`, `claims.ts`, `details.ts`, `qualifiers.ts` | Checks on every proposed fact |
-| `lib/server/read.ts`, `second.ts`, `model.ts` | The two AI stages, and switching between services |
-| `lib/server/rank.ts`, `fallback.ts` | Open decisions, question order, reviews without AI |
-| `lib/state.ts`, `lib/output.ts`, `app/` | Approval, reply rounds, copied text, screens |
-| `lib/link.ts`, `app/answer/`, `lib/later.ts` | Client answer link, comparing a later message |
-| `tests/` | Unit tests and browser walks |
+| Path                                                              | Job                                                                                 |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `lib/contract.ts`                                                 | The rules a review must meet. A quote that is not in the client's words fails here. |
+| `lib/split.ts`                                                    | Sentences, chat speakers, email headings                                            |
+| `lib/server/check.ts`, `claims.ts`, `details.ts`, `qualifiers.ts` | Checks on every proposed fact                                                       |
+| `lib/server/read.ts`, `second.ts`, `model.ts`                     | The two AI stages, and switching between services                                   |
+| `lib/server/rank.ts`, `fallback.ts`                               | Open decisions, question order, reviews without AI                                  |
+| `lib/state.ts`, `lib/output.ts`, `app/`                           | Approval, reply rounds, copied text, screens                                        |
+| `lib/link.ts`, `app/answer/`, `lib/later.ts`                      | Client answer link, comparing a later message                                       |
+| `tests/`                                                          | Unit tests and browser walks                                                        |
 
 ## Privacy
 
@@ -89,6 +88,7 @@ Browser tests cover screen sizes from 360 to 1280 pixels, focus and labels. Stat
 
 ## Known limits
 
+- Clear facts can stay Unclear, most often in Hindi and Hinglish and when the client changes the plan. See the scores below.
 - "Compare a later request" matches words in code, without AI. It marks possible changes and additions, leaves the rest as "Check manually", and can miss a change said in other words.
 - Lean and Ambitious rows that drop a stated need or add excluded work are removed by code. The check compares words, so it can also remove a fair suggestion.
 - About 12 reviews a minute for everyone together, because the AI service allows 25 requests a minute and a review uses two. After that, people get the standard questions.
@@ -110,16 +110,20 @@ On 1 January 2027 we ran 16 messages through Adaption's `qwen4-35b-a3b`, includi
 
 ### Messages the code had not seen
 
-An AI agent that never opened this code wrote two sets of 20 made-up client messages, each with the facts a careful reader should find. Labels were locked before each run. Each message ran once. Our lead AI agent compared the answers with the labels, so no person has scored them yet.
+An AI agent that never opened this code wrote three sets of 20 made-up client messages, each with the facts a careful reader should find. Labels were locked before each run. Each message ran once. Our lead AI agent compared the answers with the labels, so no person has scored them yet.
 
-| | Set 1, first version | Set 2, after fixes |
-| --- | --- | --- |
-| Got an AI review | 20 of 20 | 20 of 20 |
-| Expected facts marked Confirmed | 46 of 56, 2 more in part | 54 of 64, 4 more in part |
-| Confirmed points that were wrong | 7 of 79 | 3 of 76 |
-| Median time | 4.0 s | 3.7 s |
+|                                  | Set 1, first version     | Set 2, after fixes       | Set 3, this version      |
+| -------------------------------- | ------------------------ | ------------------------ | ------------------------ |
+| Got an AI review                 | 20 of 20                 | 20 of 20                 | 20 of 20                 |
+| Expected facts marked Confirmed  | 46 of 56, 2 more in part | 54 of 64, 4 more in part | 58 of 82, 3 more in part |
+| Confirmed points that were wrong | 7 of 79                  | 3 of 76                  | 0 of 79                  |
+| Median time                      | 4.0 s                    | 3.7 s                    | 2.1 s                    |
 
-The sets hold different messages, so the two columns are not a strict before and after. In set 1 most errors were questions read as decisions, such as "Could you do this for 1.5 lakh?". In set 2 the app read "the full video is 1 hour" as a video to make, showed another person's pasted price as a budget point, and took a signature as a fact. We fixed the last two and some clear requests that stayed Unclear, and have not measured a third unseen set. These are not real client messages.
+The sets hold different messages, so the columns are not a strict before and after. In set 1 most errors were questions read as decisions, such as "Could you do this for 1.5 lakh?". In set 2 the app read "the full video is 1 hour" as a video to make, showed another person's pasted price as a budget point, and took a signature as a fact. We fixed the last two and some clear requests that stayed Unclear.
+
+In set 3 nothing wrong was Confirmed, and none of the 22 claims the labels said must never be Confirmed was. But 21 expected facts were not Confirmed, a lower share found than in set 2. In the 10 English messages it found 36 of 43. In the 10 Hindi, Hinglish, Tamil-English and Bengali-English messages it found 22 of 39. The worst was a Hinglish chat where the client changes the plan: 0 of 5. Clear lines such as "actually make it 6 posts" and "har reel tees second ki ho" stayed Unclear, so the user has to settle them by hand. The review code has not changed since this run.
+
+These are not real client messages.
 
 ## Changed since our Round 1 plan
 
