@@ -1,5 +1,4 @@
 import type { BriefItem, Span } from "../contract";
-import type { Reading } from "./read";
 import { quantities } from "./details";
 import { negative, proposal } from "./qualifiers";
 
@@ -32,10 +31,17 @@ const outputs = (text: string) =>
 function counts(text: string) {
   const result = new Set<string>();
   for (const match of text.matchAll(
-    /([\p{L}\p{M}\p{N}]+)[ -]+(?:insta(?:gram)? |social media |product |short |new |custom )?([\p{L}\p{M}]+)/giu,
+    /(?<![\p{L}\p{M}\p{N}])([\p{L}\p{M}\p{N}]+)[ -]+(?:insta(?:gram)? |social media |product |short |new |custom )?([\p{L}\p{M}]+)/giu,
   )) {
     const [, number, noun] = match;
-    if (inputs.test(noun) || !quantities(number).size) continue;
+    if (
+      inputs.test(noun) ||
+      /^(?:actors?|cast|models?|sides?|walls?|floors?|anniversar(?:y|ies))$/i.test(
+        noun,
+      ) ||
+      !quantities(number).size
+    )
+      continue;
     const before = text.slice(0, match.index);
     if (/\b(?:for|from|with|by|of|at|in|on)\s*$/i.test(before)) continue;
     if (outputs(noun).length || action.test(text) || requesting.test(text))
@@ -90,102 +96,98 @@ export function covers(item: BriefItem, decision: string) {
   });
 }
 
+// Only a complete withdrawal of a named object can challenge an earlier
+// request. Modifiers, non-receipt and reference material are separate facts.
 const cancellation =
-  /\b(?:cancel|drop|remove|skip|omit|scrap|no longer need|no need for|no|without|don't want|don't need|leave out|instead of)\s+(?:the |a |an |online )?([\p{L}\p{M}]+)|([\p{L}\p{M}]+)\s+(?:cancel(?:led)?|hata(?:o| do)?|nahi(?:n)?|nhi|mat|नहीं|नही|मत|हटा|रद्द)(?=\s|[,.;।!]|$)/giu;
-const uncertain =
-  /\b(?:maybe|might|perhaps|if|unless|should|could|would|consider|thinking|shayad)\b|शायद|अगर/iu;
+  /^(?:(?:actually|please|now)\s+)*(?:cancel|drop|remove|skip|omit|scrap|do not add|no longer need|no need for|no|without|don't want|don't need|leave out|instead of)\s+(?:the |a |an |online )?([\p{L}\p{M}]+)(?:\s+please)?$/iu;
+const reverse =
+  /^([\p{L}\p{M}]+)\s+(?:cancel(?: karo| kar do|led)?|hata(?:o| do)?|mat lagana|nahi(?:n)?(?: chahiye)?|nhi(?: chahiye)?|नहीं(?: चाहिए)?|नही(?: चाहिए)?|हटा दो|रद्द(?: करो)?)$/iu;
+function target(text: string) {
+  const value = text.trim().replace(/[.!।]+$/u, "");
+  return (value.match(cancellation) ?? value.match(reverse))?.[1];
+}
 
 export function withdrawals(text: string, spans: Span[]) {
-  const removed = new Map<
-    string,
-    { spanId: string; quote: string; word: string }
-  >();
+  const removed = new Map<string, { spanId: string; word: string }>();
   const mentioned = new Set<string>();
   for (const span of spans) {
     if (span.speaker !== "client") continue;
     const sentence = text.slice(span.start, span.end);
-    if (uncertain.test(sentence) || sentence.includes("?")) continue;
-    for (const part of sentence.split(/[,;]/)) {
-      if (proposal(part) || uncertain.test(part)) continue;
-      for (const match of part.matchAll(cancellation)) {
-        const word = match[1] ?? match[2];
-        if (
-          !negative.test(part) &&
-          /^(?:remove|cancel|drop|omit|scrap)\b/i.test(match[0])
-        )
-          continue;
-        if (
-          !outputs(word).length &&
-          !/^(?:checkout|gallery|blog|payment|login|booking|chat|form|dashboard)$/i.test(
-            unit(word),
-          )
-        )
-          continue;
-        if (mentioned.has(unit(word)))
-          removed.set(unit(word), {
-            spanId: span.id,
-            quote: part.trim(),
-            word,
-          });
-      }
-      if (
-        !negative.test(part) &&
-        !/\b(?:cancel|drop|remove|scrap)\b/i.test(part)
+    if (
+      proposal(sentence) ||
+      /\b(?:maybe|might|perhaps|if|unless|consider|thinking|shayad)\b|शायद|अगर/iu.test(
+        sentence,
       )
-        for (const word of outputs(part)) removed.delete(word);
+    )
+      continue;
+    for (const part of sentence.split(
+      /[,;]|\s+and keep\s+|\s+(?=instead of\b)/i,
+    )) {
+      let word = target(part);
+      if (word === "it" && mentioned.size === 1) word = [...mentioned][0];
+      if (word && mentioned.has(unit(word)))
+        removed.set(unit(word), { spanId: span.id, word });
     }
-    for (const word of sentence.match(/[\p{L}\p{M}]+/gu) ?? [])
-      mentioned.add(unit(word));
+    if (
+      !negative.test(sentence) &&
+      (action.test(sentence) ||
+        requesting.test(sentence) ||
+        /^(?:a |an |the )?[\p{L}\p{M}]+[.!।]?$/iu.test(sentence)) &&
+      !/\b(?:reference|old|send|share|provide|supply|attach|received?)\b/i.test(
+        sentence,
+      )
+    ) {
+      for (const word of outputs(sentence)) {
+        mentioned.add(word);
+        removed.delete(word);
+      }
+    }
   }
   return [...removed.values()];
 }
 
-export function retire(
-  entry: Reading["facts"][number] | Reading["unclear"][number],
-  removed: ReturnType<typeof withdrawals>,
-  spans: Span[],
-  text: string,
-) {
-  const at = spans.findIndex((s) => s.id === entry.spanId);
-  if (at < 0) return [];
-  // A past plan followed by an explicit switch isn't an unanswered request.
-  const old = text.slice(spans[at].start, spans[at].end);
+export function broaderExclusion(claim: string, quoted: string) {
+  const word = target(claim);
+  if (!word || !negative.test(quoted)) return false;
   if (
-    /पहले.*सोचा/u.test(old) &&
-    outputs(entry.quote).length &&
-    spans
-      .slice(at + 1)
-      .some(
-        (s) =>
-          s.speaker === "client" &&
-          /अब\s+(?:सिर्फ|केवल|बस).*चाहिए/u.test(text.slice(s.start, s.end)),
-      )
+    /नहीं\s+मिल|नही\s+मिल|\b(?:nahi(?:n)?|nhi)\s+mil|\bnot received\b/iu.test(
+      quoted,
+    )
   )
-    return [];
-  const later = removed.filter(
-    (r) => spans.findIndex((s) => s.id === r.spanId) > at,
+    return true;
+  if (
+    !quoted.toLowerCase().includes(word.toLowerCase()) &&
+    /\p{Script=Devanagari}/u.test(quoted)
+  )
+    return false;
+  // A negative about a modifier or an unavailable asset cannot support
+  // excluding the whole deliverable.
+  return !quoted
+    .split(/[,;]|\s+and keep\s+|\s+(?=instead of\b)/i)
+    .some((part) => {
+      const named = target(part);
+      return named && unit(named) === unit(word);
+    });
+}
+
+export function affectsWork(item: BriefItem, word: string) {
+  if (
+    item.claim &&
+    (negative.test(item.claim) || !outputs(item.claim).includes(unit(word)))
+  )
+    return false;
+  return item.quotes.some(
+    (q) => outputs(q.text).includes(unit(word)) && !negative.test(q.text),
   );
-  if (!later.length || negative.test(entry.quote)) return [entry];
-  const cancelled = (value: string) =>
-    later.some((r) =>
-      (value.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? []).some(
-        (word) => unit(word) === unit(r.word),
-      ),
-    );
-  if (!cancelled(entry.quote)) return [entry];
-  // Retain an independent output with its original count and exact words.
-  const remaining = (value: string) =>
-    value
-      .split(/\s+(?:and|aur|और)\s+|[,;]/iu)
-      .map((part) => part.trim())
-      .filter((part) => !cancelled(part) && outputs(part).length);
-  const kept = remaining(entry.quote);
-  if (!("claim" in entry)) return kept.map((quote) => ({ ...entry, quote }));
-  const claims = remaining(entry.claim);
-  return kept.flatMap((quote) => {
-    const claim = claims.find((part) =>
-      outputs(part).some((word) => outputs(quote).includes(word)),
-    );
-    return claim ? [{ ...entry, quote, claim }] : [];
-  });
+}
+
+export function settlesWork(item: BriefItem, word: string, spanId: string) {
+  return (
+    item.label === "confirmed" &&
+    !!item.claim &&
+    unit(target(item.claim) ?? "") === unit(word) &&
+    item.quotes.some(
+      (q) => q.spanId === spanId && !broaderExclusion(item.claim!, q.text),
+    )
+  );
 }

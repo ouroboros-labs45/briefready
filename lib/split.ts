@@ -10,7 +10,7 @@ const heading =
   /^(?:target|format|output|tone|size|dimensions?|channel|platform|summary|background|context|details?|description|purpose|theme|tagline|title|event|venue|topic|task|project name|client name|quantity|usage|printing?|duration|length|music|inspiration|must haves?|nice to haves?|exclusions?|priority|status|important|example|links?|budget|deadline|timeline|launch|delivery|pages?|sections?|features?|scope|subject|re|from|to|cc|style|colou?rs?|content|goals?|objective|overview|about|domain|hosting|project|business|company|brand|audience|services?|references?|languages?|design|notes?|ps|price|cost|time|date|requirements?|deliverables?|(?:we |i )?needs?|(?:we |i )?wants?|payment|logo|website|site|app|location|address|phone|email|contact|thanks|regards|https?)$/i;
 const bullet = /^(?:[•▪●*–—-]|\d+[.)])\s+/;
 const token =
-  /(?:https?:\/\/|www\.)[^\s]+|(?:\b[\w-]+\.)+[a-z]{2,}(?:\/[^\s]*)?|\b(?:rs|mr|mrs|dr|ms|etc|vs|no|approx|e\.g|i\.e|a\.m|p\.m)\.|\d+\.\d+|[.?!।]+[”"’')\]]*/giu;
+  /(?:https?:\/\/|www\.)[^\s]+|(?:\b[\w-]+\.)+[a-z]{2,}(?:\/[^\s]*)?|\b(?:rs|mr|mrs|dr|ms|etc|vs|no|approx|e\.g|i\.e|a\.m|p\.m)\.|(?<!\d)\d+\.\d+|[.?!।]+[”"’')\]]*/giu;
 
 export function split(text: string) {
   const spans: Span[] = [];
@@ -38,7 +38,9 @@ export function split(text: string) {
   let forwarded = false;
   for (const [index, line] of lines.entries()) {
     const value = content[index].trim();
-    if (marker.test(value)) {
+    if (/^\s*>/.test(line)) {
+      quoted.add(index);
+    } else if (marker.test(value)) {
       forwarded = !forwarded;
       ignored.add(index);
     } else if (/^On .+ wrote:\s*$/i.test(value)) {
@@ -49,18 +51,7 @@ export function split(text: string) {
       /^(?:from|to|subject|date|cc|sent|reply-to):/i.test(value)
     ) {
       ignored.add(index);
-    } else if (
-      forwarded &&
-      /^(?:anyway|as for me|for my (?:own|project)|my request|but i|i actually|what i need)\b/i.test(
-        value,
-      )
-    ) {
-      forwarded = false;
-    } else if (
-      forwarded ||
-      /^\s*>/.test(line) ||
-      content[index] !== line.trimStart()
-    ) {
+    } else if (forwarded || content[index] !== line.trimStart()) {
       quoted.add(index);
     }
   }
@@ -70,23 +61,26 @@ export function split(text: string) {
   const last = tail.at(-1);
   const signoff =
     /^(?:--|(?:best |kind |warm )?regards|sincerely|cheers|thanks(?: and regards)?|धन्यवाद)[,.!]?$/iu;
+  const nameOnly = /^\p{Lu}[\p{L}\p{M}.'’ -]*$/u;
+  const signature = (value: string) => {
+    const words = value.split(/\s+/);
+    return words.length <= 3 && words.every((word) => nameOnly.test(word));
+  };
   if (last !== undefined) {
     const before = tail.at(-2);
     const value = content[last].trim();
+    const comma = value.indexOf(",");
     if (
       signoff.test(value) ||
-      /^(?:(?:best |kind |warm )?regards|sincerely|cheers|thanks(?: and regards)?|धन्यवाद),\s*[\p{L}\p{M}.'’ -]+$/iu.test(
-        value,
-      )
-    )
+      (comma > 0 &&
+        signoff.test(value.slice(0, comma)) &&
+        signature(value.slice(comma + 1).trim()))
+    ) {
       ignored.add(last);
-    else if (
+    } else if (
       before !== undefined &&
       signoff.test(content[before].trim()) &&
-      /^[\p{L}\p{M}.'’ -]+$/u.test(value) &&
-      value.split(/\s+/).length <= 4 &&
-      !work.test(value) &&
-      !/\b(?:and|or|with|for|in|on|to|of|the|a|an|our|my)\b/i.test(value)
+      signature(value)
     ) {
       ignored.add(before);
       ignored.add(last);
@@ -170,6 +164,11 @@ export function split(text: string) {
       }
     }
     add(part.length);
+  }
+  // A header or sign-off alone is still visible, without becoming evidence.
+  if (!spans.length && /[\p{L}\p{N}]/u.test(text)) {
+    spans.push({ id: "S1", start: 0, end: text.length, speaker: "builder" });
+    speakers.set("S1", "?");
   }
   const names = [...new Set(speakers.values())].filter(
     (n) => n && n !== "?" && !builder.test(n) && !client.test(n),

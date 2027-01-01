@@ -1,12 +1,12 @@
 const month = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*";
 const dayOnly =
-  /\b(?:by|before|on|due|deadline)\s*(?:the\s+)?(?:[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?\b(?![/-]\d)|\b(?:[1-9]|[12]\d|3[01])(?:st|nd|rd|th)\b|(?:[0-9०-९]{1,2})\s*(?:taa?ri[kq]h?|तारीख|तारीख़|तारीक|तक|tak\b|ko\b|को)(?=\s|[,.!?।]|$)/iu;
+  /\b(?:by|before|on|due|deadline|deliver(?:y)?|ready|send|launch|finish|submit)\s*:?\s*(?:the\s+)?(?:[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?\b(?=\s*(?:[,.!?।;]|$|(?:of|please|morning|evening|night)\b))|(?<![0-9०-९])(?:[0-9०-९]{1,2})\s*(?:taa?ri[kq]h?|तारीख|तारीख़|तारीक|तक|tak\b|ko\b|को)(?=\s|[,.!?।]|$)/iu;
 export function missingMonth(text: string) {
   return (
     dayOnly.test(text) &&
     !fixedDate.test(text) &&
     !new RegExp(
-      "\\b(?:this month|next month|" +
+      "\\b(?:this month|next month|of " +
         month +
         ")\\b|जनवरी|फरवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर",
       "iu",

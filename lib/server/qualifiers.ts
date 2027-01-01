@@ -24,6 +24,7 @@ const action =
 const hindiRequest =
   /\b(?:bana|design|edit|translate|likh|taiyaar)\s+(?:kar |karna )?(?:sakte|sakti|karoge|doge|dijiye|do|denge|paoge|kar dena)\b|(?:बना|अनुवाद कर|डिज़ाइन कर|लिख|तैयार कर)\s*(?:सकते|सकती|देंगे|दीजिए|दो)/iu;
 const optional = /\b(?:also|extra|additional|as well|too|bhi)\b|भी/iu;
+const alternatives = /\b(?:or|ya)\b|(?<![\p{L}\p{M}])या(?![\p{L}\p{M}])/iu;
 const price =
   /\b(?:budget|cost|price|fee|rate|charge|spend)\b|[\p{Sc}]|\d\s*(?:k|lakh|crore|rupees?)\b/iu;
 const date =
@@ -35,7 +36,7 @@ export function proposal(clause: string, claim = "", decision = "") {
   const question =
     /\?|^\s*(?:kya\b|क्या|(?:can (?:i|we|you|it|they|there|this|that|all|someone|anyone|[a-z]+ be)|could|would|should|do you|does|how|what|which|will you|may i|when (?:can|could|will|is|are)|(?:is|are) (?:that|it|there|you|we))\b)|\b(?:ho (?:payega|paayega|jayega|sakt[ai] hai)|lag sakt[ai] hai|kar (?:sakte ho|paoge))\b|सकत[ेीा] हैं|हो जाएगा/iu;
   if (!question.test(clause)) return false;
-  if (optional.test(clause)) return true;
+  if (optional.test(clause) || alternatives.test(clause)) return true;
   const intro = clause.match(request);
   const rest = intro ? clause.slice(intro[0].length) : "";
   const direct =
@@ -76,7 +77,8 @@ export function qualify(
   let end = cut === -1 ? sentence.length : right + cut;
   const other = sentence.match(contrast);
   if (other && right > other.index!) start = 0;
-  if (conditional.test(after)) end = sentence.length;
+  if (conditional.test(after) || /^\s*[,;]\s*(?:or\b|ya\b|या\s)/iu.test(after))
+    end = sentence.length;
   const whole = sentence.slice(start, end).trim();
   let clause = whole;
   // A whole quote may cover two independent clauses. Only narrow it when
@@ -84,6 +86,7 @@ export function qualify(
   const parts = clause.split(/[,;]|\binstead of\b/i);
   if (
     parts.length === 2 &&
+    !alternatives.test(clause) &&
     !negative.test(claim) &&
     !conditional.test(clause)
   ) {

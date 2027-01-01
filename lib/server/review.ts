@@ -17,10 +17,11 @@ export async function review(
   chat.identify(client);
   let result: Review;
   let website = false;
+  const pending = new Map<string, string>();
   try {
     const data = await read(text, chat, client, attempt);
     website = data.website;
-    result = check(text, chat.spans, data, drop, keys);
+    result = check(text, chat.spans, data, drop, keys, "model", pending);
     if (!result.items.length) throw Error("empty");
   } catch {
     drop("read");
@@ -28,7 +29,7 @@ export async function review(
   }
   const kind = kindOf(clientText(text, chat.spans), website);
   try {
-    await second(result, drop, keys, kind, attempt);
+    await second(result, drop, keys, kind, attempt, pending);
   } catch {
     drop("second");
     for (const item of result.items)

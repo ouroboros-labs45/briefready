@@ -1084,11 +1084,9 @@ it.each([
   ["साढ़े चार करोड़", "45000000"],
 ])("matches %s to the exact amount", (words, amount) => {
   const message = "Budget " + words + " rakha hai";
-  expect(extract(message, message, "Budget ₹" + amount).label).toBe(
-    "confirmed",
-  );
+  expect(extract(message, message, "Budget " + amount).label).toBe("confirmed");
   expect(
-    extract(message, message, "Budget ₹" + (Number(amount) + 1)).label,
+    extract(message, message, "Budget " + (Number(amount) + 1)).label,
   ).toBe("unclear");
 });
 
@@ -1096,7 +1094,7 @@ it.each([
   ["8 insta posts chahiye", "8 Instagram posts"],
   ["Buyers pay at the counter", "Payment at the counter"],
   ["I can share the login", "The client can share login credentials"],
-  ["details kal bhejungi", "The client will send details tomorrow"],
+  ["details kal bhejungi", "The client will send details"],
   ["पहले वीडियो सोचा था। अब सिर्फ पोस्टर चाहिए", "Only a poster"],
   ["orders phone pe aaye, chat mat lagana", "Orders by phone"],
 ])("accepts the current fact in %s", (message, claim) => {
@@ -1225,8 +1223,15 @@ it.each([
         ...fact,
         decision: "deliverable",
         spanId: "S1",
-        quote: original,
-        claim: original,
+        quote: original.includes("3 posters") ? "3 posters" : original,
+        claim: original.includes("3 posters") ? "3 posters" : original,
+      },
+      {
+        ...fact,
+        spanId: "S2",
+        quote: later.split(",")[0],
+        claim: "No " + removed,
+        decision: "exclusions",
       },
     ],
     unclear: [
@@ -1426,6 +1431,13 @@ it("retains the current choice and retires the old one when work is replaced", a
           claim: "Make a banner",
           decision: "deliverable",
         },
+        {
+          ...fact,
+          spanId: "S2",
+          quote: "instead of a flyer",
+          claim: "No flyer",
+          decision: "exclusions",
+        },
       ],
     },
     {
@@ -1606,7 +1618,7 @@ it("does not lose a size decision when the second pass rejects the only evidence
   expect(result.items.find((i) => i.id === "size")?.label).toBe("missing");
 });
 
-it("uses the explicit cancellation even if the model only returned open points", async () => {
+it("keeps an open point when the model returned no exclusion", async () => {
   const message = "Need a poster and reel. Cancel the reel.";
   fake({
     ...data,
@@ -1618,9 +1630,11 @@ it("uses the explicit cancellation even if the model only returned open points",
     ],
   });
   const result = await review(message);
-  expect(result.items.find((i) => i.id === "exclusions")?.claim).toBe(
-    "No reel",
-  );
+  expect(result.items.find((i) => i.id === "deliverable")).toMatchObject({
+    label: "unclear",
+    quotes: [{ spanId: "S1" }, { spanId: "S2" }],
+  });
+  expect(result.items.some((i) => i.claim === "No reel")).toBe(false);
 });
 
 it("does not reopen previous work after an explicit switch in Hindi", async () => {
@@ -1696,7 +1710,7 @@ it("asks which month for a clipped day with no ordinal", async () => {
   );
 });
 
-it("settles a cancellation when the model quotes only the cancelled noun", async () => {
+it("does not invent a cancellation when the model quotes only the cancelled noun", async () => {
   const message = "Design 2 banners and a logo. Cancel the logo.";
   fake({
     ...data,
@@ -1720,15 +1734,13 @@ it("settles a cancellation when the model quotes only the cancelled noun", async
     ],
   });
   const result = await review(message);
-  expect(result.items.find((i) => i.id === "exclusions")?.claim).toBe(
-    "No logo",
-  );
+  expect(result.items.some((i) => i.claim === "No logo")).toBe(false);
   expect(
     result.items.some(
       (i) =>
         i.label === "unclear" && i.quotes.some((q) => q.text.includes("logo")),
     ),
-  ).toBe(false);
+  ).toBe(true);
 });
 
 it("does not cancel work because of a conditional or a question about removing it", () => {
@@ -1750,7 +1762,34 @@ it("keeps every retained output when one is withdrawn", async () => {
     website: false,
     relevant: [],
     facts: [
-      { ...fact, spanId: "S1", quote, claim: quote, decision: "deliverable" },
+      {
+        ...fact,
+        spanId: "S1",
+        quote: "2 flyers",
+        claim: "2 flyers",
+        decision: "deliverable",
+      },
+      {
+        ...fact,
+        spanId: "S1",
+        quote: "a reel",
+        claim: "A reel",
+        decision: "deliverable",
+      },
+      {
+        ...fact,
+        spanId: "S1",
+        quote: "a banner",
+        claim: "A banner",
+        decision: "deliverable",
+      },
+      {
+        ...fact,
+        spanId: "S2",
+        quote: "Drop the banner",
+        claim: "No banner",
+        decision: "exclusions",
+      },
     ],
   });
   const result = await review(quote + ". Drop the banner.");
@@ -1951,7 +1990,7 @@ it.each([
   ],
   [
     "---------- Forwarded message ---------\nFrom: Asha\nBuild a shop\nAnyway I need a menu",
-    "Anyway I need a menu",
+    "Build a shop",
   ],
   ["I need a logo\nOn Tue, Ravi wrote:\n> Need a shop", "I need a logo"],
   ["I need a logo\nThanks\nBlue and gold\nSend PNG files", "Blue and gold"],
@@ -1964,7 +2003,10 @@ it.each([
   expect(lines.join()).not.toMatch(
     /On Tue, Ravi wrote|Forwarded message|From: Asha|Date: Friday|Subject: Web|forwarded email from Asha/i,
   );
-  if (message.includes("Anyway") || message.includes("I need a logo\nOn Tue"))
+  if (
+    message.includes("Anyway I need the website") ||
+    message.includes("I need a logo\nOn Tue")
+  )
     expect(lines.join()).not.toMatch(/brochure|shop/i);
   if (message.includes("Send PNG")) expect(lines).toContain("Send PNG files");
 });
@@ -2439,4 +2481,524 @@ it("keeps the source work when a forwarded note has only a greeting", () => {
   expect(
     split(message).spans.map((s) => message.slice(s.start, s.end)),
   ).toEqual(["Hi there", "Please write 3 captions"]);
+});
+
+it.each([
+  ["Need a logo. No logo animation.", "The client needs a logo"],
+  ["Need a logo. No logo changes after sign-off.", "The client needs a logo"],
+  ["Logo chahiye. Logo nahi mila abhi.", "The client needs a logo"],
+  ["लोगो चाहिए। लोगो नहीं मिला है।", "The client needs a logo"],
+  ["Need a logo. Logo not received yet.", "The client needs a logo"],
+  ["Need a logo. Could you remove the logo please?", "The client needs a logo"],
+  ["Need a logo. No logo on the back.", "The client needs a logo"],
+])("preserves requested work in %s", (message, claim) => {
+  const first = split(message).spans[0];
+  const result = readPoint(
+    message,
+    claim,
+    "deliverable",
+    message.slice(first.start, first.end),
+  );
+  expect(result.items[0].claim).toBe(claim);
+  expect(result.items.some((i) => i.id === "exclusions")).toBe(false);
+});
+
+it.each([
+  ["Need a logo. No logo animation.", "No logo animation", "No logo"],
+  [
+    "Need a logo. No logo changes after sign-off.",
+    "No logo changes after sign-off",
+    "No logo",
+  ],
+  ["Logo chahiye. Logo nahi mila abhi.", "Logo nahi mila abhi", "No logo"],
+  ["लोगो चाहिए। लोगो नहीं मिला है।", "लोगो नहीं मिला है", "No logo"],
+  ["Need a logo. Logo not received yet.", "Logo not received yet", "No logo"],
+])(
+  "rejects a broader exclusion than the client gave in %s",
+  (message, quote, claim) => {
+    expect(
+      readPoint(message, claim, "exclusions", quote, "S2").items[0].label,
+    ).toBe("unclear");
+  },
+);
+
+it("keeps the exact narrower exclusion", () => {
+  const message = "Need a logo. No logo animation.";
+  expect(
+    readPoint(
+      message,
+      "No logo animation",
+      "exclusions",
+      "No logo animation",
+      "S2",
+    ).items[0].claim,
+  ).toBe("No logo animation");
+});
+
+it.each([
+  [
+    "Need a logo. Actually drop the logo and keep the poster.",
+    "The client needs a logo",
+  ],
+  ["Need a logo. Cancel it please.", "The client needs a logo"],
+  [
+    "Need a logo and a poster. Please drop the poster. I will send the old poster for reference.",
+    "The client needs a poster",
+  ],
+  ["Need a logo. No logo.", "The client needs a logo"],
+  ["Need a logo. Logo nahi chahiye.", "The client needs a logo"],
+])(
+  "keeps both quotes without inventing an exclusion in %s",
+  (message, claim) => {
+    const first = split(message).spans[0];
+    const result = readPoint(
+      message,
+      claim,
+      "deliverable",
+      message.slice(first.start, first.end),
+    );
+    expect(result.items[0]).toMatchObject({
+      label: "unclear",
+      claim: null,
+      quotes: [{ spanId: "S1" }, { spanId: "S2" }],
+    });
+    expect(result.items.some((i) => i.claim?.startsWith("No "))).toBe(false);
+  },
+);
+
+it.each([
+  "I will send the old poster for reference.",
+  "I have the poster.",
+  "The poster is attached.",
+  "Please use the old poster as a reference.",
+])("keeps the cancellation despite %s", (later) => {
+  const message = "Need a logo and a poster. Please drop the poster. " + later;
+  const result = check(message, split(message).spans, {
+    ...data,
+    website: false,
+    relevant: [],
+    facts: [
+      {
+        ...fact,
+        spanId: "S1",
+        quote: "a poster",
+        claim: "A poster",
+        decision: "deliverable",
+      },
+      {
+        ...fact,
+        spanId: "S1",
+        quote: "a logo",
+        claim: "A logo",
+        decision: "deliverable",
+      },
+      {
+        ...fact,
+        spanId: "S2",
+        quote: "Please drop the poster",
+        claim: "No poster",
+        decision: "exclusions",
+      },
+    ],
+  });
+  expect(result.items.some((i) => i.claim === "A poster")).toBe(false);
+  expect(result.items.some((i) => i.claim === "A logo")).toBe(true);
+  expect(result.items.some((i) => i.claim === "No poster")).toBe(true);
+});
+
+it("restores both quotes when the second pass rejects an exclusion", async () => {
+  const message = "Need a poster. Drop the poster.";
+  fake(
+    {
+      ...data,
+      facts: [
+        {
+          ...fact,
+          spanId: "S1",
+          quote: "Need a poster",
+          claim: "A poster",
+          decision: "deliverable",
+        },
+        {
+          ...fact,
+          spanId: "S2",
+          quote: "Drop the poster",
+          claim: "No poster",
+          decision: "exclusions",
+        },
+      ],
+    },
+    { ...second, checks: [{ id: "exclusions", support: "no" }] },
+  );
+  const result = await review(message);
+  expect(result.items.find((i) => i.id === "deliverable")).toMatchObject({
+    label: "unclear",
+    quotes: [{ spanId: "S1" }, { spanId: "S2" }],
+  });
+  expect(result.items.every((i) => i.claim !== "No poster")).toBe(true);
+});
+
+it("keeps unrelated work from a mixed claim when cancellation is uncertain", () => {
+  const message = "Need 3 posters and a reel. Drop the reel.";
+  const result = readPoint(
+    message,
+    "3 posters and a reel",
+    "deliverable",
+    "Need 3 posters and a reel",
+  );
+  expect(result.items[0]).toMatchObject({
+    label: "unclear",
+    quotes: [{ text: "Need 3 posters and a reel" }, { text: "Drop the reel." }],
+  });
+});
+
+it.each([
+  ["पौने सौ", "75"],
+  ["paune lakh", "75000"],
+  ["पौने लाख", "75000"],
+  ["paune do lakh", "175000"],
+  ["sava lakh", "125000"],
+  ["sava do lakh", "225000"],
+  ["saadhe lakh", "150000"],
+  ["saadhe teen lakh", "350000"],
+  ["dedh lakh", "150000"],
+  ["dhai lakh", "250000"],
+  ["dedh", "1.5"],
+  ["dhai", "2.5"],
+  ["sava", "1.25"],
+  ["saadhe", "1.5"],
+  ["paune", "0.75"],
+  ["सवा सौ", "125"],
+  ["साढ़े दो लाख", "250000"],
+])("checks arithmetic and rejects the wrong amount for %s", (words, amount) => {
+  const message = "Budget " + words + " hai.";
+  expect(
+    readPoint(message, "Budget is " + amount, "budget").items[0].label,
+  ).toBe("confirmed");
+  expect(
+    readPoint(message, "Budget is " + (Number(amount) + 100), "budget").items[0]
+      .label,
+  ).toBe("unclear");
+});
+
+it.each([
+  ["Budget is 2 lakh.", "Budget is ₹200000", "unclear"],
+  ["Budget is 2 lakh PKR.", "Budget is ₹200000", "unclear"],
+  ["Budget is 2 lakh.", "Budget is 200000 PKR", "unclear"],
+  ["Budget is 2 lakh.", "Budget is 2 lakh", "confirmed"],
+  ["Budget is 2 lakh.", "Budget is 200,000", "confirmed"],
+  ["Budget is 2 lakh PKR.", "Budget is 200000 PKR", "confirmed"],
+  ["Budget is 2 lakh PKR.", "Budget is 200000 rupees", "unclear"],
+  ["Budget is 2 lakh USD.", "Budget is 200000 rupees", "unclear"],
+  ["Budget is ₹2 lakh.", "Budget is ₹200000", "confirmed"],
+  ["Budget is 2 lakh.", "Budget is 200000 rupees", "confirmed"],
+  ["Budget paune lakh hai.", "Budget is ₹175000", "unclear"],
+  ["Budget paune lakh hai.", "Budget is 75000", "confirmed"],
+  ["Budget पौने लाख है।", "Budget is ₹175000", "unclear"],
+])("checks currency evidence in %s for %s", (message, claim, label) => {
+  expect(readPoint(message, claim, "budget").items[0].label).toBe(label);
+});
+
+it.each([
+  ["Kal bheja tha logo.", "The client will send the logo tomorrow", "unclear"],
+  ["Kal logo.", "The client will send the logo tomorrow", "unclear"],
+  ["kal bhejungi", "The client will send it tomorrow", "unclear"],
+  [
+    "I will send the logo tomorrow.",
+    "The client will send the logo tomorrow",
+    "confirmed",
+  ],
+])("checks timing in %s", (message, claim, label) => {
+  expect(readPoint(message, claim, "content").items[0].label).toBe(label);
+});
+
+it.each([
+  ["Can you build a website or just design one?", "Build a website"],
+  ["Logo bana sakte ho ya sirf posters?", "The client needs a logo"],
+  ["क्या आप लोगो बना सकते हैं या सिर्फ पोस्टर?", "The client needs a logo"],
+  ["Can you create a brochure or a poster?", "A brochure"],
+  ["Can you design a logo or should we use the old one?", "A logo"],
+  ["Can you create a site ya app?", "A site"],
+  ["क्या आप लोगो बना सकते हैं या पोस्टर?", "A logo"],
+])("leaves alternatives open in %s", (message, claim) => {
+  expect(readPoint(message, claim).items[0].label).toBe("unclear");
+});
+
+it.each([
+  [
+    "Need a poster for our 25th anniversary.",
+    "The client needs a poster for the 25th anniversary",
+  ],
+  ["Please print on 2 sides.", "Print on 2 sides"],
+  ["Design a sign for the 1st floor.", "A sign for the 1st floor"],
+  ["Paint on 3 walls.", "Paint on 3 walls"],
+  [
+    "Please design a poster for our 21st birthday.",
+    "A poster for the 21st birthday",
+  ],
+  ["Print on 2 sides by Friday.", "Print on 2 sides"],
+])("keeps a non-date count in %s", (message, claim) => {
+  expect(readPoint(message, claim).items[0].label).toBe("confirmed");
+  expect(
+    fallback(message).questions.some((q) => q.text.includes("Which month")),
+  ).toBe(false);
+});
+
+it.each([
+  "Please deliver by the 25th.",
+  "Ready by 12",
+  "Deadline: 18th",
+  "Due on the 1st",
+  "16 tarikh tak",
+  "12 ko bhejna",
+  "We need it by the 3rd, please.",
+])("asks the month for a real date in %s", (message) => {
+  expect(
+    fallback(message).questions.some((q) => q.text.includes("Which month")),
+  ).toBe(true);
+});
+
+it.each([
+  ["Thanks, please include delivery", ["Thanks, please include delivery"]],
+  [
+    "Need a poster.\nThanks\nPayment via UPI",
+    ["Need a poster.", "Thanks", "Payment via UPI"],
+  ],
+  [
+    "Need a poster.\nThanks, please include delivery",
+    ["Need a poster.", "Thanks, please include delivery"],
+  ],
+  ["Need a logo.\nRegards, Priya Shah", ["Need a logo."]],
+  ["Need a logo.\nRegards,\nPriya Shah", ["Need a logo."]],
+  [
+    "Need a logo.\nThanks, payment via UPI",
+    ["Need a logo.", "Thanks, payment via UPI"],
+  ],
+  [
+    "Need a logo.\nThanks\nPayment via UPI\nSend files",
+    ["Need a logo.", "Thanks", "Payment via UPI", "Send files"],
+  ],
+  [
+    "Need a logo.\nThanks, Ravi\nSend files",
+    ["Need a logo.", "Thanks, Ravi", "Send files"],
+  ],
+  ["Need a logo.\nThanks, priya", ["Need a logo.", "Thanks, priya"]],
+  [
+    "Need a logo.\nThanks\nBlue and gold",
+    ["Need a logo.", "Thanks", "Blue and gold"],
+  ],
+  ["Need a poster.\nThanks, Ravi S K", ["Need a poster."]],
+  [
+    "Need a poster.\nThanks, Ravi Shah Kumar Singh",
+    ["Need a poster.", "Thanks, Ravi Shah Kumar Singh"],
+  ],
+] as const)("retains the correct lines in %s", (message, expected) => {
+  expect(
+    split(message).spans.map((s) => message.slice(s.start, s.end)),
+  ).toEqual(expected);
+});
+
+it.each([
+  "Thanks",
+  "Regards,\nAsha",
+  "Forwarded message",
+  "On Tue, Ravi wrote:",
+  "Client:",
+  "Thanks, Asha",
+])("never loses every span in %s", (message) => {
+  expect(split(message).spans.length).toBeGreaterThan(0);
+});
+
+it.each([
+  "Need a poster.\n---------- Forwarded message ---------\nFrom: Arun\n> Anyway, I need a logo.",
+  "Need a poster.\n---------- Forwarded message ---------\nFrom: Arun\n> What I need is a logo.",
+  "Need a poster.\n---------- Forwarded message ---------\nFrom: Arun\n> What I need is 20 videos.",
+  "Need a poster.\n---------- Forwarded message ---------\nFrom: Arun\nAnyway, I need a logo.",
+  "Need a poster.\n> Anyway, I need a logo.",
+  "Need a poster.\n>> What I need is a logo.",
+  "Need a poster.\nForwarded message from Arun: Need 12 reels.",
+])("does not let quoted work escape in %s", (message) => {
+  expect(
+    split(message).spans.map((s) => message.slice(s.start, s.end)),
+  ).toEqual(["Need a poster."]);
+  expect(
+    fallback(message)
+      .items.flatMap((i) => i.quotes)
+      .map((q) => q.text)
+      .join(),
+  ).not.toMatch(/logo|reels|videos/i);
+});
+
+it.each([
+  "Forwarded message from Arun: Need 12 reels.",
+  "FYI\n> Need 12 reels.",
+  "---------- Forwarded message ---------\nFrom: Arun\n> Anyway, I need 12 reels.",
+])("reads a complete forward as the pasted client message in %s", (message) => {
+  const spans = split(message).spans;
+  expect(
+    spans.some(
+      (s) =>
+        s.speaker === "client" &&
+        message.slice(s.start, s.end).includes("12 reels"),
+    ),
+  ).toBe(true);
+  expect(
+    fallback(message).items.some((i) =>
+      i.quotes.some((q) => q.text.includes("12 reels")),
+    ),
+  ).toBe(true);
+});
+
+it.each(["a", "1", ">", " ", "क", "a "])(
+  "scans 20k characters in bounded time (%s)",
+  (pattern) => {
+    const message = pattern.repeat(20000 / pattern.length);
+    const started = performance.now();
+    const { spans } = split(message);
+    check(message, spans, { ...data, facts: [], unclear: [], vague: [] });
+    fallback(message);
+    expect(performance.now() - started).toBeLessThan(500);
+  },
+);
+
+it("does not mistake a modal may for the month", () => {
+  const message = "Budget may go up, deliver by 15th.";
+  expect(readPoint(message, "Deliver by 15th", "deadline").items[0].label).toBe(
+    "unclear",
+  );
+  expect(
+    fallback(message).questions.some((q) => q.text.includes("Which month")),
+  ).toBe(true);
+});
+
+it("keeps an earlier request open when it was a short noun phrase", () => {
+  const message = "A poster. Drop the poster.";
+  expect(
+    readPoint(message, "A poster", "deliverable", "A poster").items[0],
+  ).toMatchObject({
+    label: "unclear",
+    quotes: [{ spanId: "S1" }, { spanId: "S2" }],
+  });
+});
+
+it("does not let a later negative claim remove unrelated work", () => {
+  const message = "Need a poster and a logo. Drop the poster.";
+  const result = check(message, split(message).spans, {
+    ...data,
+    website: false,
+    relevant: [],
+    facts: [
+      {
+        ...fact,
+        spanId: "S1",
+        quote: "Need a poster and a logo",
+        claim: "A logo",
+        decision: "deliverable",
+      },
+      {
+        ...fact,
+        spanId: "S1",
+        quote: "Need a poster and a logo",
+        claim: "A poster",
+        decision: "deliverable",
+      },
+      {
+        ...fact,
+        spanId: "S2",
+        quote: "Drop the poster",
+        claim: "No poster",
+        decision: "exclusions",
+      },
+    ],
+  });
+  expect(result.items.some((i) => i.claim === "A logo")).toBe(true);
+  expect(result.items.some((i) => i.claim === "A poster")).toBe(false);
+});
+
+it("does not turn a later reference into a new request", () => {
+  const message =
+    "Need a poster. Drop the poster. I want to send the old poster for reference.";
+  const result = readPoint(message, "A poster", "deliverable", "Need a poster");
+  expect(result.items[0].label).toBe("unclear");
+});
+
+it("does not invent a withdrawal when the model misquotes the later line", () => {
+  const message = "Need a poster. Drop the poster.";
+  const result = check(message, split(message).spans, {
+    ...data,
+    website: false,
+    relevant: [],
+    facts: [
+      {
+        ...fact,
+        spanId: "S1",
+        quote: "Need a poster",
+        claim: "A poster",
+        decision: "deliverable",
+      },
+      {
+        ...fact,
+        spanId: "S2",
+        quote: "Drop the poster and flyer",
+        claim: "No poster",
+        decision: "exclusions",
+      },
+    ],
+  });
+  expect(result.items[0]).toMatchObject({
+    label: "unclear",
+    quotes: [{ spanId: "S1" }, { spanId: "S2" }],
+  });
+  expect(result.items.some((i) => i.claim === "No poster")).toBe(false);
+});
+
+it.each([
+  ["Budget is 2 lakh pkr", "Budget is 200000 rupees"],
+  ["Budget is 2 lakh Dollars", "Budget is 200000 rupees"],
+  ["Budget is 2 lakh AED", "Budget is 200000 rupees"],
+  ["Budget is 2 lakh euros", "Budget is 200000 rupees"],
+  ["Budget is 2 lakh", "Budget is INR 200000"],
+  ["Budget is 2 lakh", "Budget is Rs 200000"],
+])("never adds a currency to %s for %s", (message, claim) => {
+  expect(readPoint(message, claim, "budget").items[0].label).toBe("unclear");
+});
+
+it("preserves a complete question with alternative options when the model clips the quote", () => {
+  const message = "Can you design a logo, or just make a banner?";
+  expect(
+    readPoint(message, "A logo", "deliverable", "design a logo").items[0].label,
+  ).toBe("unclear");
+});
+
+it("keeps a project fact next to an alternatives question", () => {
+  const message =
+    "The shop needs a website, can you design a logo or a banner?";
+  expect(
+    readPoint(message, "A website", "deliverable", "The shop needs a website")
+      .items[0].label,
+  ).toBe("confirmed");
+});
+
+it("keeps a full request with a separate fee question", () => {
+  const message = "Need a logo. Can you make it for 2k?";
+  expect(
+    readPoint(message, "A logo", "deliverable", "Need a logo").items[0].label,
+  ).toBe("confirmed");
+});
+
+it("does not discard the rest of an English or Hinglish request as a signature", () => {
+  for (const message of [
+    "Thanks, please include delivery",
+    "Thank you, include GST",
+    "Regards, please send a preview",
+    "Thanks, Payment via UPI",
+    "Thanks, payment via UPI",
+  ]) {
+    expect(
+      split(message).spans.some(
+        (s) =>
+          message.slice(s.start, s.end) === message && s.speaker === "client",
+      ),
+    ).toBe(true);
+  }
 });
