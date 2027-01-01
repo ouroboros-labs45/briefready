@@ -341,8 +341,8 @@ export function approvedReply(s: State, question: Question, reply: Reply) {
 export function copied(
   s: State,
   date = new Date().toISOString().slice(0, 10),
+  snapshot = questions(s),
 ): State {
-  const snapshot = questions(s);
   if (s.snapshot && JSON.stringify(s.snapshot) === JSON.stringify(snapshot))
     return s;
   const rounds = [
@@ -485,7 +485,23 @@ const optionStart = /^[.)\-:–—]?\s*(?:option\s+)?[A-D](?:\b|$)/i;
 const deadlineReply =
   /^Q?\s*([1-9]\d*)\s+(by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b.*)$/i;
 
-function parseReply(raw: string, question: Question): Reply | undefined {
+function asksDeadline(question: Question) {
+  return (
+    question.itemId === "deadline" &&
+    /\b(?:when|deadline|date|due|timeline|delivery|time|how soon)\b/i.test(
+      question.text,
+    ) &&
+    !/\b(?:how many|how much|quantity|number of|pieces|copies|pages)\b/i.test(
+      question.text,
+    )
+  );
+}
+
+function parseReply(
+  raw: string,
+  question: Question,
+  uniqueDeadline = true,
+): Reply | undefined {
   const number = raw.match(numbered);
   const body = number?.[2] ?? raw;
   const letter = body.match(choice)?.[1].toUpperCase();
@@ -507,7 +523,9 @@ function parseReply(raw: string, question: Question): Reply | undefined {
   if (!other && optionStart.test(body)) return;
   const words =
     other?.[2] ??
-    deadlineReply.exec(raw)?.[2] ??
+    (/^q/i.test(raw) || (uniqueDeadline && asksDeadline(question))
+      ? deadlineReply.exec(raw)?.[2]
+      : undefined) ??
     (number ? body.match(/^[.)\:]\s*(.+)$/)?.[1] : body);
   if (
     !words?.trim() ||
@@ -542,7 +560,10 @@ export function assign(
   return {
     questionId: question.id,
     optionId: null,
-    answer: deadline && Number(deadline[1]) === position ? deadline[2] : raw,
+    answer:
+      deadline && asksDeadline(question) && Number(deadline[1]) === position
+        ? deadline[2]
+        : raw,
     replyQuote: raw,
   };
 }
@@ -554,6 +575,7 @@ export function match(text: string, list: Question[]) {
     reply?: Reply;
     unclear?: boolean;
   }[] = [];
+  const uniqueDeadline = list.filter(asksDeadline).length === 1;
   const parts = text.split(
     /[\n;]+|,\s*(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b|by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b))/i,
   );
@@ -566,7 +588,7 @@ export function match(text: string, list: Question[]) {
       const chunk = first?.[1] ?? raw;
       const number = chunk.match(numbered);
       const question = number && list[Number(number[1]) - 1];
-      const reply = question && parseReply(chunk, question);
+      const reply = question && parseReply(chunk, question, uniqueDeadline);
       const unclear =
         !!number && optionStart.test(number[2]) && !choice.test(number[2]);
       result.push(

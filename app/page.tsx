@@ -10,10 +10,11 @@ import { examples } from "@/lib/examples";
 import { speakers } from "@/lib/split";
 import { getReview } from "@/lib/engine";
 import { mask } from "@/lib/input";
-import { copied, restore, start, type State } from "@/lib/state";
+import { copied, questions, restore, start, type State } from "@/lib/state";
 import { copy, formats } from "@/lib/output";
 import { Brief, ReviewScreen } from "./review";
 import { Questions } from "./questions";
+import { confirmLeave, dirtyEditor, returnOffset } from "./editor";
 
 const key = "briefready.v1";
 const draftKey = key + ".draft";
@@ -24,12 +25,18 @@ function historyTab() {
   return tabs.includes(name) ? name : "Review";
 }
 
-function visit(name: string) {
+function replaceTab(briefTab: string, y = 0) {
   window.history.replaceState(
-    { briefTab: window.history.state?.briefTab ?? "Start", y: window.scrollY },
+    { briefTab, y, position: window.history.state?.position ?? 0 },
     "",
   );
-  window.history.pushState({ briefTab: name, y: 0 }, "");
+}
+
+function visit(name: string) {
+  replaceTab(window.history.state?.briefTab ?? "Start", window.scrollY);
+  const position = window.history.state.position + 1;
+  window.history.pushState({ briefTab: name, y: 0, position }, "");
+  return position;
 }
 function Start({
   open,
@@ -196,7 +203,11 @@ export default function Home() {
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewing = Boolean(s);
   const [showExamples, setShowExamples] = useState(false);
-  const [copyText, setCopyText] = useState("");
+  const [manualCopy, setManualCopy] = useState<{
+    text: string;
+    snapshot?: ReturnType<typeof questions>;
+  }>();
+  const position = useRef(0);
   const [draft, setDraft] = useState("");
   const [conflict, setConflict] = useState(false);
   const [blocked, setBlocked] = useState(false);
@@ -208,6 +219,7 @@ export default function Home() {
       last.current = raw;
       lastDraft.current = localStorage.getItem(draftKey);
       const next = restore(raw);
+      position.current = window.history.state?.position ?? 0;
       const startPage = window.history.state?.briefTab === "Start";
       setState(startPage ? undefined : next);
       setDraft(
@@ -220,13 +232,13 @@ export default function Home() {
           "WhatsApp",
       );
       setConflict(false);
-      setCopyText("");
+      setManualCopy(undefined);
       setShowExamples(false);
       setUndo(undefined);
       setStatus("");
       setTab(historyTab());
       if (next && !startPage && !window.history.state?.briefTab)
-        window.history.replaceState({ briefTab: "Review", y: 0 }, "");
+        replaceTab("Review");
       setReset((n) => n + 1);
     } catch {
       setBlocked(true);
@@ -262,12 +274,25 @@ export default function Home() {
   }, [load]);
   useEffect(() => {
     function pop() {
+      const target = window.history.state?.position ?? 0;
+      if (target === position.current) return;
+      const offset = returnOffset(
+        position.current,
+        target,
+        dirtyEditor(),
+        confirmLeave,
+      );
+      if (offset) {
+        window.history.go(offset);
+        return;
+      }
+      position.current = target;
       if (window.history.state?.briefTab === "Start" || !reviewing) {
         load();
         return;
       }
       setTab(historyTab());
-      setCopyText("");
+      setManualCopy(undefined);
       setUndo(undefined);
       setStatus("");
     }
@@ -292,7 +317,7 @@ export default function Home() {
         document.querySelector<HTMLElement>("[role=status] button")?.focus(),
       );
     setState(next);
-    setCopyText("");
+    setManualCopy(undefined);
     if (message === "Item restored") heading.current?.focus();
     setStatus(message);
     persist(
@@ -350,9 +375,9 @@ export default function Home() {
       setBlocked(true);
       setStatus("Couldn’t delete saved data.");
     }
-    window.history.replaceState({ briefTab: "Start", y: 0 }, "");
+    replaceTab("Start");
     setState(undefined);
-    setCopyText("");
+    setManualCopy(undefined);
     setShowExamples(false);
     setDraft("");
     setConflict(false);
@@ -362,8 +387,8 @@ export default function Home() {
     setReset((n) => n + 1);
   }
   function open(next: State) {
-    if (!s) visit("Review");
-    else window.history.replaceState({ briefTab: "Review", y: 0 }, "");
+    if (!s) position.current = visit("Review");
+    else replaceTab("Review");
     if (next.review.source === "fallback") setDraft(next.review.text);
     else if (next.review.source !== "sample") setDraft("");
     setShowExamples(false);
@@ -372,39 +397,35 @@ export default function Home() {
     update(next, "");
   }
   function back() {
-    window.history.replaceState({ briefTab: "Start", y: 0 }, "");
+    replaceTab("Start");
     setState(undefined);
     setUndo(undefined);
     setTab("Review");
     setStatus("");
-    setCopyText("");
+    setManualCopy(undefined);
     setShowExamples(false);
     setReset((n) => n + 1);
     persist(undefined, draft);
   }
   function navigate(name: string) {
-    if (
-      name !== tab &&
-      document.querySelector(".split form,article form") &&
-      !window.confirm("Leave this editor and discard your unsaved changes?")
-    )
-      return;
-    if (name !== tab) visit(name);
+    if (name !== tab && dirtyEditor() && !confirmLeave()) return;
+    if (name !== tab) position.current = visit(name);
     setTab(name);
-    setCopyText("");
+    setManualCopy(undefined);
     setUndo(undefined);
     setStatus("");
   }
   async function clipboard() {
     if (!s) return;
     const text = copy(s, tab, format);
+    const snapshot = tab === "Questions" ? questions(s) : undefined;
     try {
       await navigator.clipboard.writeText(text);
-      setCopyText("");
-      if (tab === "Questions") update(copied(s), format + " copied");
+      setManualCopy(undefined);
+      if (snapshot) update(copied(s, undefined, snapshot), format + " copied");
       else setStatus(format + " copied");
     } catch {
-      setCopyText(text);
+      setManualCopy({ text, snapshot });
       setStatus("Copy the selected text.");
       requestAnimationFrame(() =>
         document.querySelector<HTMLTextAreaElement>("#copy-text")?.select(),
@@ -532,14 +553,28 @@ export default function Home() {
                 </button>
               )}
             </div>
-            {copyText && (
+            {manualCopy && (
               <label>
                 Text to copy
                 <textarea
                   id="copy-text"
                   rows={7}
                   readOnly
-                  value={copyText}
+                  value={manualCopy.text}
+                  onCopy={(e) => {
+                    const box = e.currentTarget;
+                    if (
+                      manualCopy.snapshot &&
+                      box.selectionStart === 0 &&
+                      box.selectionEnd === box.value.length
+                    ) {
+                      update(
+                        copied(s, undefined, manualCopy.snapshot),
+                        "Questions copied",
+                      );
+                      setManualCopy(manualCopy);
+                    }
+                  }}
                   onFocus={(e) => e.currentTarget.select()}
                 />
               </label>

@@ -205,19 +205,30 @@ it.each(["1A, 2B", "1A, thanks"])(
 );
 
 it("matches numbered deadlines, keeps evidence and preserves old manual answers", () => {
-  const { question, reply } = match("1A, 2B, 3 by Friday", s.questions)[2];
+  const list = [s.questions[0], s.questions[2], s.questions[1]];
+  const { question, reply } = match("1A, 2B, 3 by Friday", list)[2];
   expect(reply).toMatchObject({
     answer: "by Friday",
     replyQuote: "3 by Friday",
   });
-  const next = approve(s, items(s)[5], question!, reply!);
+  const next = approve(
+    s,
+    items(s).find((i) => i.id === question!.itemId)!,
+    question!,
+    reply!,
+  );
   expect(restore(JSON.stringify(next))).toEqual(next);
-  expect(assign("3 by Friday", s.questions[2], 3)?.answer).toBe("by Friday");
-  expect(assign("3 by Friday", s.questions[1], 2)?.answer).toBe("3 by Friday");
-  const old = approve(s, items(s)[5], question!, {
-    ...reply!,
-    answer: "3 by Friday",
-  });
+  expect(assign("3 by Friday", list[2], 3)?.answer).toBe("by Friday");
+  expect(assign("3 by Friday", list[1], 2)?.answer).toBe("3 by Friday");
+  const old = approve(
+    s,
+    items(s).find((i) => i.id === question!.itemId)!,
+    question!,
+    {
+      ...reply!,
+      answer: "3 by Friday",
+    },
+  );
   expect(restore(JSON.stringify(old))).toEqual(old);
 });
 
@@ -281,3 +292,41 @@ it("does not clear a later draft just because the same words were approved in an
   const changed = { ...next, questions: next.questions.slice(1) };
   expect(copied(changed).replyDraft).toBe("Friday morning");
 });
+
+it("keeps quantities intact and accepts explicit question numbers", () => {
+  const quantity = {
+    ...s.questions[1],
+    itemId: "quantity",
+    text: "How many pieces do you need?",
+  };
+  const list = [s.questions[0], quantity, s.questions[1]];
+  expect(match("2 by Friday", list)[0].reply).toBeUndefined();
+  expect(assign("2 by Friday", quantity, 2)?.answer).toBe("2 by Friday");
+  for (const raw of [
+    "Q2 by Friday",
+    "2. by Friday",
+    "Q3 by Friday",
+    "3. by Friday",
+  ])
+    expect(match(raw, list)[0].reply?.answer).toBe("by Friday");
+  expect(
+    match("3 by Friday", [...list, s.questions[1]])[0].reply,
+  ).toBeUndefined();
+});
+
+it.each(formats)(
+  "records the shown %s questions once, even after editing",
+  (format) => {
+    const shown = questions(s);
+    const text = copy(s, "Questions", format);
+    const edited = {
+      ...s,
+      questions: s.questions.map((q) => ({ ...q, text: "Revised?" })),
+    };
+    const sent = copied(edited, undefined, shown);
+    expect(copy(edited, "Questions", format)).not.toBe(text);
+    expect(sentQuestions(sent)).toEqual(shown);
+    expect(copied(sent, undefined, shown).rounds).toHaveLength(1);
+    expect(copied(sent).rounds).toHaveLength(2);
+  },
+);

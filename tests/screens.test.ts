@@ -204,3 +204,16 @@ it("keeps a confirmed claim until the user chooses a conflicting reply", () => {
   expect(items(chosen)[3].value).toBe("in 10 days");
   expect(items(current)[3].quotes[0].text).toBe("quickly");
 });
+
+it("only reverses a rejected history traversal with unsaved input", async () => {
+  const { returnOffset } = await import("../app/editor");
+  for (const step of [-1, 1]) {
+    expect(returnOffset(4, 4 + step, true, () => false)).toBe(-step);
+    expect(returnOffset(4, 4 + step, true, () => true)).toBe(0);
+    expect(
+      returnOffset(4, 4 + step, false, () => {
+        throw Error("unexpected prompt");
+      }),
+    ).toBe(0);
+  }
+});

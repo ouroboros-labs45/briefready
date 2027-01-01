@@ -54,6 +54,9 @@ function Editor({
   const needsQuote = label === "confirmed" || label === "unclear";
   return (
     <form
+      onChange={(e) => {
+        e.currentTarget.dataset.dirty = "true";
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);

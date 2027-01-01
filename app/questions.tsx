@@ -28,6 +28,9 @@ function QuestionRow({
     <article id={"question-" + q.id}>
       {editing ? (
         <form
+          onChange={(e) => {
+            e.currentTarget.dataset.dirty = "true";
+          }}
           onSubmit={(e) => {
             e.preventDefault();
             const data = new FormData(e.currentTarget);

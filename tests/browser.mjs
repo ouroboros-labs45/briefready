@@ -529,6 +529,125 @@ try {
       await p.close();
     }
   });
+  for (const format of ["WhatsApp", "Email", "Markdown"])
+    await review("manual " + format, async (p) => {
+      await click(p, "Questions");
+      await p.getByLabel("Copy format").selectOption(format);
+      await p.evaluate(() =>
+        Object.defineProperty(navigator.clipboard, "writeText", {
+          value: () => Promise.reject(Error("Blocked")),
+        }),
+      );
+      await click(p, "Copy questions");
+      const box = p.getByLabel("Text to copy");
+      await box.waitFor();
+      const text = await box.inputValue();
+      const rounds = () =>
+        p.evaluate(
+          () =>
+            JSON.parse(localStorage.getItem("briefready.v1")).rounds?.length ??
+            0,
+        );
+      assert.equal(await rounds(), 0);
+      await shot(p, "390-manual-" + format);
+      await box.press("Control+c");
+      assert.equal(
+        await p.evaluate(() => navigator.clipboard.readText()),
+        text,
+      );
+      assert.equal(await rounds(), 1);
+      await click(p, "Copy questions");
+      await box.waitFor();
+      await box.press("Control+c");
+      assert.equal(await rounds(), 1);
+      await click(p, "Edit question");
+      await p.getByLabel("Question 1").fill("Which paper stock?");
+      await p.getByLabel("Option A").fill("Glossy paper");
+      await click(p, "Save question");
+      await p.reload();
+      await reply(p).fill("1A");
+      await p
+        .locator(".reply article")
+        .getByText("Show the menu and opening hours", { exact: false })
+        .waitFor();
+    });
+  await test("Poster quantity", async () => {
+    const p = await page();
+    try {
+      await p.goto(url);
+      await p.getByLabel("Client message").fill("Need a poster.");
+      await click(p, "Review request");
+      await click(p, "Questions");
+      await copy(p, "Questions");
+      await reply(p).fill("2 by Friday");
+      await p.getByText("Unmatched · 2 by Friday").waitFor();
+      await shot(p, "390-quantity");
+      await p.getByLabel("Choose a question").selectOption({ index: 2 });
+      await click(p, "Approve answer");
+      await p.reload();
+      await p
+        .locator(".reply article")
+        .getByText("2 by Friday", { exact: false })
+        .first()
+        .waitFor();
+    } finally {
+      await p.close();
+    }
+  });
+  await review("editor history", async (p) => {
+    await click(p, "Questions");
+    await click(p, "Brief");
+    await p.goBack();
+    await reply(p).waitFor();
+    const field = p.getByLabel("Question 1");
+    const editQuestion = () => click(p, "Edit question");
+    const dialogs = [];
+    let leave = false;
+    p.on("dialog", (d) => {
+      dialogs.push(d.message());
+      return leave ? d.accept() : d.dismiss();
+    });
+    await editQuestion();
+    await p.goBack();
+    await button(p, "Go to brief").waitFor();
+    assert.equal(dialogs.length, 0);
+    await p.goForward();
+    await editQuestion();
+    await field.fill("Which paper stock?");
+    await p.evaluate(() => scrollTo(0, 100));
+    const y = await p.evaluate(() => scrollY);
+    for (const direction of ["goBack", "goForward"]) {
+      await p[direction]();
+      await p.waitForFunction(() => history.state.briefTab === "Questions");
+      assert.equal(
+        dialogs.pop(),
+        "Leave this editor and discard your unsaved changes?",
+      );
+      assert.equal(await field.inputValue(), "Which paper stock?");
+      assert.equal(await p.evaluate(() => scrollY), y);
+    }
+    await shot(p, "390-editor");
+    leave = true;
+    await p.goForward();
+    await p.getByRole("heading", { name: "Brief", exact: true }).waitFor();
+    await p.goBack();
+    await reply(p).waitFor();
+    assert.equal(await field.count(), 0);
+    await editQuestion();
+    await field.fill("Changed");
+    await p.goBack();
+    await button(p, "Go to brief").waitFor();
+    assert.equal(dialogs.length, 2);
+  });
+  await review("deadline", async (p) => {
+    await click(p, "Questions");
+    await click(p, "Remove");
+    await copy(p, "Questions");
+    for (const text of ["1 by Friday", "Q1 by Friday", "1. by Friday"]) {
+      await reply(p).fill(text);
+      await button(p, "Approve answer").waitFor();
+    }
+  });
   await review(1, async (p) => {
     await edit(p, "phones");
     await p.getByLabel("Wording").fill("Works on phones and native iOS app");
