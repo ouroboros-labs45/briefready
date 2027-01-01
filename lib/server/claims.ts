@@ -1,4 +1,4 @@
-import type { Span } from "../contract";
+import type { Review, Span } from "../contract";
 import { quantities, quantityOf, translated } from "./details";
 import { fixedDate } from "./dates";
 import { negative, proposal, reply } from "./qualifiers";
@@ -234,4 +234,56 @@ export function competingAnswers(text: string, spans: Span[]) {
     if (new Set(group.values()).size > 1)
       for (const id of group.keys()) disputed.set(id, key);
   return disputed;
+}
+
+/** "A gallery with 12 photos" already says "12 photos". Require containment
+ * in both the claim and its source, so separate batches and owners stay apart.
+ * Do this after support checks so the weaker check follows the surviving row.
+ */
+export function mergeRepeatedCounts(review: Review) {
+  const work = review.items.filter(
+    (item) =>
+      item.label === "confirmed" &&
+      item.claim &&
+      (item.section === "features" || item.section === "project") &&
+      !negative.test(item.claim),
+  );
+  const bareCount =
+    /^(?:(?:the )?client (?:needs|wants|requires) )?(\d+ (?:photos?|images?|pictures?|videos?|reels?|posts?|posters?|flyers?|pages?|slides?|logos?|banners?|illustrations?))[.!]?$/i;
+  const removed = new Set<string>();
+  for (const count of work) {
+    const phrase = count.claim!.match(bareCount)?.[1].toLowerCase();
+    if (!phrase) continue;
+    const full = work.filter(
+      (row) =>
+        !bareCount.test(row.claim!) &&
+        !/\b(?:up to|at least|at most|each|per|provide|send|supply)\b/i.test(
+          row.claim!,
+        ) &&
+        (" " + row.claim!.toLowerCase().replace(/[.,;!]/g, " ") + " ").includes(
+          " " + phrase + " ",
+        ) &&
+        count.quotes.every((q) =>
+          row.quotes.some(
+            (source) =>
+              source.spanId === q.spanId &&
+              source.start <= q.start &&
+              source.end >= q.end,
+          ),
+        ),
+    );
+    if (full.length !== 1) continue;
+    const [row] = full;
+    for (const quote of count.quotes) {
+      if (
+        !row.quotes.some((q) => q.start === quote.start && q.end === quote.end)
+      )
+        row.quotes.push(quote);
+    }
+    if (count.support !== "ok") row.support = "weak";
+    for (const mark of review.vague)
+      if (mark.itemId === count.id) mark.itemId = row.id;
+    removed.add(count.id);
+  }
+  review.items = review.items.filter((item) => !removed.has(item.id));
 }

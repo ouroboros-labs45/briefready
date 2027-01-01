@@ -1,3 +1,4 @@
+import { mergeRepeatedCounts } from "./claims";
 import { Review } from "../contract";
 import { split } from "../split";
 import { read } from "./read";
@@ -38,6 +39,7 @@ export async function review(
       if (item.label === "confirmed") item.support = "weak";
     result.questions = questions(result.items, keys, kind);
   }
+  mergeRepeatedCounts(result);
   conflict(result, keys);
   const parsed = Review.safeParse(result);
   if (parsed.success) return parsed.data;

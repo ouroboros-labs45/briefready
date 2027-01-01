@@ -109,3 +109,48 @@ it.each([
     ask.mockRestore();
   }
 });
+
+import { mergeRepeatedCounts } from "../lib/server/claims";
+function repeated(text: string, detail: string, count: string) {
+  const spans = split(text).spans;
+  return {
+    ...sample,
+    text,
+    spans,
+    vague: [],
+    questions: [],
+    items: [count, detail].map((claim, i) => {
+      const start = i ? text.indexOf(claim) : text.lastIndexOf(claim);
+      const spanId = spans.find((s) => s.start <= start && start < s.end)!.id;
+      return {
+        ...sample.items[1],
+        claim,
+        id: String(i),
+        quotes: [{ text: claim, spanId, start, end: start + claim.length }],
+      };
+    }),
+  };
+}
+it("merges a repeated count, keeping both exact quotes and the weaker support", () => {
+  const detail = "gallery with 12 photos";
+  const review = repeated("Add a " + detail + ".", detail, "12 photos");
+  review.items[0].support = "weak";
+  mergeRepeatedCounts(review);
+  expect(review.items).toHaveLength(1);
+  expect(review.items[0]).toMatchObject({
+    claim: detail,
+    support: "weak",
+    quotes: [{ text: detail }, { text: "12 photos" }],
+  });
+});
+it("keeps separately quoted counts and different amounts apart", () => {
+  for (const detail of ["gallery with 12 photos", "gallery with 112 photos"]) {
+    const review = repeated(
+      "Add a " + detail + ". Print 12 photos.",
+      detail,
+      "12 photos",
+    );
+    mergeRepeatedCounts(review);
+    expect(review.items).toHaveLength(2);
+  }
+});
