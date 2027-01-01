@@ -1,7 +1,7 @@
 import type { Review, Quote } from "../contract";
 import { quantities, translated } from "./details";
 import { negative } from "./qualifiers";
-import type { Decisions } from "./rank";
+import { isDisputed, type Decisions } from "./rank";
 import { fixedDate } from "./dates";
 
 const uncertain =
@@ -140,10 +140,8 @@ function smallBudget(text: string, sentence: string) {
     /(?:₹\s*|\b(?:rs\.?|inr|rupees?)\s*)?(?:[\p{N}]+(?:,\d{2,3})*(?:\.\d+)?|[\p{L}\p{M}]+(?=\s+(?:haza{1,2}r|thousand|lakhs?|हजार|हज़ार|लाख)))(?:\s*(?:k\b|haza{1,2}r\b|thousand\b|lakhs?\b|हजार|हज़ार|लाख))?(?:\s*(?:rupees?\b|rs\b|inr\b|रुपये))?/iu,
   );
   if (!amount) return;
-  const values = quantities(sentence.replace(/(\d)\s*k\b/gi, "$1 thousand"));
-  const value = Number(
-    [...quantities(amount[0].replace(/(\d)\s*k\b/gi, "$1 thousand"))][0],
-  );
+  const values = quantities(sentence);
+  const value = Number([...quantities(amount[0])][0]);
   if (
     values.size === 1 &&
     values.has(String(value)) &&
@@ -191,6 +189,8 @@ export function conflict(review: Review, keys: Decisions) {
   if (said.some((s) => negative.test(s) && thing.test(s))) return;
 
   for (const key of ["deadline", "budget"]) {
+    if (review.items.some((i) => keys.get(i.id) === key && isDisputed(i)))
+      continue;
     // A later date or a bigger amount also stated makes the small one partial.
     const stated = review.items
       .filter((i) => keys.get(i.id) === key)

@@ -3,6 +3,7 @@ import { split } from "../split";
 import {
   questions,
   kindOf,
+  isDisputed,
   readingsFor,
   type Decisions,
   type Kind,
@@ -132,7 +133,7 @@ export function fallback(
     "fallback",
   );
   for (const item of review.items) {
-    item.readings = readingsFor(item, keys, kind);
+    if (!isDisputed(item)) item.readings = readingsFor(item, keys, kind);
   }
   if (
     kind === "design" &&

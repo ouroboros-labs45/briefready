@@ -4,7 +4,12 @@ import { baselines, extras, kindOf, table, type Decisions } from "./rank";
 import { detailsMatch } from "./details";
 import { fixedDate, missingMonth } from "./dates";
 import { attributed, negative, qualify } from "./qualifiers";
-import { correctedBy, namedScope, sameExclusion } from "./claims";
+import {
+  competingAnswers,
+  correctedBy,
+  namedScope,
+  sameExclusion,
+} from "./claims";
 import {
   listedSize,
   oneProduct,
@@ -61,8 +66,7 @@ function locate(
 // What the client used to want is not part of the brief.
 const history = /\b(?:initially|originally|previously|at first)\b/i;
 const due = /\b(?:deadline|due|launch|by|before|ready|needed|deliver\w*)\b/i;
-// Decisions with one answer at a time.
-const single = new Set(["pages", "deadline", "budget", "size"]);
+
 const firstPerson =
   /\b(?:i|me|my|mine|myself|we|us|our|ours|ourselves|main(?!\s+(?:goal|page|feature|purpose|menu)\b)|mera|meri|hum)\b|मैं|मेरा|मेरी|हम/iu;
 function supported(claim: string, quote: string) {
@@ -107,6 +111,8 @@ export function check(
   const extractedVague = [...data.vague];
   const materials = new Set<string>();
   const removed = withdrawals(text, spans);
+  const disputed = competingAnswers(text, spans);
+  const corrected = new Set<string>();
   const add = (
     e: Reading["facts"][number] | Reading["unclear"][number],
     claim: string | null,
@@ -121,6 +127,13 @@ export function check(
       byId.get(e.spanId)!.start,
       byId.get(e.spanId)!.end,
     );
+    const dispute = disputed.get(e.spanId);
+    if (dispute) {
+      if (claim) drop("disagreement");
+      claim = null;
+      decision = dispute;
+      quote = locate(text, byId.get(e.spanId), sentence)!;
+    }
     const day =
       missingMonth(sentence) &&
       /\p{N}/u.test(quote.text) &&
@@ -221,7 +234,7 @@ export function check(
       return;
     // Different features can settle the same decision. Merge repeated claims
     // and group open evidence by decision, without combining unrelated facts.
-    const topic = e.topic.toLowerCase();
+    const topic = dispute ?? e.topic.toLowerCase();
     if (
       !claim &&
       decision &&
@@ -249,7 +262,9 @@ export function check(
     const row = table[decision];
     const item: BriefItem = {
       id: decision && !decisions.has(decision) ? decision : "item" + items.size,
-      topic: row?.[1] ?? e.topic,
+      topic: dispute
+        ? "Conflicting " + table[dispute][1].toLowerCase()
+        : (row?.[1] ?? e.topic),
       section: row?.[0] ?? e.section,
       claim,
       label: claim ? "confirmed" : "unclear",
@@ -258,9 +273,23 @@ export function check(
       readings: null,
     };
     items.set(key, item);
+    if (correction) corrected.add(item.id);
     keys.set(item.id, decision);
     if (decision && !decisions.has(decision)) decisions.set(decision, item);
   };
+  for (const [spanId, decision] of disputed) {
+    const span = byId.get(spanId)!;
+    add(
+      {
+        spanId,
+        decision,
+        quote: text.slice(span.start, span.end),
+        section: table[decision][0],
+        topic: decision,
+      },
+      null,
+    );
+  }
   for (const fact of data.facts) add(fact, fact.claim);
   // One sentence offered as evidence for many open decisions is evidence for
   // none of them. Those decisions are simply missing.
@@ -360,15 +389,15 @@ export function check(
       });
     }
   }
-  // A later settled answer replaces an earlier open one, such as 5 pages, then 3.
+  // Only retire an earlier answer when a correction points to its replacement.
   for (const [key, item] of items) {
     const decision = keys.get(item.id)!;
-    if (item.label !== "unclear" || !single.has(decision)) continue;
+    if (!corrected.has(item.id) || !decision) continue;
     const settled = [...items.values()].find(
       (i) =>
         i.label === "confirmed" &&
         keys.get(i.id) === decision &&
-        i.quotes.some((q) => q.start > item.quotes[0].start),
+        i.quotes.some((q) => q.spanId === item.quotes[1].spanId),
     );
     if (!settled) continue;
     items.delete(key);

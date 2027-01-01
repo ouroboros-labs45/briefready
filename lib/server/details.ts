@@ -44,6 +44,7 @@ const numbers: Record<string, number> = {
   dus: 10,
   gyarah: 11,
   barah: 12,
+  pandrah: 15,
   bees: 20,
   pachaas: 50,
   dhai: 2.5,
@@ -59,6 +60,8 @@ const numbers: Record<string, number> = {
   आठ: 8,
   नौ: 9,
   दस: 10,
+  पंद्रह: 15,
+  पन्द्रह: 15,
   बीस: 20,
   पचास: 50,
   ढाई: 2.5,
@@ -127,6 +130,7 @@ export function quantities(text: string) {
     total = 0;
     fraction = 0;
   }
+  text = text.replace(/(\d)\s*k\b/gi, "$1 thousand");
   for (const match of text.matchAll(tokens)) {
     const word = match[0]
       .toLowerCase()

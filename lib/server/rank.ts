@@ -292,7 +292,7 @@ export type Decisions = Map<string, string>;
 
 export function kindOf(text: string, website = false): Kind {
   if (
-    /\b(?:rsvp|attendance|check[- ]?in|(?:event|fest|campus|college)\b.{0,30}\b(?:tool|app|portal|registrations?))\b|उपस्थिति/i.test(
+    /\b(?:rsvp|attendance|check[- ]?in|(?:event|fest|campus|college)\b.{0,30}\b(?:tool|app|portal|registrations?))\b|उपस्थिति|(?:कॉलेज|फेस्ट|कैंपस).{0,30}(?:पोर्टल|रजिस्ट्रेशन|पंजीकरण)/i.test(
       text,
     )
   )
@@ -321,9 +321,13 @@ export function kindOf(text: string, website = false): Kind {
   return "general";
 }
 
+export function isDisputed(item: BriefItem) {
+  return item.quotes.length > 1 && item.topic.startsWith("Conflicting ");
+}
 export function rank(items: BriefItem[], decisions: Decisions) {
   const seen = new Set<string>();
   const score = (item: BriefItem) => {
+    if (isDisputed(item)) return 18;
     if (
       decisions.get(item.id) === "deadline" &&
       item.quotes.some((q) => missingMonth(q.text))
@@ -375,6 +379,12 @@ export function readingsFor(item: BriefItem, decisions: Decisions, kind: Kind) {
 
 export function template(item: BriefItem, decisions: Decisions, kind: Kind) {
   const key = decisions.get(item.id) ?? "";
+  if (isDisputed(item) && Object.hasOwn(table, key))
+    return {
+      text: "Which " + table[key][1].toLowerCase() + " should I use?",
+      choices: item.quotes.slice(0, 3).map((q) => q.text),
+      why: "The message gives different answers for the same decision.",
+    };
   const suggestion = item.quotes.find((q) => attributed.test(q.text));
   if (suggestion && (key === "features" || key === "deliverable" || !key)) {
     return {
@@ -431,6 +441,7 @@ export function questions(
     const key = draft?.question.toLowerCase();
     const useDraft =
       !!key &&
+      !isDisputed(item) &&
       !item.quotes.some((q) => attributed.test(q.text)) &&
       !used.has(key) &&
       !(
