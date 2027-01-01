@@ -1,7 +1,8 @@
 import type { Span } from "../contract";
 import { quantities, quantityOf, translated } from "./details";
 import { fixedDate } from "./dates";
-import { negative, reply } from "./qualifiers";
+import { negative, proposal, reply } from "./qualifiers";
+import { counts } from "./scope";
 
 const filler = new Set(
   "the and for with but not have has this that they them only just any all are can will want wants need needs needed client should would please include included chahiye hai hain nahi nahin nhi nai without skip avoid except instead".split(
@@ -66,6 +67,20 @@ const day =
 const days = (text: string) =>
   new Set((text.match(day) ?? []).map((d) => d.toLowerCase()));
 
+/** "2 minutes" and "90 seconds" both say how long, so they can be compared. */
+const lengths = (text: string) =>
+  new Set(
+    [
+      ...text.matchAll(
+        /([\p{L}\p{M}\p{N}.]+)[ -]*(seconds?|secs?|minutes?|mins?|hours?|hrs?|मिनट|सेकंड|घंटे?)(?![\p{L}\p{M}])/giu,
+      ),
+    ].map(
+      (m) =>
+        Number([...quantities(m[1])][0]) *
+        (/^(?:h|घ)/i.test(m[2]) ? 3600 : /^(?:m|मि)/i.test(m[2]) ? 60 : 1),
+    ),
+  );
+
 /** The client's later words that change a number or day in this quote. */
 export function correctedBy(
   text: string,
@@ -91,6 +106,10 @@ export function correctedBy(
       [...laterDays].some((d) => !saidDays.has(d))
     )
       return true;
+    const was = lengths(quote);
+    const now = lengths(later);
+    if (was.size === 1 && now.size === 1 && [...was][0] !== [...now][0])
+      return true;
     const next = quantityOf(later);
     for (const [unit, amount] of said)
       if (next.has(unit) && next.get(unit) !== amount) return true;
@@ -109,6 +128,59 @@ export function correctedBy(
       [...quantities(later)].some((v) => !values.has(v))
     );
   });
+}
+
+const inTotal = /\b(?:in total|total|altogether|overall|in all|kul)\b|कुल/iu;
+const separate =
+  /\b(?:more|extra|another|additional|also|each|per|or|maybe|instead|only|first|later|phase|round|old|already|have|last|previous)\b/i;
+/** "Design 3 posters. We need 5 posters in total." Both cannot be right. */
+function competingCounts(text: string, spans: Span[]) {
+  const said = new Map<string, { id: string; n: number; line: string }[]>();
+  const numbers: number[] = [];
+  for (const span of spans) {
+    if (span.speaker !== "client") continue;
+    const line = text.slice(span.start, span.end);
+    for (const n of quantities(line)) numbers.push(Number(n));
+    const found = [...counts(line)];
+    // Two different items in one line, such as 3 posters and 2 flyers, can still
+    // each be compared with a later total for the same item.
+    for (const value of found) {
+      const [n, noun] = value.split(" ");
+      said.set(noun, [
+        ...(said.get(noun) ?? []),
+        { id: span.id, n: Number(n), line },
+      ]);
+    }
+  }
+  const disputed = new Map<string, string>();
+  for (const entries of said.values()) {
+    if (new Set(entries.map((e) => e.n)).size !== 2 || entries.length !== 2)
+      continue;
+    const [a, b] = entries;
+    if (
+      a.id === b.id ||
+      entries.some(
+        ({ line }) =>
+          correction.test(line) ||
+          separate.test(line) ||
+          negative.test(line) ||
+          proposal(line),
+      )
+    )
+      continue;
+    const high = Math.max(a.n, b.n);
+    const low = Math.min(a.n, b.n);
+    const total = entries.find((e) => inTotal.test(e.line));
+    if (total) {
+      // 3 posters, 2 for Holi, 5 in total adds up.
+      if (total.n !== high || numbers.includes(high - low)) continue;
+    } else if (
+      entries.some((e) => /\b(?:for|from|with|by|on|in)\b/i.test(e.line))
+    )
+      continue;
+    for (const e of entries) disputed.set(e.id, "size");
+  }
+  return disputed;
 }
 
 /** Repeated explicit totals can disagree even if a reader only returns one.
@@ -150,7 +222,7 @@ export function competingAnswers(text: string, spans: Span[]) {
     group.set(span.id, answer);
     groups.set(key, group);
   }
-  const disputed = new Map<string, string>();
+  const disputed = competingCounts(text, spans);
   for (const [key, group] of groups)
     if (new Set(group.values()).size > 1)
       for (const id of group.keys()) disputed.set(id, key);

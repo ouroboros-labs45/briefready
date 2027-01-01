@@ -28,7 +28,7 @@ const outputs = (text: string) =>
 
 // Match a count to the object of the work, never just to a number in the
 // sentence. For product photography the objects can be arbitrary nouns.
-function counts(text: string) {
+export function counts(text: string) {
   const result = new Set<string>();
   for (const match of text.matchAll(
     /(?<![\p{L}\p{M}\p{N}])([\p{L}\p{M}\p{N}]+)[ -]+(?:insta(?:gram)? |social media |product |short |new |custom )?([\p{L}\p{M}]+)/giu,

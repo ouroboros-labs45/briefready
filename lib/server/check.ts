@@ -1,7 +1,7 @@
 import type { BriefItem, Quote, Review, Span } from "../contract";
 import type { Reading } from "./read";
 import { baselines, extras, kindOf, table, type Decisions } from "./rank";
-import { detailsMatch } from "./details";
+import { detailsMatch, quantities } from "./details";
 import { fixedDate, missingMonth } from "./dates";
 import { attributed, negative, qualify } from "./qualifiers";
 import {
@@ -11,6 +11,7 @@ import {
   sameExclusion,
 } from "./claims";
 import {
+  counts,
   listedSize,
   oneProduct,
   affectsWork,
@@ -127,7 +128,17 @@ export function check(
       byId.get(e.spanId)!.start,
       byId.get(e.spanId)!.end,
     );
-    const dispute = disputed.get(e.spanId);
+    const conflict = disputed.get(e.spanId);
+    // "A3, print ready" in the same line is not part of a disagreement on number.
+    const dispute =
+      conflict === "size" &&
+      !(claim
+        ? [...quantities(claim)].some((n) =>
+            [...counts(sentence)].some((c) => c.startsWith(n + " ")),
+          )
+        : decision === "size" || decision === "deliverable")
+        ? undefined
+        : conflict;
     if (dispute) {
       if (claim) drop("disagreement");
       claim = null;
@@ -263,7 +274,8 @@ export function check(
     const item: BriefItem = {
       id: decision && !decisions.has(decision) ? decision : "item" + items.size,
       topic: dispute
-        ? "Conflicting " + table[dispute][1].toLowerCase()
+        ? "Conflicting " +
+          (dispute === "size" ? "quantity" : table[dispute][1].toLowerCase())
         : (row?.[1] ?? e.topic),
       section: row?.[0] ?? e.section,
       claim,
@@ -392,12 +404,22 @@ export function check(
   // Only retire an earlier answer when a correction points to its replacement.
   for (const [key, item] of items) {
     const decision = keys.get(item.id)!;
-    if (!corrected.has(item.id) || !decision) continue;
+    if (!decision) continue;
+    // The reader may list the old answer as open instead of as a fact.
+    const first = item.quotes[0];
+    const later = corrected.has(item.id)
+      ? item.quotes[1].spanId
+      : item.label === "unclear" &&
+          item.quotes.length === 1 &&
+          ["size", "pages"].includes(decision)
+        ? correctedBy(text, spans, first.spanId, first.text, first.text)?.id
+        : undefined;
+    if (!later) continue;
     const settled = [...items.values()].find(
       (i) =>
         i.label === "confirmed" &&
         keys.get(i.id) === decision &&
-        i.quotes.some((q) => q.spanId === item.quotes[1].spanId),
+        i.quotes.some((q) => q.spanId === later),
     );
     if (!settled) continue;
     items.delete(key);
@@ -443,6 +465,7 @@ export function check(
     .filter(
       (id) =>
         !decisions.has(id) &&
+        !(id === "deliverable" && [...disputed.values()].includes("size")) &&
         ![...items.values()].some((i) => covers(i, id)) &&
         !(
           id === "size" &&

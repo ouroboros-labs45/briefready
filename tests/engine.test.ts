@@ -681,6 +681,44 @@ it.each([
     kept ? { floor, ceiling } : null,
   );
 });
+it.each([
+  ["goal", "Gallery showcase only", "Gallery, booking and a shop", false],
+  ["goal", "Booking page only", "Booking, gallery and a shop", true],
+  ["budget", "Fixed package", "Tiered packages", false],
+])(
+  "never offers less than what is confirmed: %s %s",
+  async (id, floor, ceiling, kept) => {
+    const spanId = "S1";
+    fake(
+      {
+        ...data,
+        relevant: ["goal", "budget"],
+        facts: [
+          {
+            section: "features",
+            topic: "Features",
+            decision: "features",
+            spanId,
+            quote: "a booking page",
+            claim: "The client needs a booking page",
+          },
+        ],
+      },
+      {
+        ...second,
+        checks: [{ id: "features", support: "supported" }],
+        readings: [{ id, floor, ceiling }],
+      },
+    );
+    const result = await review("We need a website with a booking page.");
+    expect(result.items.find((i) => i.id === "features")?.label).toBe(
+      "confirmed",
+    );
+    expect(result.items.find((i) => i.id === id)?.readings).toEqual(
+      kept ? { floor, ceiling } : null,
+    );
+  },
+);
 it("rejects shortened URLs, invented currencies and mismatched numbers", () => {
   for (const [quote, claim] of [
     ["https://example.org/shop", "https://example.org"],

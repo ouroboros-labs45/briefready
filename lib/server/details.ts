@@ -195,7 +195,17 @@ export const translated =
   /\p{Script=Devanagari}|\b(?:chahiye|chaiye|hai|hain|ke|ka|ki|ko|se|karna|karo|kar|wala|liye|mein|sakein?|sake|hoga|aur|bhi|main|mera|meri)\b/iu;
 
 export function detailsMatch(claimed: string, quoted: string) {
-  const claim = money(claimed);
+  // "Four doctors each with a page" says "one page per doctor".
+  const shared =
+    /\b(?:each|every|per|har)\b|(?<![\p{L}\p{M}])हर(?![\p{L}\p{M}])/iu;
+  const claim = money(
+    shared.test(quoted)
+      ? claimed.replace(
+          /\bone\b(?= (?:[a-z]+ )?(?:per|for each|for every)\b)/gi,
+          "a",
+        )
+      : claimed,
+  );
   const quote = money(quoted).replace(/\binsta\b/gi, "Instagram");
   // A spelled-out rupee amount may paraphrase an unmarked Indian scale.
   // Currency symbols, codes and other named currencies require literal evidence.

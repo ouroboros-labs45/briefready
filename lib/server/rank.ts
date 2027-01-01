@@ -1,4 +1,5 @@
 import type { BriefItem, Question, Section } from "../contract";
+import { counts } from "./scope";
 import { attributed, negative } from "./qualifiers";
 import { fixedDate, missingMonth } from "./dates";
 
@@ -291,6 +292,11 @@ export type Kind = keyof typeof baselines;
 export type Decisions = Map<string, string>;
 
 export function kindOf(text: string, website = false): Kind {
+  // "No website" does not make it a website project.
+  text = text.replace(
+    /\b(?:no|not|without)\s+(?:an?\s+|any\s+)?(?:web)?site\b|(?:website|वेबसाइट)\s+(?:nahi|nahin|nhi|mat|नहीं|नही|मत)(?![\p{L}\p{M}])/giu,
+    " ",
+  );
   if (
     /\b(?:rsvp|attendance|check[- ]?in|(?:event|fest|campus|college)\b.{0,30}\b(?:tool|app|portal|registrations?))\b|उपस्थिति|(?:कॉलेज|फेस्ट|कैंपस).{0,30}(?:पोर्टल|रजिस्ट्रेशन|पंजीकरण)/i.test(
       text,
@@ -313,7 +319,7 @@ export function kindOf(text: string, website = false): Kind {
   if (/\b(?:campus|fest|event)\b/i.test(text)) return "campus";
   if (
     /\b\d+[- ]pages?\b/i.test(text) &&
-    !/\b(?:report|e-?book|book|pdf|document|assignment|article|essay|thesis|slides?|ppt|presentation)\b/i.test(
+    !/\b(?:menu|cards?|brochures?|booklets?|catalog(?:ue)?s?|magazines?|report|e-?book|book|pdf|document|assignment|article|essay|thesis|slides?|ppt|presentation)\b/i.test(
       text,
     )
   )
@@ -379,6 +385,20 @@ export function readingsFor(item: BriefItem, decisions: Decisions, kind: Kind) {
 
 export function template(item: BriefItem, decisions: Decisions, kind: Kind) {
   const key = decisions.get(item.id) ?? "";
+  if (isDisputed(item) && key === "size") {
+    const [a, b] = item.quotes.map((q) => [...counts(q.text)]);
+    const first = a.find((v) =>
+      b.some((w) => w !== v && w.split(" ")[1] === v.split(" ")[1]),
+    );
+    const noun = first?.split(" ")[1];
+    const second = b.find((v) => v.split(" ")[1] === noun);
+    if (first && second)
+      return {
+        text: `Do you need ${first.split(" ")[0]} or ${second.split(" ")[0]} ${noun}s?`,
+        choices: [first + "s", second + "s"],
+        why: "The message gives two different numbers.",
+      };
+  }
   if (isDisputed(item) && Object.hasOwn(table, key))
     return {
       text: "Which " + table[key][1].toLowerCase() + " should I use?",
