@@ -609,6 +609,20 @@ it("shares one deadline across switches and stops on an expired signal", async (
     timeout.mockRestore();
   }
 });
+it("gives a silent model 5 seconds when a backup follows, and the last one 10", async () => {
+  const timeout = vi.spyOn(AbortSignal, "timeout");
+  const fetch = fake(data).mockReset().mockResolvedValue(new Response(null, { status: 503 }));
+  try {
+    await review(text);
+    const limits = timeout.mock.calls.map(([ms]) => ms);
+    expect(limits).toContain(20000);
+    expect(limits.filter((ms) => ms === 5000).length).toBeGreaterThan(0);
+    expect(limits.filter((ms) => ms === 10000).length).toBeGreaterThan(0);
+    expect(fetch.mock.calls.length).toBeGreaterThan(1);
+  } finally {
+    timeout.mockRestore();
+  }
+});
 it("keeps a single open decision when all other baseline decisions are answered", async () => {
   const facts = ["goal", "pages", "features", "content", "deadline"].map(
     (decision, index) => ({

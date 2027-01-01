@@ -158,11 +158,15 @@ export async function ask<T extends z.ZodType>(
   // output or a transport error stops the stage.
   const signal = AbortSignal.timeout(20000);
   let refused = "";
-  for (const { service, call } of list) {
+  for (const [index, { service, call }] of list.entries()) {
     if (service === refused) continue;
     signal.throwIfAborted();
-    // Reserve time for another model when the first connection goes silent.
-    const attemptSignal = AbortSignal.timeout(10000);
+    // A silent model gets 5 seconds when another model could still follow it.
+    // The last one may use the rest of the stage, up to 10 seconds.
+    const more = list
+      .slice(index + 1)
+      .some((next) => next.service !== refused);
+    const attemptSignal = AbortSignal.timeout(more ? 5000 : 10000);
     attempt?.();
     const start = performance.now();
     let status: number | string = "transport";
