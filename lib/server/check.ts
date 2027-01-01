@@ -7,6 +7,7 @@ import { attributed, negative, qualify } from "./qualifiers";
 import { correctedBy, namedScope, sameExclusion } from "./claims";
 import {
   listedSize,
+  oneProduct,
   affectsWork,
   broaderExclusion,
   covers,
@@ -416,8 +417,8 @@ export function check(
         ![...items.values()].some((i) => covers(i, id)) &&
         !(
           id === "size" &&
-          kind === "design" &&
-          listedSize([...items.values()], text, spans)
+          (oneProduct([...items.values()]) ||
+            (kind === "design" && listedSize([...items.values()], text, spans)))
         ),
     )
     .map((id) => {

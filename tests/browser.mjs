@@ -891,19 +891,22 @@ try {
   await test("Masked sender stays private", async () => {
     const p = await page();
     try {
-      let sent = false;
+      let sent;
       await p.route("**/api/review", (route) => {
-        sent = true;
+        sent = route.request().postDataJSON();
         return route.abort();
       });
       await p.goto(url);
       await p
         .getByLabel("Client message")
-        .fill("9876543210: Need a logo.\nAsha: Sure.");
-      await p.getByRole("radio", { name: "9876543210" }).check();
+        .fill("+91 98765 43210: Need a logo.\nAsha: Sure.");
+      await p.getByRole("radio", { name: "Phone 1" }).check();
       await click(p, "Review request");
-      await p.getByText(/Masking changes the chat names/).waitFor();
-      assert.equal(sent, false);
+      await p.getByText(/No connection/).waitFor();
+      assert.deepEqual(sent, {
+        text: "Phone 1: Need a logo.\nAsha: Sure.",
+        client: "Phone 1",
+      });
     } finally {
       await p.close();
     }

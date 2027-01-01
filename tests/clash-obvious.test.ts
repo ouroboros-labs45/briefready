@@ -79,6 +79,7 @@ it.each([
   "Zomato jaisi ek app banani hai",
   "We need an app on iOS and Android",
   "Need an app with live GPS for drivers",
+  "I run a salon and need an Android app for booking",
 ])("counts as big work: %s", (work) => {
   expect(warn(work, "Need it by Friday.")).toBeDefined();
 });
@@ -94,6 +95,10 @@ it.each([
   "A poster like Uber uses",
   "Pehle Uber jaisa app socha tha, ab sirf ek poster chahiye.",
   "One page site for my bakery",
+  "We run a delivery app for Android and iOS",
+  "I own a marketplace like Amazon",
+  "Our company built a mobile app",
+  "Hamari ek delivery app hai",
 ])("stays quiet about: %s", (work) => {
   expect(warn(work, "Need it by Friday.")).toBeUndefined();
 });

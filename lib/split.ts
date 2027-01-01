@@ -1,6 +1,6 @@
 import type { Span } from "./contract";
 
-const stamp =
+export const stamp =
   /^(?:\[\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]\s*|\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s+-\s*)/iu;
 const name = /^([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._'’+-]{0,48}):\s*/u;
 const client = /^(client|customer|buyer|ग्राहक)$/iu;

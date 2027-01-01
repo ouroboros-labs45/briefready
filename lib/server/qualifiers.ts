@@ -8,9 +8,10 @@ export const reply = (text: string) =>
     /^\s*(?:no|nope|nahi|nahin|nhi|nai|na|नहीं|नही)\s*[,;.!–-]\s*/iu,
     "",
   );
-// A suggestion reported by the client is not a request from the client.
+// Another person's idea, passed on by the client, is not yet a request.
+// "Our school wants a website" is one, so wanting alone does not count.
 export const attributed =
-  /\b(?:(?:my|our|the)\s+(?:[a-z]+\s+){1,3}|(?:he|she|they)\s+)(?:thinks?|suggests?|suggested|recommends?|recommended|wants?|wanted|proposed|would like|says? we should)\b/i;
+  /\b(?:(?:my|our|the)\s+(?!client\b)(?:[a-z]+\s+){1,3}|(?:he|she|they|someone)\s+)(?:(?:thinks?|feels?|suggests?|suggested|recommends?|recommended|proposed)\s+(?:that\s+)?(?:we|i|it|adding|having|using|to|an?|the)\b|(?:says?|said|thinks?)\s+(?:that\s+)?(?:we|i|you)\s+(?:should|could)\b)/i;
 const tentative =
   /\b(?:maybe|perhaps|possibly|probably|might|not sure|unsure|thinking (?:of|about)|shayad)\b|शायद|पहले.*सोचा/iu;
 // "My colleague will approve, not me" settles who approves.

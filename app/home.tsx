@@ -51,8 +51,11 @@ function Start({
   setInput: (value: string) => void;
 }) {
   const [client, setClient] = useState("");
-  const names = speakers(input);
   const [hide, setHide] = useState(true);
+  // Show the names as they will be sent, so masking never changes the client.
+  const people = (value: string, masked = hide) =>
+    speakers(masked ? mask(value) : value);
+  const names = people(input);
   const [loading, setLoading] = useState(false);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -70,14 +73,6 @@ function Start({
   const [error, setError] = useState("");
   async function submit() {
     const text = hide ? mask(input) : input;
-    // The selected sender travels in a separate field. A phone-number
-    // sender must never bypass masking or change who counts as the client.
-    if (hide && JSON.stringify(speakers(text)) !== JSON.stringify(names)) {
-      setError(
-        "Masking changes the chat names. Replace phone numbers in sender names with initials first.",
-      );
-      return;
-    }
     setInput(text);
     setSlow(false);
     setLoading(true);
@@ -120,8 +115,7 @@ function Start({
             readOnly={loading}
             onChange={(e) => {
               if (
-                JSON.stringify(speakers(e.target.value)) !==
-                JSON.stringify(names)
+                JSON.stringify(people(e.target.value)) !== JSON.stringify(names)
               )
                 setClient("");
               setInput(e.target.value);
@@ -155,7 +149,12 @@ function Start({
             type="checkbox"
             checked={hide}
             disabled={loading}
-            onChange={(e) => setHide(e.target.checked)}
+            onChange={(e) => {
+              const next = e.target.checked;
+              if (JSON.stringify(people(input, next)) !== JSON.stringify(names))
+                setClient("");
+              setHide(next);
+            }}
           />
           Mask emails and phone numbers
         </label>

@@ -1,6 +1,7 @@
+import { mask } from "../lib/input";
 import { it, expect, vi, afterEach } from "vitest";
 import { check } from "../lib/server/check";
-import { split } from "../lib/split";
+import { speakers, split } from "../lib/split";
 import { fallback } from "../lib/server/fallback";
 import { review } from "../lib/server/review";
 import { copy } from "../lib/output";
@@ -215,4 +216,60 @@ it("asks whether a reported idea belongs in scope without assuming it does", asy
     "Leave it out",
     "Something else / not sure",
   ]);
+});
+
+it.each([
+  ["Our school wants a website", "The client's school wants a website"],
+  ["The client wants a logo", "The client wants a logo"],
+  ["My husband wants a website for his shop", "A website for a shop"],
+  ["Our NGO wants 3 posters", "The client wants 3 posters"],
+  ["My boss says we need a logo", "The client needs a logo"],
+  ["My friend recommended you, I need a logo", "The client needs a logo"],
+])("keeps an ordinary request confirmed: %s", (text, claim) => {
+  expect(read(text, [fact(text, claim)]).items[0].label).toBe("confirmed");
+});
+it.each([
+  "My sister thinks we should add a blog",
+  "My partner suggested a chat box",
+  "Our designer recommended adding a video",
+  "He said we should make an app",
+])("keeps another person's idea open: %s", (text) => {
+  expect(read(text).items[0].label).toBe("unclear");
+});
+it.each([
+  [
+    "Need an app like Uber for my town",
+    "The client needs an app like Uber",
+    false,
+  ],
+  [
+    "We need an online store for spices",
+    "The client wants an online store",
+    false,
+  ],
+  [
+    "Write articles for our app",
+    "The client wants articles about the app",
+    true,
+  ],
+  [
+    "Need a poster for the app launch",
+    "The client wants a poster for an app launch",
+    true,
+  ],
+])("asks how many pieces only when it makes sense: %s", (text, claim, asks) => {
+  expect(
+    read(text, [fact(text, claim)]).items.some((i) => i.id === "size"),
+  ).toBe(asks);
+});
+it("keeps two unsaved contacts apart after masking", () => {
+  const text =
+    "[12/12/26, 10:10 AM] +91 98765 43210: Need a logo, call 98765 43210\n[12/12/26, 10:11 AM] +91 91234 56789: Sure\n[12/12/26, 10:12 AM] +91 98765 43210: By Friday";
+  const hidden = mask(text);
+  expect(hidden).not.toMatch(/\d{5}/);
+  expect(speakers(hidden)).toEqual(["Phone 1", "Phone 2"]);
+  expect(mask(hidden)).toBe(hidden);
+  expect(mask("9876543210 is my number: call me")).toBe(
+    "[phone] is my number: call me",
+  );
 });

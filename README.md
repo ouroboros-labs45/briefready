@@ -23,7 +23,7 @@ An AI service may keep message text or use it to improve its products. On Gemini
 
 1. Paste a client's message, or open one of three examples written by hand: a bakery website, a design email and a Hinglish campus chat.
 2. If a chat has several people, choose the client. Other people's lines never count as evidence.
-3. Check each quote and approve the claim. Until you do, it reads "Confirmed · needs your OK" and copies as "not approved yet".
+3. Check each quote and approve the claim. Until you do, it reads "Needs your OK" and copies as "To be confirmed (not approved yet)" with the client's quote.
 4. Copy the questions for WhatsApp, email or Markdown. Paste the reply, such as `1A 2B`, and approve what it changes. Each round keeps the questions the client actually saw.
 5. Copy the brief or the checklist: what you deliver, what the client provides, limits and dates, what is not included, and when it is done.
 
@@ -50,7 +50,7 @@ flowchart LR
 3. Code ranks distinct decisions by impact and effort, adds the open choice and validates the review with `lib/contract.ts`. You decide what to accept.
 4. When confirmed work looks too big for a short deadline or a small rupee budget, Review shows both quotes and asks what should come first. This idea came from Minhaj's branch (`feat/unified-briefready`) and was rebuilt here.
 
-Each of the two model stages has a shared 20-second timeout. 404, 429 and 503 trigger a switch to the next model. Adaption also switches on 500, 502 and 504. Any other refusal skips to the other service, if it has a key. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates, budgets, quantities, named features and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
+Each of the two model stages has a shared 20-second limit, and one model gets at most 10 seconds of it, so a silent model leaves time for the backup. 404, 429 and 503 trigger a switch to the next model. Adaption also switches on 500, 502 and 504. Any other refusal skips to the other service, if it has a key. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates, budgets, quantities, named features and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
 
 Speaker, name, quantity and date detection use heuristics. A single named sender is treated as the client. Ambiguous chats can lose evidence. A real quote can still be misinterpreted. The rate limit is per process.
 
@@ -87,7 +87,8 @@ Browser tests cover screen sizes from 360 to 1280 pixels, focus and labels. Stat
 - Later corrections are caught when they change a number or a day and use words such as "actually" or "instead". Cancelled work is set aside only when the AI also reports it. Otherwise both lines stay, marked Unclear. Other changes of mind depend on the AI.
 - Quoted or forwarded text is left out when the message also has the client's own request. If the whole message is a forward, it is read as the client's. Forwards without clear marks can be misread.
 - Without AI, nothing is confirmed. You get the client's details as quotes, and standard questions.
-- It can ask how many pieces you need when the message already shows it, as in "a logo and a two sided flyer".
+- It can ask how many pieces you need when the message already shows it, if the list is longer than a pair such as "a logo and a two sided flyer".
+- Another person's idea ("my sister thinks we should add a blog") stays open until the client decides, but only common English phrasings are caught by code.
 - It reads text only. Paste what matters from images, voice notes or PDFs.
 
 ## Real AI runs so far

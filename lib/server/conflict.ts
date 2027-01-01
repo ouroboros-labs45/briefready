@@ -23,6 +23,14 @@ const modelledHindi = new RegExp(
 const plain = (text: string) =>
   text.replace(modelled, "mobile $1").replace(modelledHindi, "mobile $1");
 
+// "We run a delivery app" says what they have, not what they need.
+const thingName =
+  "(?:app(?:lication)?|marketplace|store|shop|platform|portal|dashboard|software|system|game)s?";
+const owned = new RegExp(
+  `\\b(?:run|runs|have|has|own|owns|built|made|operate|operates|launched|manage|manages)\\s+(?:(?!(?:to|need|needs|want|wants|and|idea|plan)\\b)[\\p{L}\\p{N}-]+\\s+){0,4}?${thingName}\\b|\\b${thingName}\\s+(?:hai|is live|is running|chal rah[ai])\\b`,
+  "iu",
+);
+
 // Big work, and what the client's sentence must also say for it to be big.
 // An online store or a dashboard alone can be small.
 const big: [RegExp, RegExp?][] = [
@@ -162,13 +170,15 @@ export function conflict(review: Review, keys: Decisions) {
       ["exclusions", "deadline", "budget"].includes(keys.get(item.id) ?? "") ||
       negative.test(claim) ||
       uncertain.test(claim) ||
-      otherWork.test(claim)
+      otherWork.test(claim) ||
+      owned.test(claim)
     )
       continue;
     work = item.quotes.find(
       (q) =>
         clear(q) &&
         !otherWork.test(sentences.get(q.spanId)!) &&
+        !owned.test(sentences.get(q.spanId)!) &&
         large(claim, plain(q.text), plain(sentences.get(q.spanId)!)),
     );
     if (work) break;

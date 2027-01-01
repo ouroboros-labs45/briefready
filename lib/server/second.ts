@@ -9,7 +9,7 @@ import {
   type Decisions,
   type Kind,
 } from "./rank";
-import { covers, listedSize, withdrawals } from "./scope";
+import { covers, listedSize, oneProduct, withdrawals } from "./scope";
 
 // The model may spell an estimate out to avoid a digits-only filter.
 const estimate =
@@ -142,8 +142,9 @@ export async function second(
     if (
       !baselines[kind].includes(id) ||
       (id === "size" &&
-        kind === "design" &&
-        listedSize(review.items, review.text, review.spans)) ||
+        (oneProduct(review.items) ||
+          (kind === "design" &&
+            listedSize(review.items, review.text, review.spans)))) ||
       review.items.some((i) => keys.get(i.id) === id || covers(i, id))
     )
       continue;

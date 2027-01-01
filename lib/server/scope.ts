@@ -71,6 +71,29 @@ export function designPair(sentence: string) {
     return match[0];
 }
 
+// "How many pieces?" makes no sense for an app or an online shop.
+export function oneProduct(items: BriefItem[]) {
+  const made = items.filter(
+    (i) =>
+      i.label === "confirmed" &&
+      i.claim &&
+      !negative.test(i.claim) &&
+      (i.section === "features" || i.section === "project"),
+  );
+  return (
+    made.some((i) =>
+      /\b(?:needs?|wants?|build|built|create|develop(?:ed)?|requests?|make|made|is|an?)\b[^.]{0,40}\b(?:app|application|marketplace|platform|portal|dashboard|crm|erp|software|online (?:store|shop)|website|game)\b(?!\s+(?:launch|icon|logo|store|posters?|banners?|flyers?|posts?|videos?|screenshots?|articles?))/i.test(
+        i.claim!,
+      ),
+    ) &&
+    !made.some((i) =>
+      outputs(i.claim!).some(
+        (w) => !/^(?:shop|store|website|site|design)$/.test(w),
+      ),
+    )
+  );
+}
+
 export function listedSize(items: BriefItem[], text: string, spans: Span[]) {
   return spans.some((span) => {
     if (span.speaker !== "client") return false;

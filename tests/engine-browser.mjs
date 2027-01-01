@@ -147,6 +147,7 @@ try {
         .getByText(
           model ? /^Google’s Gemini reads/ : /^No AI service is set up/,
         )
+        .first()
         .waitFor();
       assert.equal(await page.getByText(/Adaption/).count(), 0);
       await page.locator("textarea").fill(message);
