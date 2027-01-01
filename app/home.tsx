@@ -70,6 +70,14 @@ function Start({
   const [error, setError] = useState("");
   async function submit() {
     const text = hide ? mask(input) : input;
+    // The selected sender travels in a separate field. A phone-number
+    // sender must never bypass masking or change who counts as the client.
+    if (hide && JSON.stringify(speakers(text)) !== JSON.stringify(names)) {
+      setError(
+        "Masking changes the chat names. Replace phone numbers in sender names with initials first.",
+      );
+      return;
+    }
     setInput(text);
     setSlow(false);
     setLoading(true);
@@ -94,76 +102,101 @@ function Start({
         void submit();
       }}
     >
-      <h1>No quote, no fact.</h1>
-      <p>Get an editable brief, a checklist and questions for your client.</p>
-      <div className="preview">
-        Build a <mark className="dashed">modern</mark> <mark>website</mark>{" "}
-        <mark className="dashed">quickly</mark> for my bakery.
+      <div className="intro">
+        <h1>No quote, no fact.</h1>
+        <p>
+          Check the client’s exact words. Get an editable brief, a checklist and
+          questions to send back.
+        </p>
+      </div>
+      <div className="compose">
+        <label>
+          Client message
+          <textarea
+            rows={6}
+            placeholder="Paste your client’s request here…"
+            value={input}
+            maxLength={20000}
+            readOnly={loading}
+            onChange={(e) => {
+              if (
+                JSON.stringify(speakers(e.target.value)) !==
+                JSON.stringify(names)
+              )
+                setClient("");
+              setInput(e.target.value);
+            }}
+          />
+        </label>
+        {input.length >= 18000 && (
+          <small>{20000 - input.length} characters left</small>
+        )}
+        {names.length > 0 && (
+          <fieldset>
+            <legend>Who is the client?</legend>
+            {names.map((name) => (
+              <label key={name} className="mask">
+                <input
+                  type="radio"
+                  name="client"
+                  value={name}
+                  disabled={loading}
+                  checked={name === client}
+                  onChange={() => setClient(name)}
+                  required
+                />
+                {name}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <label className="mask">
+          <input
+            type="checkbox"
+            checked={hide}
+            disabled={loading}
+            onChange={(e) => setHide(e.target.checked)}
+          />
+          Mask emails and phone numbers
+        </label>
         <small>
-          Website is clear. What does “modern” mean? When is it due?
+          {privacy} Our server doesn’t save your message. This browser saves
+          your draft before masking. Check for details the mask may miss.
         </small>
+        <p role="alert">{error}</p>
+        <div className="actions">
+          <button
+            disabled={loading || !input.trim() || (!!names.length && !client)}
+            className="primary"
+          >
+            {loading ? "Reviewing…" : error ? "Try again" : "Review request"}
+          </button>
+        </div>
+        {loading && slow && <p role="status">Still reviewing your message.</p>}
       </div>
-      <label>
-        Client message
-        <textarea
-          rows={9}
-          placeholder="Paste your client’s request here…"
-          value={input}
-          maxLength={20000}
-          readOnly={loading}
-          onChange={(e) => {
-            if (
-              JSON.stringify(speakers(e.target.value)) !== JSON.stringify(names)
-            )
-              setClient("");
-            setInput(e.target.value);
-          }}
-        />
-      </label>
-      {input.length >= 18000 && (
-        <small>{20000 - input.length} characters left</small>
-      )}
-      {names.length > 0 && (
-        <fieldset>
-          <legend>Who is the client?</legend>
-          {names.map((name) => (
-            <label key={name} className="mask">
-              <input
-                type="radio"
-                name="client"
-                value={name}
-                checked={name === client}
-                onChange={() => setClient(name)}
-                required
-              />
-              {name}
-            </label>
-          ))}
-        </fieldset>
-      )}
-      <label className="mask">
-        <input
-          type="checkbox"
-          checked={hide}
-          disabled={loading}
-          onChange={(e) => setHide(e.target.checked)}
-        />
-        Hide emails and phone numbers first
-      </label>
-      <small>
-        {privacy} We don&apos;t store it. Your draft saves in this browser
-        before masking.
-      </small>
-      <p role="alert">{error}</p>
-      <div className="actions">
-        <button
-          disabled={loading || !input.trim() || (!!names.length && !client)}
-          className="primary"
-        >
-          {loading ? "Reviewing…" : error ? "Try again" : "Review request"}
-        </button>
-      </div>
-      {loading && slow && <p role="status">Still reviewing your message.</p>}
+      <aside className="preview paper">
+        <b>Example · after your approval</b>
+        <p>
+          “Build a <mark className="dashed">modern</mark> <mark>website</mark>{" "}
+          <mark className="dashed">quickly</mark> for my bakery.”
+        </p>
+        <div>
+          <span className="stamp confirmed">Confirmed</span>
+          <span>A website for a bakery</span>
+        </div>
+        <div>
+          <span className="stamp unclear">Unclear</span>
+          <span>How soon is “quickly”?</span>
+        </div>
+        <div>
+          <span className="stamp missing">Missing</span>
+          <span>Show the menu or take orders?</span>
+        </div>
+        <strong>The model reads. Code checks. You decide.</strong>
+        <small>
+          We check quotes against the message. You approve what they mean.
+        </small>
+      </aside>
       <Examples open={open} disabled={loading} />
     </form>
   );
@@ -302,7 +335,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
   }, [load, reviewing]);
   useLayoutEffect(() => {
     if (reviewing) heading.current?.focus({ preventScroll: true });
-    else if (reset)
+    else if (reset > 1)
       document.querySelector("textarea")?.focus({ preventScroll: true });
     if (reset) window.scrollTo(0, window.history.state?.y ?? 0);
   }, [tab, reviewing, reset]);
@@ -388,6 +421,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
     setReset((n) => n + 1);
   }
   function open(next: State) {
+    if (s && dirtyEditor() && !confirmLeave()) return;
     if (!s) position.current = visit("Review");
     else replaceTab("Review");
     if (next.review.source === "fallback") setDraft(next.review.text);
@@ -398,6 +432,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
     update(next, "");
   }
   function back() {
+    if (dirtyEditor() && !confirmLeave()) return;
     replaceTab("Start");
     setState(undefined);
     setUndo(undefined);
@@ -418,7 +453,13 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
   }
   async function clipboard() {
     if (!s) return;
+    if (dirtyEditor()) {
+      setStatus("Save or cancel your edits before copying.");
+      document.querySelector<HTMLElement>("form[data-dirty] input")?.focus();
+      return;
+    }
     const text = copy(s, tab, format);
+    if (!text.trim()) return;
     const snapshot = tab === "Questions" ? questions(s) : undefined;
     try {
       await navigator.clipboard.writeText(text);
@@ -490,7 +531,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
         ) : (
           <>
             {s.review.source === "sample" && (
-              <div className="row">
+              <div className="row sample-note">
                 <b>Example, written by hand</b>
                 <button onClick={back}>Back to my message</button>
               </div>
@@ -541,7 +582,11 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                       <option key={f}>{f}</option>
                     ))}
                   </select>
-                  <button className="primary" onClick={clipboard}>
+                  <button
+                    className="primary"
+                    onClick={clipboard}
+                    disabled={tab === "Questions" && !questions(s).length}
+                  >
                     Copy {tab.toLowerCase()}
                   </button>
                 </div>

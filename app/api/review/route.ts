@@ -8,9 +8,19 @@ export const maxDuration = 45;
 const limits = new Map<string, { until: number; count: number }>();
 function allowed(request: Request) {
   const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+    request.headers
+      .get("x-forwarded-for")
+      ?.split(",", 1)[0]
+      .trim()
+      .slice(0, 64) || "unknown";
   const now = Date.now();
-  for (const [key, entry] of limits) if (entry.until <= now) limits.delete(key);
+  // Fixed windows expire in insertion order. Bound memory even if a
+  // deployment allows callers to supply arbitrary forwarding headers.
+  for (const [key, entry] of limits) {
+    if (entry.until > now) break;
+    limits.delete(key);
+  }
+  if (!limits.has(ip) && limits.size >= 4096) return false;
   const entry = limits.get(ip) ?? { until: now + 60000, count: 0 };
   limits.set(ip, entry);
   return ++entry.count <= 15;
@@ -18,6 +28,8 @@ function allowed(request: Request) {
 const error = (error: string, status: number) =>
   Response.json({ error }, { status });
 export async function POST(request: Request) {
+  if (request.headers.get("sec-fetch-site") === "cross-site")
+    return error("Open BriefReady to review a message.", 403);
   if (!allowed(request))
     return error("Too many requests. Try again in a minute.", 429);
   const max = 128 * 1024;

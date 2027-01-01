@@ -55,6 +55,7 @@ export function groups(s: State, checklist = false) {
 }
 function checklistGroup(i: Item) {
   if (openConflict(i)) return "Limits and dates";
+  if (i.evidence && i.value === "Leave it out") return "Not included";
   // A quote can hold more than its point, so read it only while the point is open.
   // A feature that lets people cancel is work to deliver, not cancelled work.
   const text = (
@@ -158,7 +159,7 @@ export function copy(s: State, tab: string, format: (typeof formats)[number]) {
                 : "";
           const detail =
             effective.label === "confirmed" &&
-            (!checklist || !effective.approved || i.wording)
+            (!checklist || !effective.approved || i.wording || i.evidence)
               ? "\n" + evidenceLines(i).join("\n")
               : "";
           const open = i.label === "missing" || i.label === "unclear";
@@ -173,7 +174,11 @@ export function copy(s: State, tab: string, format: (typeof formats)[number]) {
           return (
             (checklist ? "[ ] " : format === "Markdown" ? "- " : "") +
             i.topic +
-            (i.topic === i.value && !i.evidence ? "" : ": " + valueOf(i)) +
+            (effective.pending
+              ? ": To be confirmed"
+              : i.topic === i.value && !i.evidence
+                ? ""
+                : ": " + valueOf(i)) +
             (i.manual ? " (Added by you)" : "") +
             origin +
             stamp +

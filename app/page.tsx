@@ -6,7 +6,7 @@ import Home from "./home";
 // Read when the page is opened, so the line matches the services set up now.
 async function Privacy() {
   await connection();
-  return privacyLine();
+  return <span>{privacyLine()}</span>;
 }
 
 export default function Page() {

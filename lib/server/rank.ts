@@ -1,5 +1,5 @@
 import type { BriefItem, Question, Section } from "../contract";
-import { negative } from "./qualifiers";
+import { attributed, negative } from "./qualifiers";
 import { fixedDate, missingMonth } from "./dates";
 
 // Rough counts of dependent decisions and relative effort (1–3).
@@ -375,6 +375,14 @@ export function readingsFor(item: BriefItem, decisions: Decisions, kind: Kind) {
 
 export function template(item: BriefItem, decisions: Decisions, kind: Kind) {
   const key = decisions.get(item.id) ?? "";
+  const suggestion = item.quotes.find((q) => attributed.test(q.text));
+  if (suggestion && (key === "features" || key === "deliverable" || !key)) {
+    return {
+      text: "Should we include this suggestion? “" + suggestion.text + "”",
+      choices: ["Include it", "Leave it out"],
+      why: "Someone suggested it. The client still needs to decide.",
+    };
+  }
   if (key === "deadline" && item.quotes.some((q) => missingMonth(q.text)))
     return {
       text: "Which month is the deadline in?",
@@ -423,6 +431,7 @@ export function questions(
     const key = draft?.question.toLowerCase();
     const useDraft =
       !!key &&
+      !item.quotes.some((q) => attributed.test(q.text)) &&
       !used.has(key) &&
       !(
         decisions.get(item.id) === "deadline" &&

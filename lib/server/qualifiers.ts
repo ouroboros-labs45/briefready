@@ -8,6 +8,9 @@ export const reply = (text: string) =>
     /^\s*(?:no|nope|nahi|nahin|nhi|nai|na|नहीं|नही)\s*[,;.!–-]\s*/iu,
     "",
   );
+// A suggestion reported by the client is not a request from the client.
+export const attributed =
+  /\b(?:(?:my|our|the)\s+(?:[a-z]+\s+){1,3}|(?:he|she|they)\s+)(?:thinks?|suggests?|suggested|recommends?|recommended|wants?|wanted|proposed|would like|says? we should)\b/i;
 const tentative =
   /\b(?:maybe|perhaps|possibly|probably|might|not sure|unsure|thinking (?:of|about)|shayad)\b|शायद|पहले.*सोचा/iu;
 // "My colleague will approve, not me" settles who approves.
@@ -73,7 +76,7 @@ export function qualify(
   const before = sentence.slice(0, left);
   const after = sentence.slice(right);
   let start = Math.max(before.lastIndexOf(","), before.lastIndexOf(";")) + 1;
-  if (conditional.test(before)) start = 0;
+  if (conditional.test(before) || attributed.test(before)) start = 0;
   const cut = after.search(/[,;]/);
   let end = cut === -1 ? sentence.length : right + cut;
   const other = sentence.match(contrast);
@@ -114,6 +117,7 @@ export function qualify(
   const stated = other ? clause.replace(contrast, "") : clause;
   const neg = negative.test(reply(stated));
   const open =
+    attributed.test(clause) ||
     tentative.test(clause) ||
     proposal(clause, claim, decision) ||
     /\b(?:asked|asks|asking|wondered|wonders)\s+(?:if|whether)\b/i.test(claim);

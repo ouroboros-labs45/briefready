@@ -872,6 +872,81 @@ try {
     await fixture(p, true);
     assert.equal(await p.getByText("Review ready").count(), 0);
   });
+  await test("Message end and source focus", async () => {
+    const p = await page();
+    try {
+      await fixture(p);
+      const panel = p.locator(".message");
+      await panel.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await p.locator(".scroll-cue").waitFor({ state: "hidden" });
+      await item(p, "site").locator(".topic").click();
+      await panel.locator("mark.active [role=button]:focus").first().waitFor();
+      await p.locator(".scroll-cue").waitFor();
+    } finally {
+      await p.close();
+    }
+  });
+  await test("Masked sender stays private", async () => {
+    const p = await page();
+    try {
+      let sent = false;
+      await p.route("**/api/review", (route) => {
+        sent = true;
+        return route.abort();
+      });
+      await p.goto(url);
+      await p
+        .getByLabel("Client message")
+        .fill("9876543210: Need a logo.\nAsha: Sure.");
+      await p.getByRole("radio", { name: "9876543210" }).check();
+      await click(p, "Review request");
+      await p.getByText(/Masking changes the chat names/).waitFor();
+      assert.equal(sent, false);
+    } finally {
+      await p.close();
+    }
+  });
+  await review("copied questions and empty list", async (p) => {
+    await click(p, "Questions");
+    await copy(p, "Questions");
+    await click(p, "Edit question");
+    assert.ok(await p.getByLabel("Option C").evaluate((el) => el.readOnly));
+    await p.getByLabel("Question 1").fill("What else should we do?");
+    await click(p, "Save question");
+    await p.getByText("Questions this reply answers").click();
+    await p
+      .locator(".snapshot")
+      .getByText(/What should the site do/)
+      .waitFor();
+    for (let n = 0; n < 3; n++) await click(p, "Remove");
+    assert.ok(await button(p, "Copy questions").isDisabled());
+  });
+  await review("comparison and decision", async (p) => {
+    const choice = p.getByLabel("Compare an open point");
+    assert.equal(await choice.inputValue(), "goal");
+    await p.getByText("0 of 2 confirmed").waitFor();
+    const lean = await button(p, "Use Lean").boundingBox();
+    const ambitious = await button(p, "Use Ambitious").boundingBox();
+    assert.ok(lean.x < ambitious.x && Math.abs(lean.y - ambitious.y) < 2);
+    await item(p, "style").getByText("Compare readings").click();
+    assert.equal(await choice.inputValue(), "style");
+    await click(p, "Use Ambitious");
+    assert.equal(
+      await p.getByLabel("Label", { exact: true }).inputValue(),
+      "decision",
+    );
+    await click(p, "Save item");
+    await item(p, "style").getByText("Decided by you").waitFor();
+    await click(p, "Brief");
+    const brief = await copy(p, "Brief");
+    assert.match(
+      brief,
+      /Custom lettering and animated illustrations .*Decided by you/,
+    );
+    assert.ok(!brief.includes("Simple type and a neutral palette"));
+  });
   for (const width of [360, 390, 768, 1280]) {
     await test("Round two " + width, () => roundTwo(width));
     await test("Bakery " + width, () => path(width));

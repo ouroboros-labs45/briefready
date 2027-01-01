@@ -9,8 +9,13 @@ import {
   type Decisions,
   type Kind,
 } from "./rank";
-import { covers, withdrawals } from "./scope";
+import { covers, listedSize, withdrawals } from "./scope";
 
+// The model may spell an estimate out to avoid a digits-only filter.
+const estimate =
+  /\p{Sc}|\b(?:inr|usd|eur|gbp|rs|rupees?|dollars?|pounds?|euros?|lakhs?|crores?|thousand|haza+rs?)\b|रुपये|लाख|हजार/iu;
+const duration =
+  /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a)\s*[- ]?\s*(?:hours?|days?|weeks?|months?)\b/i;
 const line = z.string().trim().min(1).max(240);
 const response = z.object({
   checks: z.array(
@@ -85,7 +90,14 @@ export async function second(
     if (
       item.label !== "confirmed" &&
       pair &&
-      pair.floor !== pair.ceiling &&
+      pair.floor.toLowerCase() !== pair.ceiling.toLowerCase() &&
+      !estimate.test(pair.floor + " " + pair.ceiling) &&
+      !duration.test(pair.floor + " " + pair.ceiling) &&
+      !excluded.some(({ word }) =>
+        (pair.floor + " " + pair.ceiling)
+          .toLowerCase()
+          .includes(word.toLowerCase()),
+      ) &&
       !/\b(?:stated|unstated|unspecified|not (?:named|mentioned|specified)|S\d+)\b/i.test(
         pair.floor + " " + pair.ceiling,
       ) &&
@@ -113,6 +125,8 @@ export async function second(
         values.toLowerCase().includes(word.toLowerCase()),
       ) ||
       (keys.get(id) === "style" && /\bpages?\b/i.test(values)) ||
+      estimate.test(values) ||
+      duration.test(values) ||
       !draft.question.endsWith("?") ||
       draft.question.split("?").length !== 2 ||
       /[\p{Sc}\p{N}]|\b(?:rs|inr|usd|price|guarantee|promise|something else|not sure|other|as agreed|will deliver)\b/iu.test(
@@ -127,6 +141,9 @@ export async function second(
   for (const id of ["deliverable", "size"]) {
     if (
       !baselines[kind].includes(id) ||
+      (id === "size" &&
+        kind === "design" &&
+        listedSize(review.items, review.text, review.spans)) ||
       review.items.some((i) => keys.get(i.id) === id || covers(i, id))
     )
       continue;

@@ -1,22 +1,26 @@
 import { items, status, type State } from "./state";
 export function lines(s: State) {
+  const dismissed = new Set(s.dismissed);
+  const hidden = new Set(
+    s.review.vague.flatMap(({ quote }, n) =>
+      dismissed.has(n) ? [quote.start + ":" + quote.end] : [],
+    ),
+  );
   const marks = items(s).flatMap((i) =>
     i.quotes
       .filter(
-        (q) =>
-          i.label === "confirmed" ||
-          !s.review.vague.some(
-            (v, n) =>
-              s.dismissed.includes(n) &&
-              v.quote.start === q.start &&
-              v.quote.end === q.end,
-          ),
+        (q) => i.label === "confirmed" || !hidden.has(q.start + ":" + q.end),
       )
-      .map((q) => ({ ...q, id: i.id, solid: status(s, i).approved })),
+      .map((q) => ({
+        ...q,
+        id: i.id,
+        solid: status(s, i).approved,
+        vague: -1,
+      })),
   );
   s.review.vague.forEach(({ quote, itemId }, n) => {
-    if (!s.dismissed.includes(n))
-      marks.push({ ...quote, id: itemId ?? "", solid: false });
+    if (!dismissed.has(n))
+      marks.push({ ...quote, id: itemId ?? "", solid: false, vague: n });
   });
   const spans = [...s.review.spans].sort((a, b) => a.start - b.start);
   const bySpan = Map.groupBy(marks, (q) => q.spanId);
@@ -39,13 +43,7 @@ export function lines(s: State) {
         const active = ranges.filter((q) => q.start <= from && q.end >= to);
         return {
           text: s.review.text.slice(from, to),
-          vague: s.review.vague.findIndex(
-            ({ quote }, n) =>
-              !s.dismissed.includes(n) &&
-              quote.spanId === span?.id &&
-              quote.start <= from &&
-              quote.end >= to,
-          ),
+          vague: active.find((mark) => mark.vague >= 0)?.vague ?? -1,
           ids: active.map((q) => q.id),
           solid: active.some((q) => q.solid),
         };
