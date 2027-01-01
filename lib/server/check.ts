@@ -112,7 +112,7 @@ export function check(
       (decision === "deadline" ||
         due.test(claim ?? "") ||
         missingMonth(quote.text));
-    if (!decision && /\bbudget\b/i.test(claim ?? "")) decision = "budget";
+    if (!decision && /\bbudget\b/i.test(claim ?? e.topic)) decision = "budget";
     if (
       removed.some(
         (r) =>
@@ -132,6 +132,18 @@ export function check(
       quote = locate(text, byId.get(e.spanId), sentence)!;
     const proposed = claim;
     let correction: Quote | undefined;
+    if (
+      claim &&
+      /\b(?:mentions?|signs?|signed|name(?:d)?|signature)\b/i.test(claim) &&
+      /^[\p{L}\p{M}.'’ -]+$/u.test(sentence) &&
+      sentence.split(/\s+/).length <= 4 &&
+      !/\b(?:name|brand|called|company|business|project|title)\b/i.test(
+        sentence,
+      )
+    ) {
+      drop("name");
+      return;
+    }
     if (claim) {
       // "A simple website" still asks for a website. Keep that much as the
       // claim and leave "simple" marked as vague.
@@ -144,7 +156,13 @@ export function check(
           }
         }
       }
-      const qualified = qualify(text, byId.get(quote.spanId)!, quote, claim);
+      const qualified = qualify(
+        text,
+        byId.get(quote.spanId)!,
+        quote,
+        claim,
+        decision,
+      );
       quote = qualified.quote;
       if (day || !qualified.valid || !supported(claim, quote.text)) {
         claim = null;
@@ -186,6 +204,19 @@ export function check(
     // Different features can settle the same decision. Merge repeated claims
     // and group open evidence by decision, without combining unrelated facts.
     const topic = e.topic.toLowerCase();
+    if (
+      !claim &&
+      decision &&
+      [...items.values()].some(
+        (i) =>
+          i.label === "unclear" &&
+          keys.get(i.id) === decision &&
+          i.quotes.some(
+            (q) => q.start === quote!.start && q.end === quote!.end,
+          ),
+      )
+    )
+      return;
     const key = JSON.stringify([decision, claim?.toLowerCase() ?? topic]);
     const existing = items.get(key);
     if (existing) {

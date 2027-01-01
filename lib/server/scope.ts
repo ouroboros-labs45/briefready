@@ -7,6 +7,20 @@ const output =
   /\b(?:posters?|reels?|flyers?|logos?|banners?|brochures?|videos?|clips?|posts?|photos?|photographs?|images?|illustrations?|designs?|catalog(?:ue)?s?|shops?|stores?|websites?|sites?|menus?|reports?|presentations?|slides?|articles?|translations?|scripts?|cards?|podcasts?|documents?|invitations?|labels?|packaging|animations?|mockups?|prints?|landing pages?)\b|पोस्टर|रील|वीडियो|फोटो|लोगो|वेबसाइट|दुकान|कैटलॉग/giu;
 const action =
   /\b(?:photograph|shoot|edit|translate|proofread|design|write|print|produce|illustrate|draw|record|film|build|create|make|deliver|prepare|develop|render|draft|format|paint|animate)\b/i;
+const requesting =
+  /\b(?:needs?|wants?|requires?|chahiye|chaiye|bana|banwa|karna)\b|चाहिए|बना|करना|^(?:please )?send\b/iu;
+const nonWork =
+  /^(?:price|budget|cost|deadline|time|date|feedback|review|approval|payment|access|details|information|help|assistance|support|team|job|work|hire|staffing|delivery|requirements?|source|footage|client|business|audience|customer|company|project|service|services|their|about|more|some|something|anything|someone|anyone|it|that|this|these|those|them)$/i;
+function requestedObject(text: string) {
+  const after = text.match(
+    /\b(?:needs?|wants?|requires?|send)\s+(?:(?:a|an|the|some|my|our|your|new|to)\s+)*(?:\p{N}+\s+)?([\p{L}\p{M}]+)/iu,
+  );
+  const before = text.match(
+    /([\p{L}\p{M}]+)\s+(?:chahiye|chaiye|bana|karna|चाहिए|बना|करना)/iu,
+  );
+  const noun = after?.[1] ?? before?.[1];
+  return noun && !inputs.test(noun) && !nonWork.test(noun) ? unit(noun) : "";
+}
 const inputs =
   /^(?:staff|employees?|dealers?|people|clients?|customers?|users?|members?|students?|guests?|hours?|minutes?|days?|weeks?|months?|years?|seconds?|footage|source|raw|locations?|teams?|branches?|shops?|stores?|languages?|pages?|rounds?|revisions?|versions?|rupees?|lakh|crore|hazaa?r|k|am|pm|by|for|on|at|in|to|of|from|with|and|or|the|a|an|tak|ko|se|ka|ke|ki|baje)$/iu;
 const unit = (word: string) => word.toLowerCase().replace(/s$/, "");
@@ -24,7 +38,7 @@ function counts(text: string) {
     if (inputs.test(noun) || !quantities(number).size) continue;
     const before = text.slice(0, match.index);
     if (/\b(?:for|from|with|by|of|at|in|on)\s*$/i.test(before)) continue;
-    if (outputs(noun).length || action.test(before))
+    if (outputs(noun).length || action.test(text) || requesting.test(text))
       result.add([...quantities(number)][0] + " " + unit(noun));
   }
   return result;
@@ -44,23 +58,35 @@ export function covers(item: BriefItem, decision: string) {
   return item.quotes.some(({ text }) => {
     if (
       negative.test(text) ||
-      /\b(?:send|share|provide|supply|upload|attach|have|own|receive)\b/i.test(
+      /\b(?:share|provide|supply|upload|attach|own|receive)\b|\b(?:i|we|client)\s+(?:can |will )?(?:send|have)\b/i.test(
         text,
       )
     )
       return false;
-    if (decision === "deliverable")
-      return (
-        outputs(claim).some((word) => outputs(text).includes(word)) ||
-        (action.test(claim) && action.test(text))
-      );
-    if (decision !== "size") return false;
     const given = counts(text);
     const claimed = counts(claim);
-    if (claimed.size) return [...claimed].some((value) => given.has(value));
-    return [...given].some((value) =>
-      outputs(claim).includes(value.split(" ")[1]),
-    );
+    const counted = [...given].some((value) => {
+      if (claimed.size) return claimed.has(value);
+      const noun = value.split(" ")[1];
+      return claim
+        .toLowerCase()
+        .split(/\s+/)
+        .some((word) => unit(word) === noun);
+    });
+    if (decision === "deliverable") {
+      const object = requestedObject(text);
+      return (
+        outputs(claim).some((word) => outputs(text).includes(word)) ||
+        (action.test(claim) && action.test(text)) ||
+        counted ||
+        (object !== "" &&
+          claim
+            .toLowerCase()
+            .split(/\s+/)
+            .some((word) => unit(word) === object))
+      );
+    }
+    return decision === "size" && counted;
   });
 }
 
@@ -83,6 +109,11 @@ export function withdrawals(text: string, spans: Span[]) {
       if (proposal(part) || uncertain.test(part)) continue;
       for (const match of part.matchAll(cancellation)) {
         const word = match[1] ?? match[2];
+        if (
+          !negative.test(part) &&
+          /^(?:remove|cancel|drop|omit|scrap)\b/i.test(match[0])
+        )
+          continue;
         if (
           !outputs(word).length &&
           !/^(?:checkout|gallery|blog|payment|login|booking|chat|form|dashboard)$/i.test(

@@ -1,7 +1,7 @@
 import type { Quote, Span } from "../contract";
 
 export const negative =
-  /\b(?:no(?!\s+problem\b)|not|[a-z]+n['’]t|dont|wont|do not|skip|avoid|leave out|without|except|instead of|nahi|nahin|nhi|nai|mat|bina|exclude[sd]?|never|cannot|cancel(?:led)?|drop|remove|scrap|omit)\b|नहीं|नही|मत|बिना|रद्द/iu;
+  /\b(?:no(?!\s+problem\b)|not|[a-z]+n['’]t|dont|wont|do not|skip|avoid|leave out|without|except|instead of|nahi|nahin|nhi|nai|mat|bina|exclude[sd]?|never|cannot)\b|नहीं|नही|मत|बिना|रद्द|\b(?:cancel|drop|remove|scrap|omit)\s+(?:the |a |an |online )?(?:reels?|logos?|banners?|posters?|flyers?|videos?|websites?|shops?|stores?|checkout|gallery|blogs?|payments?|login|booking|chat|forms?|dashboard)\b(?!\s+(?:button|option|link|feature|from (?:the |a |an |my |our )?(?:photos?|images?|pictures?|videos?|footage|background|design|artwork)\b))|\b\w+\s+cancel\s+karo\b/iu;
 /** "No, just a menu" says no to the line before. What follows is a yes. */
 export const reply = (text: string) =>
   text.replace(
@@ -17,21 +17,52 @@ const conditional =
 
 // A request to perform work can be phrased as a question. A proposed
 // price, schedule or optional extra still needs an answer.
-export function proposal(clause: string) {
+const request =
+  /^(?:(?:hi|hey|hello|please)[,\s]+)*(?:(?:can|could|would|will) you (?:please )?(?:be able to |help (?:me|us) (?:with |to )?)?|(?:can|could) (?:i|we) (?:get|have) |would it be possible to |would you mind )/i;
+const action =
+  /^(?:build|create|design|make|write|translate|edit|photograph|shoot|draw|prepare|develop|produce|record|render|print|draft|illustrate|format|proofread|redesign|set up|put together|add|remove|send (?:a |me a |us a )?(?:quote|quotation|estimate)|do (?:a |an |the ))\b/i;
+const hindiRequest =
+  /\b(?:bana|design|edit|translate|likh|taiyaar)\s+(?:kar |karna )?(?:sakte|sakti|karoge|doge|dijiye|do|denge|paoge|kar dena)\b|(?:बना|अनुवाद कर|डिज़ाइन कर|लिख|तैयार कर)\s*(?:सकते|सकती|देंगे|दीजिए|दो)/iu;
+const optional = /\b(?:also|extra|additional|as well|too|bhi)\b|भी/iu;
+const price =
+  /\b(?:budget|cost|price|fee|rate|charge|spend)\b|[\p{Sc}]|\d\s*(?:k|lakh|crore|rupees?)\b/iu;
+const date =
+  /\b(?:deadline|due|deliver(?:y)?|ready|finish|by|before|within|schedule|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i;
+const wanted =
+  /\b(?:want(?:s|ed)?|request(?:s|ed)?|prefer(?:s|red)?|need(?:s|ed)?|ask(?:s|ed)? for|target|desired)\b/i;
+
+export function proposal(clause: string, claim = "", decision = "") {
   const question =
-    /\?|^\s*(?:kya\b|क्या|(?:can|could|would|will|should|do you|may|is|are|does|how|when|what|which)\b)|\b(?:ho (?:payega|paayega|jayega|sakt[ai] hai)|lag sakt[ai] hai|kar sakte ho)\b|सकत[ेीा] हैं|हो जाएगा/iu;
+    /\?|^\s*(?:kya\b|क्या|(?:can (?:i|we|you|it|they|there|this|that|all|someone|anyone|[a-z]+ be)|could|would|should|do you|does|how|what|which|will you|may i|when (?:can|could|will|is|are)|(?:is|are) (?:that|it|there|you|we))\b)|\b(?:ho (?:payega|paayega|jayega|sakt[ai] hai)|lag sakt[ai] hai|kar (?:sakte ho|paoge))\b|सकत[ेीा] हैं|हो जाएगा/iu;
   if (!question.test(clause)) return false;
-  const request =
-    /^\s*(?:(?:can|could|would|will) you|would you mind)\s+(?:please\s+)?(?:build|create|design|make|write|translate|edit|photograph|shoot|draw|prepare|develop|produce|record|render|print|draft|illustrate|format|proofread|redesign|set up|put together)\b/i;
-  return (
-    !request.test(clause) ||
-    /\b(?:extra|also|additional|as well|by|before|within|on (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|for\s+(?:rs|inr))\b|\bfor\s+\d|[\p{Sc}]/iu.test(
-      clause,
-    )
-  );
+  if (optional.test(clause)) return true;
+  const intro = clause.match(request);
+  const rest = intro ? clause.slice(intro[0].length) : "";
+  const direct =
+    hindiRequest.test(clause) ||
+    (intro &&
+      (action.test(rest) ||
+        /\b(?:get|have|help (?:me|us) with)\s*$/i.test(intro[0])));
+  if (!direct) return true;
+  if (decision === "budget" || price.test(claim)) return true;
+  if (
+    decision === "deadline" ||
+    (date.test(claim) && /\b(?:by|before|within|on)\b/i.test(clause))
+  )
+    return (
+      !wanted.test(claim) ||
+      /\b(?:agreed|confirmed|guaranteed|promised|fixed)\b/i.test(claim)
+    );
+  return false;
 }
 
-export function qualify(text: string, span: Span, quote: Quote, claim: string) {
+export function qualify(
+  text: string,
+  span: Span,
+  quote: Quote,
+  claim: string,
+  decision = "",
+) {
   const sentence = text.slice(span.start, span.end);
   const left = quote.start - span.start;
   const right = quote.end - span.start;
@@ -76,19 +107,11 @@ export function qualify(text: string, span: Span, quote: Quote, claim: string) {
     )
       clause = parts[1].trim();
   }
-  const price = clause.search(/\bfor\s+(?:\d|rs\b|inr\b)|[\p{Sc}]/iu);
-  if (
-    price > 0 &&
-    proposal(clause) &&
-    !proposal(clause.slice(0, price)) &&
-    !/\p{N}|budget|price|cost|fee|rate/iu.test(claim)
-  )
-    clause = clause.slice(0, price).trim();
   const stated = other ? clause.replace(contrast, "") : clause;
   const neg = negative.test(reply(stated));
   const open =
     tentative.test(clause) ||
-    proposal(clause) ||
+    proposal(clause, claim, decision) ||
     /\b(?:asked|asks|asking|wondered|wonders)\s+(?:if|whether)\b/i.test(claim);
   const condition = conditional.test(clause);
   const swapped =

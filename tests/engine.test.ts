@@ -1786,3 +1786,657 @@ it("does not turn an ordinary date into a month question", async () => {
   );
   expect(result.questions.some((q) => q.itemId === "deadline")).toBe(false);
 });
+
+function readPoint(
+  message: string,
+  claim: string,
+  decision = "deliverable",
+  quote = message,
+  spanId = "S1",
+) {
+  const section =
+    decision === "deadline"
+      ? "dates"
+      : decision === "budget"
+        ? "constraints"
+        : decision === "content"
+          ? "responsibilities"
+          : "project";
+  return check(message, split(message).spans, {
+    ...data,
+    website: false,
+    relevant: [],
+    facts: [{ spanId, quote, claim, decision, section, topic: decision }],
+  });
+}
+
+it.each([
+  ["Can you design a logo by Friday?", "Design a logo"],
+  ["Can you build a 3 page website by 8 April?", "Build a 3 page website"],
+  [
+    "Hi, can you please make 3 posters for our fest?",
+    "The client needs 3 posters for the fest",
+  ],
+  ["Can you help me with a website for my cafe?", "A website for the cafe"],
+  ["Can I get a logo for my shop?", "A logo for the shop"],
+  ["Would you be able to design a menu card?", "Design a menu card"],
+  [
+    "Could you send a quote for a 5 page website?",
+    "A quote for a 5 page website",
+  ],
+  [
+    "kya aap meri shop ki website bana sakte ho?",
+    "A website for the client's shop",
+  ],
+  [
+    "Will share photos tomorrow.",
+    "The client will share photos tomorrow",
+    "content",
+  ],
+  ["May 5 is the deadline.", "Deadline is May 5", "deadline"],
+  [
+    "When people book, send them an email.",
+    "Send an email when people book",
+    "features",
+  ],
+  ["Is for my bakery, 4 pages.", "4 pages for the bakery", "pages"],
+  [
+    "Please remove the background from 20 photos",
+    "Remove the background from 20 photos",
+  ],
+  ["background remove karna hai", "Background removal"],
+  ["drop shadow on the logo", "A drop shadow on the logo"],
+  ["a cancel button", "A cancel button", "features"],
+  [
+    "Can you design a logo by Friday?",
+    "The client wants delivery by Friday",
+    "deadline",
+  ],
+  [
+    "Can you build a 3 page website by 8 April?",
+    "The requested deadline is 8 April",
+    "deadline",
+  ],
+  [
+    "Can you design a logo by Friday?",
+    "Delivery is guaranteed by Friday",
+    "deadline",
+    "unclear",
+  ],
+  ["22 tak ho jayega?", "Delivery by 22", "deadline", "unclear"],
+  ["live tracking bhi kar paoge?", "Live tracking", "features", "unclear"],
+  ["can booking be added too?", "Add booking", "features", "unclear"],
+  ["Would 15k work for the edit?", "Budget 15k", "budget", "unclear"],
+  [
+    "Can we meet on Tuesday for an hour?",
+    "Meet on Tuesday",
+    "deadline",
+    "unclear",
+  ],
+  [
+    "Can you deliver by Thursday?",
+    "Delivery by Thursday",
+    "deadline",
+    "unclear",
+  ],
+  ["Could you make a site for 7k?", "Budget 7k", "budget", "unclear"],
+  ["Please remove the gallery", "Include the gallery", "features", "unclear"],
+  ["Drop the flyer", "A flyer", "deliverable", "unclear"],
+  ["Scrap the banner", "No banner", "exclusions"],
+  ["Omit the login", "No login", "exclusions"],
+  ["Cancel the video", "No video", "exclusions"],
+])(
+  "classifies %s as evidence for %s",
+  (message, claim, decision?: string, label?: string) => {
+    expect(readPoint(message, claim, decision).items[0].label).toBe(
+      label ?? "confirmed",
+    );
+  },
+);
+
+it.each([
+  ["Could you photograph our pottery by Monday?", "Product photography"],
+  [
+    "Hey, would you please illustrate a cover for the novel?",
+    "Illustrate a cover for the novel",
+  ],
+  ["Can we get a flyer for the workshop?", "A flyer for the workshop"],
+  ["Could I have 2 versions of the menu?", "2 versions of the menu"],
+  ["Can you help us translate the brochure?", "Translate the brochure"],
+  [
+    "Would it be possible to create a logo for the choir?",
+    "A logo for the choir",
+  ],
+  ["Please can you draft a newsletter?", "Draft a newsletter"],
+  ["Can you put together 4 clips for the launch?", "4 clips for the launch"],
+  ["Could you do a portrait of my dog?", "A portrait of the dog"],
+  [
+    "Will you please print 10 badges for our volunteers?",
+    "Print 10 badges for the volunteers",
+  ],
+  ["Can you make a banner for 20 students?", "A banner for 20 students"],
+  ["Can you add a contact form to the site?", "A contact form on the site"],
+  ["kya aap 3 reels edit kar sakte hain?", "Edit 3 reels"],
+  ["Mere cafe ke liye logo bana doge?", "A logo for the cafe"],
+  ["Kya tum poster design karoge?", "Design a poster"],
+  ["Ek menu card bana do na?", "One menu card"],
+  ["क्या आप मेरी दुकान के लिए वेबसाइट बना सकते हैं?", "A website for the shop"],
+  ["क्या आप दो पोस्टर बना देंगे?", "2 posters"],
+  ["मेरे स्कूल के लिए एक लोगो बना दीजिए?", "One logo for the school"],
+  ["क्या आप इस लेख का अनुवाद कर सकते हैं?", "Translate the article"],
+  ["Can you design a label and deliver it by Wednesday?", "Design a label"],
+  ["Could you also design a flyer?", "A flyer", "unclear"],
+  ["Can you design a website for ₹5000?", "Design a website"],
+  ["Can you build a logo by Friday?", "Friday is confirmed", "unclear"],
+])("handles a realistic request in %s", (message, claim, label?: string) => {
+  expect(readPoint(message, claim).items[0].label).toBe(label ?? "confirmed");
+});
+
+it.each([
+  [
+    "---------- Forwarded message ---------\nFrom: Asha\nDate: Friday\nSubject: Web\nI need a 4 page website",
+    "I need a 4 page website",
+  ],
+  ["FYI, see below\n> Need a logo", "Need a logo"],
+  [">> We need a brochure", "We need a brochure"],
+  ["On Tue, Ravi wrote:\n> Build a shop", "Build a shop"],
+  [
+    "forwarded email from Asha: I need a 4 page website",
+    "I need a 4 page website",
+  ],
+  ["Forwarded message\nI need a logo\nEnd forwarded message", "I need a logo"],
+  [
+    "Forwarding my cousin's note\n> Need a brochure\nAnyway I need the website redone",
+    "Anyway I need the website redone",
+  ],
+  [
+    "---------- Forwarded message ---------\nFrom: Asha\nBuild a shop\nAnyway I need a menu",
+    "Anyway I need a menu",
+  ],
+  ["I need a logo\nOn Tue, Ravi wrote:\n> Need a shop", "I need a logo"],
+  ["I need a logo\nThanks\nBlue and gold\nSend PNG files", "Blue and gold"],
+  ["Thanks\nBlue and gold", "Blue and gold"],
+])("keeps the client's actual words in %s", (message, expected) => {
+  const lines = split(message)
+    .spans.filter((s) => s.speaker === "client")
+    .map((s) => message.slice(s.start, s.end));
+  expect(lines).toContain(expected);
+  expect(lines.join()).not.toMatch(
+    /On Tue, Ravi wrote|Forwarded message|From: Asha|Date: Friday|Subject: Web|forwarded email from Asha/i,
+  );
+  if (message.includes("Anyway") || message.includes("I need a logo\nOn Tue"))
+    expect(lines.join()).not.toMatch(/brochure|shop/i);
+  if (message.includes("Send PNG")) expect(lines).toContain("Send PNG files");
+});
+
+it.each([
+  "Thanks",
+  "Regards,\nAsha",
+  ">",
+  "Forwarded message",
+  "On Tue, Ravi wrote:",
+  "FYI, see below\n>",
+  "Client:",
+  "   ",
+])("keeps a usable review for %s", (message) => {
+  const result = fallback(message);
+  expect(result.items.length).toBeGreaterThan(0);
+  expect(result.questions.length).toBeGreaterThan(0);
+  expect(result.items.some((i) => i.label === "confirmed")).toBe(false);
+});
+
+it.each([
+  ["Send SVG and PNG by 7 July", "Deadline is 7 July", "deadline"],
+  [
+    "Send the PSD and PDF by 18 March",
+    "Send PSD and PDF by 18 March",
+    "deadline",
+  ],
+  ["dhai lakh rakha hai iske liye", "The budget is 2.5 lakh", "budget"],
+  [
+    "dhai lakh rakha hai iske liye",
+    "The client has set aside 250,000 rupees",
+    "budget",
+  ],
+  [
+    "dedh crore nikaal ke rakha hai",
+    "The client has set aside 1.5 crore",
+    "budget",
+  ],
+  ["I can share the login", "The client can share the login", "content"],
+  [
+    "I can share the login",
+    "The client can provide login credentials",
+    "content",
+  ],
+  ["customers pay at the counter", "Customers pay at the counter", "features"],
+  [
+    "customers pay at the counter",
+    "Payment is made at the counter",
+    "features",
+  ],
+  [
+    "customers pay at the counter",
+    "Customers pay in person at the counter",
+    "features",
+  ],
+])("accepts a model paraphrase for %s", (message, claim, decision) => {
+  expect(readPoint(message, claim, decision).items[0].label).toBe("confirmed");
+});
+
+it.each(["14 ko bhejna", "9 ko deliver karna", "२१ को भेजना"])(
+  "keeps an unqualified date open in %s",
+  (message) => {
+    const result = readPoint(
+      message,
+      "Delivery by " + message.split(" ")[0],
+      "deadline",
+    );
+    expect(result.items[0].label).toBe("unclear");
+    expect(
+      fallback(message).questions.some((q) => q.text.includes("month")),
+    ).toBe(true);
+  },
+);
+
+it.each(["Ravi", "Asha Verma", "सुमन"])(
+  "rejects a bare name as a fact in %s",
+  (name) => {
+    const result = readPoint(
+      "Design a logo.\n" + name,
+      "The client mentions the name " + name,
+      "goal",
+      name,
+      "S2",
+    );
+    expect(result.items.some((i) => i.label === "confirmed")).toBe(false);
+  },
+);
+
+it.each([
+  ["Write 4 bios", "Write 4 bios"],
+  ["Draft 7 captions", "Draft 7 captions"],
+  ["Design 3 invites", "Design 3 invites"],
+  ["Print 9 badges", "Print 9 badges"],
+  ["Photograph 5 jars", "Photograph 5 jars"],
+  ["Need 2 captions", "2 captions"],
+  ["Need tuition for my daughter", "Tuition for the daughter"],
+  ["I need 6 bios for a team", "6 bios for a team"],
+  ["Mujhe 3 captions chahiye", "3 captions"],
+])("recognizes unfamiliar work in %s", (message, claim) => {
+  const result = readPoint(message, claim, "goal");
+  expect(result.items[0].label).toBe("confirmed");
+  expect(result.items.some((i) => i.id === "deliverable")).toBe(false);
+  expect(result.items.some((i) => i.id === "size")).toBe(
+    message.includes("tuition"),
+  );
+});
+
+it("merges identical evidence for two open budget topics", async () => {
+  const quote = "Budget around 80k";
+  fake({
+    ...data,
+    website: false,
+    relevant: [],
+    facts: [],
+    unclear: ["Budget", "Budget currency"].map((topic) => ({
+      ...fact,
+      spanId: "S1",
+      quote,
+      topic,
+      decision: "budget",
+    })),
+  });
+  const result = await review(quote);
+  expect(
+    result.items.filter(
+      (i) => i.label === "unclear" && i.quotes[0].text === quote,
+    ),
+  ).toHaveLength(1);
+  expect(result.questions.filter((q) => q.itemId === "budget")).toHaveLength(1);
+});
+
+it("keeps distinct open decisions on the same evidence", () => {
+  const message = "Can we launch Friday for 20k?";
+  const result = check(message, split(message).spans, {
+    ...data,
+    facts: [],
+    unclear: ["deadline", "budget"].map((decision) => ({
+      ...fact,
+      decision,
+      spanId: "S1",
+      quote: message,
+    })),
+  });
+  expect(result.items.filter((i) => i.label === "unclear")).toHaveLength(2);
+});
+
+it.each([
+  ["Can you build a payment page?", "Customers can pay on the page"],
+  ["Can you design the logo by Friday?", "A logo"],
+  ["Could you design a poster for 2k?", "The client wants a poster"],
+  ["Could you make a gallery for our store?", "A gallery for the store"],
+  ["Can you design a flyer by Friday?", "The client wants the flyer by Friday"],
+  ["क्या आप वेबसाइट बना सकते हैं?", "The client needs a website"],
+  ["Can you design a poster for my shop?", "A poster for the shop"],
+  ["Can you set up online payments?", "Online payments"],
+  ["Can you design a logo for my shop too?", "A logo for the shop", "unclear"],
+  ["Can you make a poster for our launch?", "A poster for the launch"],
+  ["Can you design a website for my business?", "A website for the business"],
+  ["Can you create a booking button?", "A booking button"],
+  ["Can you send a quotation for a website?", "A quotation for a website"],
+  [
+    "Can you build a landing page with a button to cancel bookings?",
+    "A landing page with a button to cancel bookings",
+  ],
+  ["The client needs a cancel button", "A cancel button"],
+  ["Visitors can cancel their booking", "Visitors can cancel their booking"],
+  [
+    "Please remove the background from the logo",
+    "Remove the background from the logo",
+  ],
+  ["We need a drop-down menu", "A drop-down menu"],
+  ["We need a scrap book", "A scrap book"],
+  ["The client can add a drop shadow", "A drop shadow"],
+  ["Can you add a button to remove items?", "A button to remove items"],
+])(
+  "keeps a valid feature or request in %s",
+  (message, claim, label?: string) => {
+    expect(readPoint(message, claim, "features").items[0].label).toBe(
+      label ?? "confirmed",
+    );
+  },
+);
+
+it.each([
+  ["We need 12 staff for the office", "12 staff for the office"],
+  ["Need 8 dealers", "8 dealers"],
+  ["There are 10 staff in the office", "10 staff in the office"],
+  ["Need 2 hours of footage", "2 hours of footage"],
+  ["We need 3 days for feedback", "3 days for feedback"],
+  ["We want the price by Tuesday", "The price by Tuesday"],
+  ["We need to hire 5 people", "Hire 5 people"],
+])("does not count unrelated people or time in %s", (message, claim) => {
+  const result = readPoint(message, claim, "goal");
+  expect(result.items.find((i) => i.id === "size")?.label).toBe("missing");
+  expect(result.items.find((i) => i.id === "deliverable")?.label).toBe(
+    "missing",
+  );
+});
+
+it.each([
+  ["Please send 3 bios", "3 bios"],
+  ["Please prepare 4 captions", "4 captions"],
+  ["4 invites chahiye", "4 invites"],
+  ["6 badges bana do", "6 badges"],
+  ["3 jars ki photos chahiye", "Photos of 3 jars"],
+  ["Please create 2 flyers for 10 dealers", "2 flyers for 10 dealers"],
+  ["Could you make a poster for 15 people?", "A poster for 15 people"],
+])("checks the quantity attached to work in %s", (message, claim) => {
+  const result = readPoint(message, claim, "goal");
+  expect(result.items.some((i) => i.id === "deliverable")).toBe(false);
+  expect(result.items.some((i) => i.id === "size")).toBe(
+    message.includes("15 people"),
+  );
+});
+
+it("keeps a client request after a quoted header with no email marker", () => {
+  const message =
+    "On Tue, Ravi wrote:\n> I need a brochure\nI need my site redone";
+  expect(
+    split(message).spans.map((s) => message.slice(s.start, s.end)),
+  ).toEqual(["I need my site redone"]);
+});
+
+it("ignores email introductions and keeps own work after a quote", () => {
+  const message =
+    "FYI, see below\n> Please design a logo\nMy project is a new gallery.";
+  expect(
+    split(message).spans.map((s) => message.slice(s.start, s.end)),
+  ).toEqual(["FYI, see below", "My project is a new gallery."]);
+});
+
+it("does not treat a quoted header as a chat speaker", () => {
+  const message =
+    "On Tue, Ravi wrote:\n> Please design a logo\n> Need 2 variations";
+  expect(split(message).names).toEqual([]);
+  expect(
+    split(message).spans.map((s) => message.slice(s.start, s.end)),
+  ).toEqual(["Please design a logo", "Need 2 variations"]);
+});
+
+it("keeps a quoted work description when the only other line is a sign-off", () => {
+  const message = "> Please design a logo\nRegards,\nRavi";
+  expect(
+    split(message).spans.map((s) => message.slice(s.start, s.end)),
+  ).toEqual(["Please design a logo"]);
+});
+
+it("does not suppress a named business when the client actually names it", () => {
+  expect(
+    readPoint(
+      "The business name is Nisha",
+      "The client mentions the name Nisha",
+      "goal",
+    ).items[0].label,
+  ).toBe("confirmed");
+  expect(readPoint("Logo for Nisha", "A logo for Nisha").items[0].label).toBe(
+    "confirmed",
+  );
+});
+
+it("keeps separate dates from the same named month", () => {
+  expect(
+    readPoint("Send on 9 July", "Delivery on 9 July", "deadline").items[0]
+      .label,
+  ).toBe("confirmed");
+  expect(
+    readPoint("9 July ko bhejna", "Delivery on 9 July", "deadline").items[0]
+      .label,
+  ).toBe("confirmed");
+});
+
+it("does not promote an unclear model reading into a fact", async () => {
+  const quote = "I can share the login";
+  fake({ ...data, facts: [], unclear: [{ ...fact, spanId: "S1", quote }] });
+  const result = await review(quote);
+  expect(result.items[0].label).toBe("unclear");
+});
+
+it("keeps a deadline open when the client asks whether it is possible", () => {
+  const message = "Could you design a logo? Would Friday work?";
+  expect(
+    readPoint(
+      message,
+      "Design a logo",
+      "deliverable",
+      "Could you design a logo?",
+    ).items[0].label,
+  ).toBe("confirmed");
+  expect(
+    readPoint(message, "Delivery on Friday", "deadline", "Friday", "S2")
+      .items[0].label,
+  ).toBe("unclear");
+});
+
+it.each([
+  ["Can share the logo tomorrow", "The client can share the logo tomorrow"],
+  ["Will provide the photos", "The client provides the photos"],
+  ["Will send details tomorrow", "The client will send details tomorrow"],
+  ["We can share access", "The client can share access"],
+  [
+    "I can give you login credentials",
+    "The client can provide login credentials",
+  ],
+  ["May 8 is the deadline", "Deadline is May 8"],
+  ["Are for our stores, 5 posters", "5 posters for the stores"],
+  [
+    "When someone books, send a confirmation",
+    "Send a confirmation when someone books",
+  ],
+  ["Can you build a checkout page?", "A checkout page"],
+  ["Can you do a logo for the launch?", "A logo for the launch"],
+  ["Can you make a logo by Monday?", "The client wants a logo"],
+  ["Can you design a poster for a 10 year old?", "A poster for a 10 year old"],
+  ["Please design a card with a cancel button", "A card with a cancel button"],
+  ["Add the option to cancel bookings", "The option to cancel bookings"],
+  [
+    "Can you edit the video and remove the background?",
+    "Edit the video and remove the background",
+  ],
+])("retains a statement or action in %s", (message, claim) => {
+  expect(readPoint(message, claim, "features").items[0].label).toBe(
+    "confirmed",
+  );
+});
+
+it("keeps a true name claim with explicit context", () => {
+  const message = "Name: Mina";
+  expect(
+    readPoint(message, "The client mentions the name Mina", "goal").items[0]
+      .label,
+  ).toBe("confirmed");
+});
+
+it.each([
+  ["Can we finish by Friday?", "The client wants delivery by Friday"],
+  ["Would 12 April suit you?", "The client wants delivery by 12 April"],
+  ["Is 19 ko delivery possible?", "Delivery by 19"],
+  ["Can live tracking be included as well?", "Live tracking"],
+  ["Would you also design another logo?", "A logo"],
+  ["Can you build this for 5k?", "The client wants to spend 5k"],
+  ["Would you be able to add booking too?", "Booking"],
+])("keeps the decision open in %s", (message, claim) => {
+  expect(readPoint(message, claim, "features").items[0].label).toBe("unclear");
+});
+
+it("keeps the original budget decision when two open topics use the same words", async () => {
+  const quote = "Is 10k enough?";
+  fake({
+    ...data,
+    website: false,
+    relevant: [],
+    facts: [],
+    unclear: [
+      { ...fact, spanId: "S1", quote, topic: "Budget", decision: "budget" },
+      { ...fact, spanId: "S1", quote, topic: "Budget currency", decision: "" },
+    ],
+  });
+  const result = await review(quote);
+  expect(
+    result.items.filter(
+      (i) => i.label === "unclear" && i.quotes[0].text === quote,
+    ),
+  ).toHaveLength(1);
+});
+
+it("does not silently confirm a price when its currency is explicit", () => {
+  const message = "Budget is 2 lakh dollars";
+  expect(
+    readPoint(message, "Budget is 200,000 rupees", "budget").items[0].label,
+  ).toBe("unclear");
+});
+
+it("keeps forwarded content with the original offsets, including CRLF and nested markers", () => {
+  const message = "FYI, see below\r\n>> 🎨 Need 2 posters";
+  const result = readPoint(
+    message,
+    "2 posters",
+    "deliverable",
+    "2 posters",
+    "S2",
+  );
+  expect(result.items[0].label).toBe("confirmed");
+  expect(result.items[0].quotes[0].start).toBe(message.indexOf("2 posters"));
+});
+
+it("does not hide a quoted email merely because it has a subject line", () => {
+  const message = "Subject: Design request\nFrom: Tia\n> Please make a banner";
+  expect(
+    split(message).spans.some(
+      (s) => message.slice(s.start, s.end) === "Please make a banner",
+    ),
+  ).toBe(true);
+});
+
+it("does not accept a name-only signature as a design decision", () => {
+  const message = "Please design a flyer.\nJay";
+  expect(
+    readPoint(
+      message,
+      "The client mentions Jay",
+      "goal",
+      "Jay",
+      "S2",
+    ).items.some((i) => i.label === "confirmed"),
+  ).toBe(false);
+});
+
+it.each([
+  ["Can you add a cancel booking button?", "A cancel booking button"],
+  [
+    "Let visitors cancel booking from their account",
+    "Visitors can cancel booking from their account",
+  ],
+  ["Can you remove the logo from the photo?", "Remove the logo from the photo"],
+  ["Remove the logo from the photo", "Remove the logo from the photo"],
+  [
+    "Can you create a cancel button for the checkout?",
+    "A cancel button for checkout",
+  ],
+  [
+    "Add an option to remove items from the cart",
+    "An option to remove items from the cart",
+  ],
+  [
+    "Please remove a watermark from 10 photos",
+    "Remove a watermark from 10 photos",
+  ],
+  ["Can you make a layout for the homepage?", "A layout for the homepage"],
+  [
+    "Can you set up a way to pay at the counter?",
+    "A way to pay at the counter",
+  ],
+])("keeps work expressed as an action in %s", (message, claim) => {
+  expect(readPoint(message, claim, "features").items[0].label).toBe(
+    "confirmed",
+  );
+});
+
+it("keeps an edit separate from an earlier request for the same asset", () => {
+  const message = "I need a logo. Remove the logo from the photo.";
+  expect(
+    readPoint(message, "A logo", "deliverable", "I need a logo.").items[0]
+      .claim,
+  ).toBe("A logo");
+});
+
+it("keeps an unrelated number beside a real output open", () => {
+  const message = "Prepare a poster for 12 staff and 8 dealers";
+  expect(
+    readPoint(
+      message,
+      "A poster for 12 staff and 8 dealers",
+      "goal",
+    ).items.find((i) => i.id === "size")?.label,
+  ).toBe("missing");
+});
+
+it("does not misread a clipped day as an explicit deadline when a number is a quantity", () => {
+  const message = "Please design 12 posters by the 9th";
+  expect(
+    readPoint(message, "12 posters", "size", "12 posters").items[0].label,
+  ).toBe("confirmed");
+  expect(
+    readPoint(message, "Delivery by the 9th", "deadline", "by the 9th").items[0]
+      .label,
+  ).toBe("unclear");
+});
+
+it("keeps the source work when a forwarded note has only a greeting", () => {
+  const message =
+    "Hi there\n---------- Forwarded message ---------\nFrom: Priya\nPlease write 3 captions";
+  expect(
+    split(message).spans.map((s) => message.slice(s.start, s.end)),
+  ).toEqual(["Hi there", "Please write 3 captions"]);
+});

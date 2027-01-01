@@ -23,42 +23,86 @@ export function split(text: string) {
   // Filter before counting names. A forwarded sender must never take over
   // the speaker of the client's next continuation line.
   const ignored = new Set<number>();
+  const quoted = new Set<number>();
+  const content = lines.map((line) =>
+    line
+      .trimStart()
+      .replace(/^(?:>\s*)+/u, "")
+      .replace(/^forwarded (?:email|message) from [^:]+:\s*/i, ""),
+  );
+  const marker = /^[-_]*\s*(?:end of |end )?forwarded message\s*[-_:]*$/i;
+  const intro =
+    /^(?:from:|subject:|date:|to:|cc:|fyi|see below|please see below|forwarding|forwarded|here(?:'s| is)|for your information|sharing|from my|my (?:friend|client|cousin)|please check|see attached|note from|below|hi|hello|hey|thanks|regards|dear)\b/i;
+  const work =
+    /\b(?:need|want|make|build|design|create|send|deliver|include|add|please (?!see)|budget|deadline|pages?|site|website|poster|logo|edit|video|reels?|photos?|write|translate|cost|price|chahiye|bana|karna|redone)\b|चाहिए|बना|करना|वेबसाइट|लोगो/iu;
   let forwarded = false;
-  let signature = false;
   for (const [index, line] of lines.entries()) {
-    const value = line.trim();
-    if (/^[-_]*\s*(?:end of |end )?forwarded message\s*[-_:]*$/i.test(value)) {
+    const value = content[index].trim();
+    if (marker.test(value)) {
       forwarded = !forwarded;
       ignored.add(index);
-    } else if (forwarded || value.startsWith(">")) {
+    } else if (/^On .+ wrote:\s*$/i.test(value)) {
+      ignored.add(index);
+      forwarded = !/^\s*>/.test(lines[index + 1] ?? "");
+    } else if (
+      forwarded &&
+      /^(?:from|to|subject|date|cc|sent|reply-to):/i.test(value)
+    ) {
       ignored.add(index);
     } else if (
-      /^(?:--|(?:best |kind |warm )?regards|sincerely|cheers|thanks(?: and regards)?|धन्यवाद)[,.!]?$/iu.test(
+      forwarded &&
+      /^(?:anyway|as for me|for my (?:own|project)|my request|but i|i actually|what i need)\b/i.test(
         value,
       )
     ) {
-      signature = true;
-      ignored.add(index);
+      forwarded = false;
     } else if (
+      forwarded ||
+      /^\s*>/.test(line) ||
+      content[index] !== line.trimStart()
+    ) {
+      quoted.add(index);
+    }
+  }
+  const tail = content
+    .map((line, index) => (line.trim() && !ignored.has(index) ? index : -1))
+    .filter((i) => i >= 0);
+  const last = tail.at(-1);
+  const signoff =
+    /^(?:--|(?:best |kind |warm )?regards|sincerely|cheers|thanks(?: and regards)?|धन्यवाद)[,.!]?$/iu;
+  if (last !== undefined) {
+    const before = tail.at(-2);
+    const value = content[last].trim();
+    if (
+      signoff.test(value) ||
       /^(?:(?:best |kind |warm )?regards|sincerely|cheers|thanks(?: and regards)?|धन्यवाद),\s*[\p{L}\p{M}.'’ -]+$/iu.test(
         value,
       )
+    )
+      ignored.add(last);
+    else if (
+      before !== undefined &&
+      signoff.test(content[before].trim()) &&
+      /^[\p{L}\p{M}.'’ -]+$/u.test(value) &&
+      value.split(/\s+/).length <= 4 &&
+      !work.test(value) &&
+      !/\b(?:and|or|with|for|in|on|to|of|the|a|an|our|my)\b/i.test(value)
     ) {
-      ignored.add(index);
-    } else if (signature && value) {
-      if (
-        /^[\p{L}\p{M}.'’ -]+$/u.test(value) &&
-        value.split(/\s+/).length <= 4 &&
-        !/^(?:need|want|please|make|build|design|send|add|create|deliver|include|we|i|also|no|only)\b|चाहिए|chahiye/i.test(
-          value,
-        )
-      )
-        ignored.add(index);
-      signature = false;
+      ignored.add(before);
+      ignored.add(last);
     }
   }
+  const outside = content.some(
+    (line, index) =>
+      !ignored.has(index) &&
+      !quoted.has(index) &&
+      line.trim() &&
+      !/^(?:from|to|subject|date|cc|sent|reply-to):/i.test(line) &&
+      (work.test(line) || !intro.test(line)),
+  );
+  if (outside) for (const index of quoted) ignored.add(index);
   const prefixes = new Set<string>();
-  const own = lines.filter((_, index) => !ignored.has(index));
+  const own = content.filter((_, index) => !ignored.has(index));
   for (const line of own) {
     const part = line.trimStart();
     const found = part.replace(stamp, "").match(name)?.[1].trim();
@@ -81,7 +125,7 @@ export function split(text: string) {
     const start = offset;
     offset +=
       line.length + (text.startsWith("\r\n", offset + line.length) ? 2 : 1);
-    let part = line.trimStart();
+    let part = content[index];
     if (ignored.has(index)) continue;
     const date = part.match(stamp);
     if (date) part = part.slice(date[0].length);
