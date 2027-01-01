@@ -30,7 +30,9 @@ export function split(text: string) {
       .replace(/^(?:>\s*)+/u, "")
       .replace(/^forwarded (?:email|message) from [^:]+:\s*/i, ""),
   );
-  const marker = /^[-_]*\s*(?:end of |end )?forwarded message\s*[-_:]*$/i;
+  const marker =
+    /^[-_]*\s*(?:end of |end )?forwarded message\s*[-_:]*$|^\[(?:end of |end )?(?:forwarded|fwd)(?: message)?\]$/i;
+  const close = /^\[end\]$/i;
   const intro =
     /^(?:from:|subject:|date:|to:|cc:|fyi|see below|please see below|forwarding|forwarded|here(?:'s| is)|for your information|sharing|from my|my (?:friend|client|cousin)|please check|see attached|note from|below|hi|hello|hey|thanks|regards|dear)\b/i;
   const work =
@@ -40,7 +42,7 @@ export function split(text: string) {
     const value = content[index].trim();
     if (/^\s*>/.test(line)) {
       quoted.add(index);
-    } else if (marker.test(value)) {
+    } else if (marker.test(value) || (forwarded && close.test(value))) {
       forwarded = !forwarded;
       ignored.add(index);
     } else if (/^On .+ wrote:\s*$/i.test(value)) {
@@ -58,16 +60,20 @@ export function split(text: string) {
   const tail = content
     .map((line, index) => (line.trim() && !ignored.has(index) ? index : -1))
     .filter((i) => i >= 0);
-  const last = tail.at(-1);
+  // An email address or phone number may follow the name in a signature.
+  const contact = /^(?:[^\s@]+@[^\s@]+\.[^\s@]+|\+?[\d\s()-]{8,20})$/;
+  let end = tail.length;
+  while (end > 1 && contact.test(content[tail[end - 1]].trim())) end--;
+  const last = tail[end - 1];
   const signoff =
-    /^(?:--|(?:best |kind |warm )?regards|sincerely|cheers|thanks(?: and regards)?|धन्यवाद)[,.!]?$/iu;
+    /^(?:--|(?:best |kind |warm )?regards|(?:best|warm) wishes|(?:yours )?sincerely|cheers|(?:many )?thanks(?: and regards)?|धन्यवाद)[,.!]?$/iu;
   const nameOnly = /^\p{Lu}[\p{L}\p{M}.'’ -]*$/u;
   const signature = (value: string) => {
     const words = value.split(/\s+/);
     return words.length <= 3 && words.every((word) => nameOnly.test(word));
   };
   if (last !== undefined) {
-    const before = tail.at(-2);
+    const before = tail[end - 2];
     const value = content[last].trim();
     const comma = value.indexOf(",");
     if (

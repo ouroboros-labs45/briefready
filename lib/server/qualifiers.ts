@@ -18,9 +18,10 @@ const conditional =
 // A request to perform work can be phrased as a question. A proposed
 // price, schedule or optional extra still needs an answer.
 const request =
-  /^(?:(?:hi|hey|hello|please)[,\s]+)*(?:(?:can|could|would|will) you (?:please )?(?:be able to |help (?:me|us) (?:with |to )?)?|(?:can|could) (?:i|we) (?:get|have) |would it be possible to |would you mind )/i;
+  /^(?:(?:hi|hey|hello|please)[,\s]+)*(?:[^?,]{1,80},\s*)?(?:(?:can|could|would|will) you (?:please )?(?:be able to |help (?:me|us) (?:with |to )?)?|(?:can|could) (?:i|we) (?:get|have) |would it be possible to |would you mind )/i;
+// Most verbs after "could you" ask for work. These ask about terms instead.
 const action =
-  /^(?:build|create|design|make|write|translate|edit|photograph|shoot|draw|prepare|develop|produce|record|render|print|draft|illustrate|format|proofread|redesign|set up|put together|add|remove|send (?:a |me a |us a )?(?:quote|quotation|estimate)|do (?:a |an |the ))\b/i;
+  /^(?!(?:do (?:this|it|that)|know|tell|say|explain|confirm|guarantee|promise|accept|agree|start|begin|manage|handle|deliver|finish|complete|come|charge|reduce|offer|give|share|show|suggest|recommend|provide|call|check|help|see|think|work|fit|wait|travel)\b)[a-z]+\b/i;
 const hindiRequest =
   /\b(?:bana|design|edit|translate|likh|taiyaar)\s+(?:kar |karna )?(?:sakte|sakti|karoge|doge|dijiye|do|denge|paoge|kar dena)\b|(?:बना|अनुवाद कर|डिज़ाइन कर|लिख|तैयार कर)\s*(?:सकते|सकती|देंगे|दीजिए|दो)/iu;
 const optional = /\b(?:also|extra|additional|as well|too|bhi)\b|भी/iu;

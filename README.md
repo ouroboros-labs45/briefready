@@ -82,13 +82,27 @@ Browser tests cover screen sizes from 360 to 1280 pixels, focus and labels. Stat
 ## Known limits
 
 - When the quote is in Hindi or Hinglish, code cannot match English scope words such as "gallery" against it. Gemini's second check guards those claims.
-- Later corrections are caught when they change a number or a day and use words such as "actually" or "instead". Other changes of mind depend on Gemini.
+- Later corrections are caught when they change a number or a day and use words such as "actually" or "instead". Cancelled work is set aside only when the AI also reports it. Otherwise both lines stay, marked Unclear. Other changes of mind depend on the AI.
+- Quoted or forwarded text is left out when the message also has the client's own request. If the whole message is a forward, it is read as the client's. Forwards without clear marks can be misread.
 - Without Gemini, nothing is confirmed. You get the client's details as quotes, and standard questions.
 - It reads text only. Paste what matters from images, voice notes or PDFs.
 
 ## Real AI runs so far
 
 On 1 January 2027 we ran 16 messages through Adaption's `qwen4-35b-a3b`, including Hindi, Hinglish and a group chat where the client changes the page count. All 16 got an AI review, with a median time of 3.5 seconds. We then ran six of the harder ones three times each: all 18 got a review, and one failed call was covered by the second model. Wording and a few open points changed between runs. We wrote these messages ourselves and fixed the code against them, so they show that the app works, not how accurate it is on messages it has not seen. Gemini has not been run live yet.
+
+### Messages the code had not seen
+
+An AI agent that never opened this code wrote two sets of 20 made-up client messages, each with the facts a careful reader should find. Labels were locked before each run. Each message ran once. Our lead AI agent compared the answers with the labels, so no person has scored them yet.
+
+| | Set 1, first version | Set 2, after fixes |
+| --- | --- | --- |
+| Got an AI review | 20 of 20 | 20 of 20 |
+| Expected facts marked Confirmed | 46 of 56, 2 more in part | 54 of 64, 4 more in part |
+| Confirmed points that were wrong | 7 of 79 | 3 of 76 |
+| Median time | 4.0 s | 3.7 s |
+
+The sets hold different messages, so the two columns are not a strict before and after. In set 1 most errors were questions read as decisions, such as "Could you do this for 1.5 lakh?". In set 2 the app read "the full video is 1 hour" as a video to make, showed another person's pasted price as a budget point, and took a signature as a fact. We fixed the last two and some clear requests that stayed Unclear, and have not measured a third unseen set. These are not real client messages.
 
 ## Changed since our Round 1 plan
 

@@ -249,7 +249,19 @@ export function check(
     if (decision && !decisions.has(decision)) decisions.set(decision, item);
   };
   for (const fact of data.facts) add(fact, fact.claim);
+  // One sentence offered as evidence for many open decisions is evidence for
+  // none of them. Those decisions are simply missing.
+  const sharing = (entry: Reading["unclear"][number]) =>
+    new Set(
+      data.unclear
+        .filter((u) => u.spanId === entry.spanId && u.quote === entry.quote)
+        .map((u) => u.decision),
+    ).size;
   for (const unclear of data.unclear) {
+    if (sharing(unclear) >= 3) {
+      drop("shared");
+      continue;
+    }
     const span = byId.get(unclear.spanId);
     if (
       span &&
