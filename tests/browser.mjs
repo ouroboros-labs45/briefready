@@ -546,6 +546,24 @@ try {
       await p.close();
     }
   });
+  await test("Phone paste before the page is ready", async () => {
+    const p = await page();
+    try {
+      await p.route("**/*.js*", async (route) => {
+        await delay(500);
+        await route.continue();
+      });
+      await p.goto(url, { waitUntil: "commit" });
+      const box = p.getByLabel("Client message");
+      await box.fill("need logo urgent");
+      await p.locator(".compose .primary:enabled, .primary:enabled").waitFor();
+      assert.equal(await box.inputValue(), "need logo urgent");
+      await click(p, "Review request");
+      await p.getByRole("heading", { name: "Review", exact: true }).waitFor();
+    } finally {
+      await p.close();
+    }
+  });
   await test("Phone wait", async () => {
     const p = await page();
     try {
