@@ -354,6 +354,43 @@ try {
     await delay(100);
   }
   browser = await chromium.launch({ executablePath });
+  await test("Pasting over an old reply starts on the newest round", async () => {
+    const p = await page();
+    const round = p.getByLabel("Reply round");
+    const paste = async (text) => {
+      await p.evaluate((text) => navigator.clipboard.writeText(text), text);
+      await reply(p).press("ControlOrMeta+a");
+      await reply(p).press("ControlOrMeta+v");
+      assert.equal(await reply(p).inputValue(), text);
+    };
+    try {
+      await bakery(p);
+      await click(p, "Questions");
+      await copy(p, "Questions");
+      await reply(p).fill("1A, 2 whenever");
+      await click(p, "Approve answer");
+      await copy(p, "Questions");
+      assert.equal(await round.inputValue(), "1");
+      await reply(p).press("End");
+      await reply(p).press("Backspace");
+      assert.equal(await round.inputValue(), "1");
+      await reply(p).press("r");
+      await paste("1B");
+      assert.equal(await round.inputValue(), "2");
+      await p
+        .locator(".reply article")
+        .getByText(/In 2 to 3 weeks/)
+        .waitFor();
+      await reply(p).press("ControlOrMeta+z");
+      assert.equal(await reply(p).inputValue(), "1A, 2 whenever");
+      assert.equal(await round.inputValue(), "1");
+      await reply(p).press("ControlOrMeta+Shift+z");
+      assert.equal(await reply(p).inputValue(), "1B");
+      assert.equal(await round.inputValue(), "2");
+    } finally {
+      await p.close();
+    }
+  });
   await test("Phone rounds and history", async () => {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },

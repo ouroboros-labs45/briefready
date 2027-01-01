@@ -165,7 +165,6 @@ export function restore(raw: string | null) {
           question.itemId !== i.id ||
           question.id !== reply.questionId ||
           !i.approved ||
-          i.quotes.length ||
           !validReply(question, reply) ||
           i.value !== reply.answer
         )
@@ -298,7 +297,7 @@ export function change(
   if (
     label === "confirmed" &&
     !chosen &&
-    (item.label !== "confirmed" || !quotes.length)
+    (item.label !== "confirmed" || item.evidence || !quotes.length)
   )
     return;
   if (label === "unclear" && !quotes.length) return;
@@ -369,7 +368,16 @@ export function copied(
 export function selectedRound(s: State) {
   return s.replyRound ?? s.rounds?.length ?? 0;
 }
-export function draftReply(s: State, text: string): State {
+/** `replaced`: the whole draft was selected and written over. */
+export function draftReply(s: State, text: string, replaced = false): State {
+  const old = s.replyDraft?.trim();
+  if (replaced && old && s.rounds && !text.includes(old))
+    return {
+      ...s,
+      replyDraft: text,
+      draftQuestions: undefined,
+      replyRound: s.rounds.length,
+    };
   return {
     ...s,
     replyDraft: text,
@@ -456,7 +464,8 @@ export function approve(
       label: "confirmed",
       value: reply.answer,
       approved: true,
-      quotes: [],
+      // The answer completes an open point, so its first words stay beside it.
+      quotes: item.label === "unclear" || item.evidence ? item.quotes : [],
       evidence: { question, reply },
       wording: false,
       manual: undefined,

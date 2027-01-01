@@ -119,6 +119,20 @@ function calls(prompt: Prompt) {
   return list;
 }
 
+const names: Record<string, string> = {
+  gemini: "Google’s Gemini",
+  adaption: "Adaption’s AI",
+};
+/** Who reads the message, from the same list and order that `ask` uses. */
+export function privacyLine() {
+  const list = calls({ system: "", data: "", schema: {} });
+  const [first, second] = [...new Set(list.map((c) => names[c.service]))];
+  if (!first) return "No AI service is set up, so only our code reads it.";
+  return second
+    ? `${first} reads your message, or ${second} if the first isn’t available. They may keep it or use it to improve their products, so leave out private details.`
+    : `${first} reads your message. It may be kept or used to improve their products, so leave out private details.`;
+}
+
 export async function ask<T extends z.ZodType>(
   schema: T,
   system: string,

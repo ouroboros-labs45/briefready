@@ -15,9 +15,9 @@ npm run check          # types, lint and tests
 npm run build && npm run test:browser   # walks the whole app in Chromium, at four screen sizes
 ```
 
-Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY` to use Gemini. Set `ADAPTION_API_KEY` to add Adaption as a second service for when Gemini is busy, or `AI_FIRST=adaption` to ask it first. With neither key, the app uses the local fallback. `GEMINI_MODEL` overrides the first model. Use `GEMINI_TEST_BASE_URL` only for a local fake server with a dummy key.
+Copy `.env.example` to `.env.local` and set `ADAPTION_API_KEY` and `AI_FIRST=adaption` to use Adaption first, which is how we ran every live test. Set `GEMINI_API_KEY` to use Gemini, as the first service or as the backup. The start screen names only the services that are set up. With neither key, the app uses the local fallback. `GEMINI_MODEL` overrides the first model. Use `GEMINI_TEST_BASE_URL` only for a local fake server with a dummy key.
 
-On the free tier, Google may use message text to improve its products and people may read it. Leave out private details. The review stays in your browser.
+An AI service may keep message text or use it to improve its products. On Gemini's free tier people may also read it. Leave out private details. The review stays in your browser.
 
 ## Try it
 
@@ -32,12 +32,12 @@ On the free tier, Google may use message text to improve its products and people
 ```mermaid
 flowchart LR
   A[Client message] --> B[Split into numbered sentences]
-  B --> C[Gemini proposes facts with quotes]
+  B --> C[AI proposes facts with quotes]
   C --> D{Quote found in the client's own lines?}
   D -- no --> X[Rejected]
   D -- yes --> E{Numbers, names, exclusions and corrections agree?}
   E -- no --> U[Unclear]
-  E -- yes --> F[Gemini checks claim against quote]
+  E -- yes --> F[AI checks claim against quote]
   F -- not supported --> U
   F -- supported --> G[Confirmed, waits for your OK]
   U --> Q[Ranked questions]
@@ -45,8 +45,8 @@ flowchart LR
 ```
 
 
-1. Code splits the message into numbered spans with UTF-16 offsets. A client selected by name takes precedence. Gemini reads the message as data, identifies an ambiguous speaker when possible and proposes facts, vague words and relevant decisions.
-2. Code verifies exact client quotes, checks quantities and qualifiers, and adds open decisions for the kind of work. Gemini reviews each claim against its quotes and the full client sentences, then suggests readings and questions.
+1. Code splits the message into numbered spans with UTF-16 offsets. A client selected by name takes precedence. The AI model reads the message as data, identifies an ambiguous speaker when possible and proposes facts, vague words and relevant decisions.
+2. Code verifies exact client quotes, checks quantities and qualifiers, and adds open decisions for the kind of work. The model reviews each claim against its quotes and the full client sentences, then suggests readings and questions.
 3. Code ranks distinct decisions by impact and effort, adds the open choice and validates the review with `lib/contract.ts`. You decide what to accept.
 
 Each of the two model stages has a shared 20-second timeout. 404, 429 and 503 trigger a switch to the next model. Adaption also switches on 500, 502 and 504. Any other refusal skips to the other service, if it has a key. Each model gets one attempt per stage. A failed first stage gives a local review with zero confirmed items, quoted hints for dates, budgets, quantities, named features and exclusions, and templates. If the second stage fails, every candidate is weak and questions use templates.
@@ -73,7 +73,7 @@ Use `--file /tmp/cases.json` to add cases stored outside the checkout. The JSON 
 
 ## Privacy
 
-There is no account and no database. The server passes the message to Gemini, or to Adaption when Gemini is busy, and does not store or log its text. We have not been able to confirm how Adaption keeps or uses the text. Your draft and review stay in this browser's local storage until you choose Delete. Masking of emails and phone numbers is on by default and runs in the browser before sending. It does not hide names or addresses.
+There is no account and no database. The server passes the message to the AI service that is set up (Adaption first in the setup we deploy, Gemini only if its key is added) and does not store or log its text. We have not been able to confirm how Adaption keeps or uses the text. Your draft and review stay in this browser's local storage until you choose Delete. Masking of emails and phone numbers is on by default and runs in the browser before sending. It does not hide names or addresses.
 
 ## Accessibility
 
@@ -81,10 +81,11 @@ Browser tests cover screen sizes from 360 to 1280 pixels, focus and labels. Stat
 
 ## Known limits
 
-- When the quote is in Hindi or Hinglish, code cannot match English scope words such as "gallery" against it. Gemini's second check guards those claims.
+- When the quote is in Hindi or Hinglish, code cannot match English scope words such as "gallery" against it. The second AI check guards those claims.
 - Later corrections are caught when they change a number or a day and use words such as "actually" or "instead". Cancelled work is set aside only when the AI also reports it. Otherwise both lines stay, marked Unclear. Other changes of mind depend on the AI.
 - Quoted or forwarded text is left out when the message also has the client's own request. If the whole message is a forward, it is read as the client's. Forwards without clear marks can be misread.
-- Without Gemini, nothing is confirmed. You get the client's details as quotes, and standard questions.
+- Without AI, nothing is confirmed. You get the client's details as quotes, and standard questions.
+- It can ask how many pieces you need when the message already shows it, as in "a logo and a two sided flyer".
 - It reads text only. Paste what matters from images, voice notes or PDFs.
 
 ## Real AI runs so far
@@ -106,8 +107,8 @@ The sets hold different messages, so the two columns are not a strict before and
 
 ## Changed since our Round 1 plan
 
-- We use Gemini's free tier, so the start screen warns against pasting private details.
-- One second call checks support and suggests both readings and questions. Separate calls would use up the free limit sooner.
+- We planned for Gemini. The setup we deploy uses Adaption first, with open models (`qwen4-35b-a3b`, then `gemma-4-31b-it`), because event credits covered it. Gemini is an optional backup and has not been run live. The start screen names the services in use and warns against pasting private details.
+- One second call checks support and suggests both readings and questions. Separate calls would use up request limits sooner.
 
 ## Next
 
@@ -119,6 +120,6 @@ The sets hold different messages, so the two columns are not a strict before and
 
 - Started from `create-next-app` 16 on 31 Dec 2026. No earlier project code is used.
 - Libraries: Next.js, React, Tailwind CSS, Zod, Vitest, Playwright, Prettier, ESLint, TypeScript.
-- Services: Google Gemini API and, as a second choice, the Adaption API (credits given to event participants).
+- Services: the Adaption API (credits given to event participants), and the Google Gemini API as an optional backup.
 - Fonts: Figtree and Young Serif, under the licences in `app/fonts`.
 - AI coding tools: Claude, OpenAI Codex and Google Antigravity help write, test and review the code. The team decides, checks and is responsible for all of it.

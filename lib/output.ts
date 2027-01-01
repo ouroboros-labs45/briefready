@@ -17,8 +17,12 @@ export const labels = {
 };
 export const clientAnswer = (answer: string) =>
   "Client answered: “" + answer + "”";
-export const valueOf = (item: Item) =>
-  item.evidence ? clientAnswer(item.value) : item.value || "To be confirmed";
+export function valueOf(item: Item) {
+  if (!item.evidence) return item.value || "To be confirmed";
+  // "This month" means little without "by the 16th", so keep both.
+  const first = item.quotes.map((q) => "“" + q.text + "”").join(", ");
+  return (first && "Client wrote: " + first + " · ") + clientAnswer(item.value);
+}
 export function groups(s: State, checklist = false) {
   const list = items(s);
   const sections = checklist

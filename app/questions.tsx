@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   assign,
   approvedReply,
@@ -112,6 +112,22 @@ function QuestionRow({
 export function Questions({ s, update }: Props) {
   const text = s.replyDraft ?? "";
   const setText = (value: string) => update(draftReply(s, value), "");
+  const edit = useRef({ type: "", whole: false });
+  const replaced = useRef<typeof s>(undefined);
+  // React's own onBeforeInput misses pasted text in some browsers.
+  const watchEdits = useCallback((box: HTMLTextAreaElement | null) => {
+    if (!box) return;
+    const before = (e: InputEvent) => {
+      const { value, selectionStart, selectionEnd } = box;
+      const rest = value.slice(0, selectionStart) + value.slice(selectionEnd);
+      edit.current = {
+        type: e.inputType,
+        whole: !!value.trim() && !rest.trim(),
+      };
+    };
+    box.addEventListener("beforeinput", before);
+    return () => box.removeEventListener("beforeinput", before);
+  }, []);
   const list = questions(s);
   const [manual, setManual] = useState<Record<number, string>>({});
   const sent = sentQuestions(s);
@@ -181,9 +197,19 @@ export function Questions({ s, update }: Props) {
               rows={4}
               value={text}
               placeholder="1A, 2B, 3A"
+              ref={watchEdits}
               onChange={(e) => {
-                setText(e.target.value);
+                const value = e.target.value;
+                const { type, whole } = edit.current;
+                const other = replaced.current;
                 setManual({});
+                if (whole || (type.startsWith("history") && other))
+                  replaced.current = s;
+                if (type.startsWith("history") && other?.replyDraft === value) {
+                  // Undo brings the old reply back with the round it answered.
+                  const { replyDraft, replyRound, draftQuestions } = other;
+                  update({ ...s, replyDraft, replyRound, draftQuestions }, "");
+                } else update(draftReply(s, value, whole), "");
               }}
             />
           </label>

@@ -117,6 +117,12 @@ try {
       const page = await browser.newPage();
       page.setDefaultTimeout(10000);
       await page.goto(url);
+      await page
+        .getByText(
+          model ? /^Google’s Gemini reads/ : /^No AI service is set up/,
+        )
+        .waitFor();
+      assert.equal(await page.getByText(/Adaption/).count(), 0);
       await page.locator("textarea").fill(message);
       const pending = page.waitForResponse((r) =>
         r.url().endsWith("/api/review"),
