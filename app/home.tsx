@@ -15,6 +15,7 @@ import { mask } from "@/lib/input";
 import { copied, questions, restore, start, type State } from "@/lib/state";
 import { copy, formats } from "@/lib/output";
 import { saveToArchive } from "@/lib/workspace";
+import { SEED_THREADS } from "@/lib/commons";
 import { Brief, ReviewScreen } from "./review";
 import { Questions } from "./questions";
 import { confirmLeave, dirtyEditor, returnOffset } from "./editor";
@@ -22,6 +23,60 @@ import { confirmLeave, dirtyEditor, returnOffset } from "./editor";
 const key = "briefready.v1";
 const draftKey = key + ".draft";
 const tabs = ["Review", "Brief", "Checklist", "Questions"];
+
+const STAGE_DEMOS = [
+  {
+    id: "clash",
+    tab: "Hinglish clash",
+    channel: "WhatsApp thread",
+    message:
+      "[10:12 AM] Rohan (Client): Hi bhai, need a modern clean app like Uber for my laundry pickup startup in Pune. Need it live by Friday asap. Budget around 8000 rupees max maybe, could you do UPI payments too?\n[10:14 AM] Dev (You): For Friday we'd probably only manage a simple landing page with a WhatsApp booking button.\n[10:15 AM] Rohan (Client): Actually make it 5 screens max, skip iOS for now, Android only.",
+    highlights: [
+      { id: "S1", speaker: "Client", text: "need a modern clean app like Uber for my laundry pickup startup in Pune.", vague: "modern clean" },
+      { id: "S4", speaker: "Builder excluded", text: "For Friday we'd probably only manage a simple landing page…", muted: true },
+      { id: "S5", speaker: "Client", text: "5 screens max, skip iOS for now, Android only." },
+    ],
+    outputs: [
+      { kind: "confirmed", tag: "Confirmed", text: "Android only, 5 screens max, iOS excluded [S5]" },
+      { kind: "unclear", tag: "Clash warning", text: "Uber-like app [S1] collides with by Friday asap [S2]" },
+      { kind: "signal-mark", tag: "Top question", text: "Launch a 5-screen Android pilot by Friday, or move the date?" },
+    ],
+  },
+  {
+    id: "clinic",
+    tab: "Dental clinic",
+    channel: "Client email",
+    message:
+      "We run a small dental clinic in Bengaluru and need a 4-page website: Home, Services, Doctors, Contact. No online booking and no payment gateway needed. Could you do this for ₹25,000? Also maybe we could add a blog in phase 2 later.",
+    highlights: [
+      { id: "S1", speaker: "Client", text: "4-page website: Home, Services, Doctors, Contact." },
+      { id: "S2", speaker: "Client", text: "No online booking and no payment gateway needed." },
+      { id: "S3", speaker: "Client", text: "Could you do this for ₹25,000?", vague: "question, not confirmed" },
+    ],
+    outputs: [
+      { kind: "confirmed", tag: "Confirmed", text: "4 pages: Home, Services, Doctors, Contact [S1]" },
+      { kind: "decision", tag: "Not included", text: "Online booking and payment gateway excluded [S2]" },
+      { kind: "unclear", tag: "Unclear", text: "Budget asked as question [S3]; Phase 2 blog tentative" },
+    ],
+  },
+  {
+    id: "fest",
+    tab: "Fest reels",
+    channel: "Student club brief",
+    message:
+      "Hey! We need 3 Instagram promo reels (30 seconds each) and 1 A3 print poster for our IIT Patna annual tech fest Celesta. Final files needed by 18 October. We will share the official logo and brand colors tomorrow. Please don't use copyrighted music.",
+    highlights: [
+      { id: "S1", speaker: "Client", text: "3 Instagram promo reels (30 seconds each) and 1 A3 print poster" },
+      { id: "S2", speaker: "Client", text: "Final files needed by 18 October." },
+      { id: "S3", speaker: "Client", text: "Please don't use copyrighted music." },
+    ],
+    outputs: [
+      { kind: "confirmed", tag: "Confirmed", text: "3 reels (30s) + 1 A3 poster, due 18 October [S1, S2]" },
+      { kind: "confirmed", tag: "Client provides", text: "Official logo and brand colors tomorrow [S3]" },
+      { kind: "missing", tag: "Missing", text: "Caption treatment, editable source files, and final approver" },
+    ],
+  },
+] as const;
 
 function historyTab() {
   const name = window.history.state?.briefTab;
@@ -54,10 +109,12 @@ function Start({
   setInput: (value: string) => void;
 }) {
   const [client, setClient] = useState("");
+  const [demoId, setDemoId] = useState<(typeof STAGE_DEMOS)[number]["id"]>("clash");
   const names = speakers(input);
   const [hide, setHide] = useState(true);
   const [loading, setLoading] = useState(false);
   const [slow, setSlow] = useState(false);
+  const demo = STAGE_DEMOS.find((d) => d.id === demoId) ?? STAGE_DEMOS[0];
 
   useEffect(() => {
     if (!loading) return;
@@ -95,181 +152,258 @@ function Start({
   }
 
   return (
-    <div>
-      <section className="intake-hero">
-        <h1>No quote, no fact.</h1>
-        <p className="intake-lead">
-          Paste a messy client chat or email to separate verbatim requirements from vague wording, clashes, and missing decisions.
-        </p>
-      </section>
-
-      <div className="intake-grid">
-        <form
-          className="surface composer-frame start"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <label className="field" style={{ marginTop: 0 }}>
-            Client message
-            <textarea
-              rows={8}
-              placeholder="Paste a WhatsApp thread, email, or brief here…"
-              value={input}
-              maxLength={20000}
-              readOnly={loading}
-              onChange={(e) => {
-                if (
-                  JSON.stringify(speakers(e.target.value)) !==
-                  JSON.stringify(names)
-                )
-                  setClient("");
-                setInput(e.target.value);
-              }}
-            />
-          </label>
-          {input.length >= 18000 && (
-            <p className="num" style={{ fontSize: "0.8125rem", color: "var(--ink-3)", marginTop: 4 }}>
-              {20000 - input.length} characters left
+    <div className="landing-wrap">
+      <section className="hero-stage" aria-label="BriefReady live workspace">
+        <div className="hero-stage-inner">
+          <div className="hero-left">
+            <h1 className="hero-display">
+              No quote, no fact.
+            </h1>
+            <p className="hero-subtitle">
+              Paste any messy WhatsApp chat or email to separate verbatim client commitments from vague adjectives, hidden scope clashes, and missing decisions.
             </p>
-          )}
-          {names.length > 0 && (
-            <fieldset
-              style={{
-                margin: "12px 0",
-                padding: "12px 14px",
-                border: "1px solid var(--line-strong)",
-                borderRadius: "var(--r-control)",
-                background: "var(--recess)",
+
+            <form
+              className="hero-composer start"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submit();
               }}
             >
-              <legend style={{ fontWeight: 600, fontSize: "0.875rem", padding: "0 4px" }}>
-                Who is the client?
-              </legend>
-              <div className="action-row" style={{ marginTop: 4 }}>
-                {names.map((name) => (
-                  <label key={name} className="check-label">
-                    <input
-                      type="radio"
-                      name="client"
-                      value={name}
-                      checked={name === client}
-                      onChange={() => setClient(name)}
-                      required
-                    />
-                    {name}
-                  </label>
+              <label className="field" style={{ marginTop: 0 }}>
+                Client message
+                <textarea
+                  rows={6}
+                  placeholder="Paste a client WhatsApp chat, email, or rough brief here…"
+                  value={input}
+                  maxLength={20000}
+                  readOnly={loading}
+                  onChange={(e) => {
+                    if (
+                      JSON.stringify(speakers(e.target.value)) !==
+                      JSON.stringify(names)
+                    )
+                      setClient("");
+                    setInput(e.target.value);
+                  }}
+                />
+              </label>
+              {input.length >= 18000 && (
+                <p className="num" style={{ fontSize: "0.8125rem", color: "var(--ink-3)", marginTop: 4 }}>
+                  {20000 - input.length} characters left
+                </p>
+              )}
+              {names.length > 0 && (
+                <fieldset className="speaker-fieldset">
+                  <legend>Who is the client?</legend>
+                  <div className="action-row" style={{ marginTop: 4 }}>
+                    {names.map((name) => (
+                      <label key={name} className="check-label">
+                        <input
+                          type="radio"
+                          name="client"
+                          value={name}
+                          checked={name === client}
+                          onChange={() => setClient(name)}
+                          required
+                        />
+                        {name}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+
+              <div className="composer-bar">
+                <label className="check-label">
+                  <input
+                    type="checkbox"
+                    checked={hide}
+                    disabled={loading}
+                    onChange={(e) => setHide(e.target.checked)}
+                  />
+                  Hide emails and phone numbers first
+                </label>
+                <button
+                  disabled={loading || !input.trim() || (!!names.length && !client)}
+                  className="signal"
+                >
+                  {loading ? "Reviewing…" : error ? "Try again" : "Review request"}
+                </button>
+              </div>
+
+              <p role="alert">{error}</p>
+              {loading && slow && (
+                <p role="status" style={{ marginTop: 8, fontSize: "0.875rem", color: "var(--ink-2)" }}>
+                  Still reviewing your message.
+                </p>
+              )}
+              <p className="privacy-note">
+                {privacy} We don&apos;t store it on a server. Your draft saves locally in this browser before masking.
+              </p>
+            </form>
+          </div>
+
+          <aside className="hero-stage-card" aria-label="Interactive verification preview">
+            <div className="stage-card-head">
+              <div className="stage-tabs" role="tablist" aria-label="Preview scenarios">
+                {STAGE_DEMOS.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={demoId === d.id}
+                    onClick={() => setDemoId(d.id)}
+                  >
+                    {d.tab}
+                  </button>
                 ))}
               </div>
-            </fieldset>
-          )}
+              <button
+                type="button"
+                className="stage-load-btn"
+                onClick={() => setInput(demo.message)}
+              >
+                Load into box
+              </button>
+            </div>
 
-          <div className="composer-bar">
-            <label className="check-label">
-              <input
-                type="checkbox"
-                checked={hide}
+            <div className="stage-source">
+              <div className="stage-caption">{demo.channel}</div>
+              {demo.highlights.map((h) => (
+                <div
+                  key={h.id}
+                  className={"muted" in h && h.muted ? "stage-span muted" : "stage-span"}
+                >
+                  <span className="stage-span-id">{h.id}</span>
+                  <div>
+                    <span>{h.text}</span>
+                    {"vague" in h && h.vague && (
+                      <span className="stage-flag">{h.vague}</span>
+                    )}
+                    {"muted" in h && h.muted && (
+                      <span className="stage-flag-muted">Builder excluded</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="stage-output">
+              <div className="stage-caption">Verified output</div>
+              {demo.outputs.map((o) => (
+                <div key={o.text} className="stage-out-row">
+                  <span className={"stamp " + o.kind}>{o.tag}</span>
+                  <span>{o.text}</span>
+                </div>
+              ))}
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <div className="shell landing-body">
+        <section aria-labelledby="samples-heading">
+          <div className="section-head">
+            <div>
+              <h2 id="samples-heading">Inspect a complete brief in one click</h2>
+              <p style={{ marginTop: 4, fontSize: "0.9375rem", color: "var(--ink-3)" }}>
+                Explore hand-verified reviews with clickable quotes, checklists, and reply round-trips.
+              </p>
+            </div>
+            <Link href="/briefs" className="pillar-link">
+              Open Briefs archive
+            </Link>
+          </div>
+          <div className="sample-list examples">
+            {examples.map(({ name, review, description }) => (
+              <button
+                key={name}
+                type="button"
+                className="sample-item"
                 disabled={loading}
-                onChange={(e) => setHide(e.target.checked)}
-              />
-              Hide emails and phone numbers first
-            </label>
-            <button
-              disabled={loading || !input.trim() || (!!names.length && !client)}
-              className="primary"
-            >
-              {loading ? "Reviewing…" : error ? "Try again" : "Review request"}
-            </button>
+                onClick={() => open(start(review))}
+              >
+                <span className="sample-title">
+                  Try the {name.toLowerCase()} example
+                </span>
+                <span className="sample-desc">{description}</span>
+              </button>
+            ))}
           </div>
+        </section>
 
-          <p role="alert">{error}</p>
-          {loading && slow && (
-            <p role="status" style={{ marginTop: 8, fontSize: "0.875rem", color: "var(--ink-2)" }}>
-              Still reviewing your message.
+        <section className="showcase-grid" aria-label="Core engineering guarantees">
+          <div className="surface showcase-card">
+            <h3>Quote-locked verification</h3>
+            <p>
+              Every confirmed line binds to exact UTF-16 character offsets in the client’s own spans. Builder lines in pasted WhatsApp threads are isolated out automatically.
             </p>
-          )}
-          <p className="privacy-note">
-            {privacy} We don&apos;t store it on a server. Your draft saves locally in this browser before masking.
-          </p>
-        </form>
+          </div>
+          <div className="surface showcase-card">
+            <h3>Web + Commons client lens</h3>
+            <p>
+              Infers project norms, target audience, and client mindset by blending live search context with real freelancer threads from Commons, strictly apart from client facts.
+            </p>
+          </div>
+          <div className="surface showcase-card">
+            <h3>Scope-vs-deadline clash radar</h3>
+            <p>
+              Flags when heavy builds (like a named consumer app) collide with tight weekday deadlines or small budgets, and ranks the exact trade-off question first.
+            </p>
+          </div>
+          <div className="surface showcase-card">
+            <h3>Human OK & reply round-trips</h3>
+            <p>
+              Edit any wording (approval resets automatically with a drift warning), copy for WhatsApp, Email, or Markdown, and paste replies like 1A 2B to update the brief.
+            </p>
+          </div>
+        </section>
 
-        <aside className="surface specimen-panel" aria-label="How quote verification works">
-          <h3>Live evidence proof</h3>
-          <p style={{ marginTop: 4, fontSize: "0.875rem", color: "var(--ink-3)" }}>
-            Every claim must bind to exact character offsets in the client’s own words.
-          </p>
-          <div className="specimen-sample">
-            Build a <mark className="dashed">modern</mark>{" "}
-            <mark>website</mark> <mark className="dashed">quickly</mark> for my
-            bakery.
+        <section className="commons-preview" aria-labelledby="commons-preview-heading">
+          <div className="section-head">
+            <div>
+              <h2 id="commons-preview-heading">Active discussions in Commons</h2>
+              <p style={{ marginTop: 4, fontSize: "0.9375rem", color: "var(--ink-3)" }}>
+                Real scoping threads from builders and clients, automatically indexed into Studio context.
+              </p>
+            </div>
+            <Link href="/commons" className="btn">
+              Browse all threads
+            </Link>
           </div>
-          <div className="specimen-rows">
-            <div className="specimen-row">
-              <span className="stamp confirmed">Confirmed</span>
-              <span>Deliverable is a bakery website (quoted verbatim)</span>
-            </div>
-            <div className="specimen-row">
-              <span className="stamp unclear">Unclear</span>
-              <span>“modern” visual style and “quickly” launch target</span>
-            </div>
-            <div className="specimen-row">
-              <span className="stamp missing">Missing</span>
-              <span>Page list, who supplies copy/photos, and sign-off rules</span>
-            </div>
+          <div className="commons-preview-grid">
+            {SEED_THREADS.slice(0, 2).map((th) => (
+              <article key={th.id} className="surface showcase-card">
+                <h3>{th.title}</h3>
+                <div className="commons-meta" style={{ marginBottom: 4 }}>
+                  <span className="stamp signal-mark">{th.votes} upvotes</span>
+                  <span>u/{th.author}</span>
+                  <span>{th.role}</span>
+                </div>
+                <p style={{ fontSize: "0.875rem" }}>{th.takeaways[0]}</p>
+                <div className="action-row" style={{ marginTop: 8 }}>
+                  {th.sampleRequest && (
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() => {
+                        setInput(th.sampleRequest!);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                    >
+                      Test prompt in Studio
+                    </button>
+                  )}
+                  <Link href="/commons" className="pillar-link" style={{ marginTop: 0 }}>
+                    Read {th.comments.length} replies
+                  </Link>
+                </div>
+              </article>
+            ))}
           </div>
-        </aside>
+        </section>
       </div>
-
-      <section className="sample-strip" aria-labelledby="samples-heading">
-        <h2 id="samples-heading">Start from a real-world example</h2>
-        <div className="sample-list examples">
-          {examples.map(({ name, review, description }) => (
-            <button
-              key={name}
-              type="button"
-              className="sample-item"
-              disabled={loading}
-              onClick={() => open(start(review))}
-            >
-              <span className="sample-title">
-                Try the {name.toLowerCase()} example
-              </span>
-              <span className="sample-desc">{description}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="pillar-strip" aria-label="BriefReady workspace capabilities">
-        <div className="pillar-cell">
-          <h3>Multi-brief local archive</h3>
-          <p>
-            Save active client reviews side by side in your browser with confirmation counts and clash flags, no login required.
-          </p>
-          <Link href="/briefs" className="pillar-link">
-            Open Briefs archive
-          </Link>
-        </div>
-        <div className="pillar-cell">
-          <h3>Zero-money Anti-LARP Commons</h3>
-          <p>
-            Browse field notes by client type, load reusable scope playbooks into Studio, and read verified open briefs with zero rate flexing.
-          </p>
-          <Link href="/commons" className="pillar-link">
-            Explore Commons
-          </Link>
-        </div>
-        <div className="pillar-cell">
-          <h3>Deterministic verification gates</h3>
-          <p>
-            Inspect how speaker isolation, prompt-injection blocking, negation checks, and clash rules guard every brief.
-          </p>
-          <Link href="/how-it-works" className="pillar-link">
-            Inspect verification gates
-          </Link>
-        </div>
-      </section>
     </div>
   );
 }
@@ -568,7 +702,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
   }
 
   return (
-    <div className="shell">
+    <div className={s ? "shell" : ""}>
       <main id="main" tabIndex={-1}>
         {blocked && (
           <div className="alert-strip" role="alert">
@@ -764,16 +898,18 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
           </>
         )}
 
-        <footer className="site-footer">
-          <span>
-            BriefReady: Quote-locked client briefs. Saved locally in your browser.
-          </span>
-          {!blocked && (s || draft) && (
-            <button className="danger-ghost" onClick={clear}>
-              Delete saved draft
-            </button>
-          )}
-        </footer>
+        <div className={s ? "" : "shell"} style={s ? undefined : { paddingTop: 0 }}>
+          <footer className="site-footer">
+            <span>
+              BriefReady: Quote-locked client briefs. Saved locally in your browser.
+            </span>
+            {!blocked && (s || draft) && (
+              <button className="danger-ghost" onClick={clear}>
+                Delete saved draft
+              </button>
+            )}
+          </footer>
+        </div>
       </main>
     </div>
   );

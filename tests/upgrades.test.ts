@@ -5,7 +5,13 @@ import { groups } from "../lib/output";
 import { items, start } from "../lib/state";
 import { covers } from "../lib/server/scope";
 import { detectArchetype, inferContext, estimateItemRisk } from "../lib/context";
-import { checkCommonsGuard } from "../lib/commons";
+import {
+  extractTakeaways,
+  maskAmounts,
+  matchCommonsForRequest,
+  SEED_THREADS,
+} from "../lib/commons";
+import { diffFollowUp } from "../lib/diff";
 import type { BriefItem } from "../lib/contract";
 
 describe("Live-tested bug regressions", () => {
@@ -47,7 +53,8 @@ describe("Live-tested bug regressions", () => {
       id: "goal",
       section: "project",
       topic: "Main goal",
-      claim: "The client wants an editor for 20 Instagram reels at 500 rupees per reel.",
+      claim:
+        "The client wants an editor for 20 Instagram reels at 500 rupees per reel.",
       label: "confirmed",
       quotes: [{ spanId: "S1", start: 0, end: text.length, text }],
       support: "ok",
@@ -58,7 +65,7 @@ describe("Live-tested bug regressions", () => {
   });
 });
 
-describe("3-Lens Context, Risk Framing & Anti-LARP Commons Guard", () => {
+describe("3-Lens Context, Conversational Commons & Follow-Up Diff", () => {
   it("routes Celesta reels + poster to video-media, never a web portal", () => {
     const text =
       "We need 3 Instagram promo reels (30 seconds each) and 1 A3 print poster for our IIT Patna annual tech fest Celesta. Final files needed by 18 October.";
@@ -79,18 +86,30 @@ describe("3-Lens Context, Risk Framing & Anti-LARP Commons Guard", () => {
     expect(gRisk.maxDays).toBeGreaterThan(dRisk.maxDays);
   });
 
-  it("blocks monetary disclosures and LinkedIn LARP in Commons Guard", () => {
-    expect(
-      checkCommonsGuard("How I charged ₹2 lakh for a site", "Here is my hourly rate breakdown and revenue."),
-    ).toMatchObject({ ok: false, code: "money" });
-    expect(
-      checkCommonsGuard("Unpopular opinion on freelancing", "We crushed it 10x this month. Agree? DM me \"READY\"!"),
-    ).toMatchObject({ ok: false, code: "larp" });
-    expect(
-      checkCommonsGuard(
-        "Locking revision rounds on print posters",
-        "Always confirm whether editable Figma or AI files are included before starting layout exploration.",
-      ),
-    ).toEqual({ ok: true });
+  it("extracts takeaways, optionally masks amounts, and matches Commons threads by archetype", () => {
+    const takeaways = extractTakeaways(
+      "Client asked for 20 reels",
+      "Always approve Reel 1 before batching the rest. Ask clearly about caption style and copyright music upfront.",
+    );
+    expect(takeaways.length).toBeGreaterThan(0);
+    expect(maskAmounts("Budget around ₹25,000 or Rs 2 lakh")).not.toContain("25,000");
+    const matches = matchCommonsForRequest(
+      "Need an app like Uber for laundry pickup in Pune by Friday",
+      "product-app",
+      SEED_THREADS,
+    );
+    expect(matches.length).toBeGreaterThan(0);
+    expect(matches[0].group).toBe("apps-mvps");
+  });
+
+  it("diffs unstructured follow-up messages into exclusions, deadlines, and scope shifts", () => {
+    const s = start(fallback("Build a 4-page dental clinic website soon."));
+    const diffs = diffFollowUp(
+      s,
+      "Actually skip the blog. Launch by 25 January. Also add a WhatsApp contact button.",
+    );
+    expect(diffs.some((d) => d.kind === "exclusion")).toBe(true);
+    expect(diffs.some((d) => d.kind === "deadline")).toBe(true);
+    expect(diffs.some((d) => d.kind === "changed")).toBe(true);
   });
 });

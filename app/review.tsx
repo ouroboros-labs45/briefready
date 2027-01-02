@@ -1,4 +1,5 @@
-import { useState, useMemo, type ComponentProps } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useState, useMemo, type ComponentProps } from "react";
 import { Section } from "@/lib/contract";
 import {
   items,
@@ -26,6 +27,12 @@ import {
 } from "@/lib/output";
 import { lines } from "@/lib/marks";
 import { estimateItemRisk, inferContext } from "@/lib/context";
+import {
+  loadThreads,
+  matchCommonsForRequest,
+  SEED_THREADS,
+} from "@/lib/commons";
+import type { LiveContext } from "@/lib/server/context-ai";
 
 function Word(props: ComponentProps<"span">) {
   return (
@@ -326,24 +333,100 @@ function Entry({
 }
 
 function ContextLensPanel({ s }: { s: State }) {
-  const ctx = useMemo(() => inferContext(s.review), [s.review]);
+  const localBase = useMemo(() => inferContext(s.review), [s.review]);
+  const [live, setLive] = useState<LiveContext | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const fetchContext = useCallback(async (signal?: AbortSignal) => {
+    const threads = loadThreads();
+    const res = await fetch("/api/context", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: s.review.text, threads }),
+      signal,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as LiveContext;
+  }, [s.review.text]);
+
+  const runLiveContext = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await fetchContext();
+      if (data) setLive(data);
+    } catch {
+      // Keep clean local fallback silently on offline error.
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchContext]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchContext(controller.signal)
+      .then((data) => {
+        if (data && !controller.signal.aborted) setLive(data);
+      })
+      .catch(() => {
+        // Keep clean local fallback silently on offline error.
+      });
+    return () => controller.abort();
+  }, [fetchContext]);
+
+  const active = live ?? {
+    mode: "local" as const,
+    provider: "Local intelligence + Commons index",
+    archetype: localBase.archetype,
+    archetypeLabel: localBase.archetypeLabel,
+    project: localBase.project,
+    audience: localBase.audience,
+    mindset: localBase.mindset,
+    suggestedOptions: [],
+    webSources: [],
+    matchedCommons: matchCommonsForRequest(
+      s.review.text,
+      localBase.archetype,
+      SEED_THREADS,
+    ).map((t) => ({
+      id: t.id,
+      group: t.group,
+      title: t.title,
+      author: t.author,
+      takeaway: t.takeaways[0] ?? t.body.slice(0, 140),
+    })),
+  };
+
   return (
     <section className="surface lens-panel" aria-labelledby="lens-heading">
       <div className="entry-top">
         <div>
           <h2 id="lens-heading">Project, Audience & Client Context</h2>
           <p style={{ marginTop: 4, fontSize: "0.875rem", color: "var(--ink-3)" }}>
-            Inferred framing to help you ask sharper questions. Never treated as a confirmed client fact.
+            Inferred from this request, live web context, and matching Commons threads. Never treated as a confirmed client fact.
           </p>
         </div>
-        <span className="stamp signal-mark">{ctx.archetypeLabel}</span>
+        <div className="action-row">
+          <span className="stamp signal-mark">{active.archetypeLabel}</span>
+          <span className={active.mode === "local" ? "stamp" : "stamp confirmed"}>
+            {loading ? "Scanning web + Commons…" : active.provider}
+          </span>
+          <button
+            type="button"
+            className="ghost"
+            disabled={loading}
+            onClick={() => void runLiveContext()}
+          >
+            {loading ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
       </div>
+
       <div className="lens-grid">
         <div className="lens-col">
           <h3>Project & v1 Norms</h3>
-          <p style={{ fontSize: "0.875rem" }}>{ctx.project.summary}</p>
+          <p style={{ fontSize: "0.875rem" }}>{active.project.summary}</p>
           <ul>
-            {ctx.project.v1Baseline.map((line) => (
+            {active.project.v1Baseline.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
@@ -351,7 +434,7 @@ function ContextLensPanel({ s }: { s: State }) {
             Watch for hidden traps
           </p>
           <ul>
-            {ctx.project.hiddenTraps.map((trap) => (
+            {active.project.hiddenTraps.map((trap) => (
               <li key={trap}>{trap}</li>
             ))}
           </ul>
@@ -359,14 +442,14 @@ function ContextLensPanel({ s }: { s: State }) {
         <div className="lens-col">
           <h3>Target Audience & Usage</h3>
           <p style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--ink)" }}>
-            {ctx.audience.heading}
+            {active.audience.heading}
           </p>
-          <p style={{ fontSize: "0.875rem" }}>{ctx.audience.summary}</p>
+          <p style={{ fontSize: "0.875rem" }}>{active.audience.summary}</p>
           <ul>
-            {ctx.audience.surfaces.map((surf) => (
+            {active.audience.surfaces.map((surf) => (
               <li key={surf}>{surf}</li>
             ))}
-            {ctx.audience.constraints.map((c) => (
+            {active.audience.constraints.map((c) => (
               <li key={c}>{c}</li>
             ))}
           </ul>
@@ -374,14 +457,90 @@ function ContextLensPanel({ s }: { s: State }) {
         <div className="lens-col">
           <h3>Client Mindset & Framing</h3>
           <p style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--ink)" }}>
-            {ctx.mindset.heading}
+            {active.mindset.heading}
           </p>
-          <p style={{ fontSize: "0.875rem" }}>{ctx.mindset.summary}</p>
+          <p style={{ fontSize: "0.875rem" }}>{active.mindset.summary}</p>
           <blockquote className="quote-block" style={{ marginTop: 8 }}>
-            Framing tip: {ctx.mindset.framingAdvice}
+            Framing tip: {active.mindset.framingAdvice}
           </blockquote>
         </div>
       </div>
+
+      {active.suggestedOptions.length > 0 && (
+        <div className="context-band">
+          <h3>Suggested boundary options for this client</h3>
+          <div className="options-grid">
+            {active.suggestedOptions.map((opt) => (
+              <div key={opt.decision} className="surface-inset" style={{ padding: 12 }}>
+                <div style={{ fontWeight: 600, fontSize: "0.875rem", color: "var(--ink)" }}>
+                  {opt.decision}
+                </div>
+                <ul className="commons-points" style={{ marginTop: 8 }}>
+                  {opt.options.map((choice) => (
+                    <li key={choice}>{choice}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {(active.matchedCommons.length > 0 || active.webSources.length > 0) && (
+        <div className="context-band">
+          <div className="editor-grid">
+            {active.matchedCommons.length > 0 && (
+              <div>
+                <div className="entry-top" style={{ marginBottom: 8 }}>
+                  <h3>Ingested from Commons ({active.matchedCommons.length})</h3>
+                  <Link href="/commons" className="pillar-link" style={{ marginTop: 0 }}>
+                    Open Commons
+                  </Link>
+                </div>
+                <div style={{ display: "grid", gap: 8 }}>
+                  {active.matchedCommons.map((th) => (
+                    <div key={th.id} className="surface-inset" style={{ padding: 12 }}>
+                      <div style={{ fontWeight: 600, fontSize: "0.875rem", color: "var(--ink)" }}>
+                        {th.title}
+                      </div>
+                      <p style={{ fontSize: "0.8125rem", marginTop: 4 }}>
+                        {th.takeaway}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {active.webSources.length > 0 && (
+              <div>
+                <h3 style={{ marginBottom: 8 }}>Live web sources</h3>
+                <div style={{ display: "grid", gap: 8 }}>
+                  {active.webSources.map((src) => (
+                    <a
+                      key={src.url}
+                      href={src.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="surface-inset"
+                      style={{
+                        padding: 12,
+                        display: "block",
+                        textDecoration: "none",
+                        color: "var(--signal)",
+                        fontSize: "0.875rem",
+                        fontWeight: 500,
+                      }}
+                    >
+                      {src.title}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { split } from "@/lib/split";
 import { inferContext } from "@/lib/context";
-import { checkCommonsGuard } from "@/lib/commons";
+import { matchCommonsForRequest, SEED_THREADS } from "@/lib/commons";
 
 const ACTIVE_KEY = "briefready.v1";
 const DRAFT_KEY = "briefready.v1.draft";
@@ -29,9 +29,9 @@ const GATES = [
   },
   {
     step: "04",
-    title: "Clash & gap analysis",
+    title: "Clash & live context lens",
     detail:
-      "Flags impossible scope-vs-deadline or scope-vs-budget collisions (e.g. Uber-like app by Friday) and maps Lean vs Ambitious effort swings.",
+      "Flags scope-vs-deadline collisions and ingests matching Commons threads plus web-grounded context strictly separated from client facts.",
   },
   {
     step: "05",
@@ -89,8 +89,12 @@ export default function HowItWorksPage() {
       vague: [],
       questions: [],
     });
-    const commonsCheck = checkCommonsGuard(preset.label, preset.text);
-    return { parsed, clientSpans, builderSpans, injectedSpans, ctx, commonsCheck };
+    const matched = matchCommonsForRequest(
+      preset.text,
+      ctx.archetype,
+      SEED_THREADS,
+    );
+    return { parsed, clientSpans, builderSpans, injectedSpans, ctx, matched };
   }, [preset]);
 
   function openInStudio() {
@@ -135,7 +139,7 @@ export default function HowItWorksPage() {
             <div>
               <h2>Live deterministic guardrail inspector</h2>
               <p style={{ marginTop: 4, fontSize: "0.875rem", color: "var(--ink-3)" }}>
-                Runs the real browser-side span tokenizer, speaker isolator, archetype classifier, and injection scanner directly on adversarial inputs (no simulated AI scores).
+                Runs the real browser-side span tokenizer, speaker isolator, archetype classifier, Commons matcher, and injection scanner directly on adversarial inputs.
               </p>
             </div>
             <button className="signal" onClick={openInStudio}>
@@ -176,7 +180,7 @@ export default function HowItWorksPage() {
                       </b>
                       <div>
                         <span>{text}</span>
-                        <div style={{ marginTop: 6, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
                           <span
                             className={
                               sp.speaker === "client"
@@ -229,15 +233,9 @@ export default function HowItWorksPage() {
                     </td>
                   </tr>
                   <tr>
-                    <td>Commons zero-money check</td>
-                    <td>
-                      {inspection.commonsCheck.ok ? (
-                        <span className="stamp confirmed">Clean for Commons</span>
-                      ) : (
-                        <span className="stamp unclear">
-                          Blocked ({inspection.commonsCheck.code}): {inspection.commonsCheck.reason}
-                        </span>
-                      )}
+                    <td>Matched Commons threads</td>
+                    <td className="num">
+                      {inspection.matched.length} community discussions ingested
                     </td>
                   </tr>
                 </tbody>
