@@ -36,9 +36,8 @@ function gemini(key: string, model: string, prompt: Prompt): Call {
       systemInstruction: { parts: [{ text: prompt.system }] },
       contents: [{ role: "user", parts: [{ text: prompt.data }] }],
       generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 2400,
-        thinkingConfig: { thinkingLevel: "MINIMAL" },
+        temperature: 0,
+        thinkingConfig: { thinkingLevel: "LOW" },
         responseFormat: {
           text: { mimeType: "APPLICATION_JSON", schema: prompt.schema },
         },
@@ -82,7 +81,7 @@ function adaption(key: string, model: string, prompt: Prompt): Call {
         json_schema: { name: "review", schema: prompt.schema, strict: true },
       },
       reasoning_effort: "none",
-      temperature: 0.1,
+      temperature: 0,
       max_tokens: 8000,
     },
     read: (output) =>
@@ -159,9 +158,15 @@ export async function ask<T extends z.ZodType>(
   // output or a transport error stops the stage.
   const signal = AbortSignal.timeout(20000);
   let refused = "";
-  for (const { service, call } of list) {
+  for (const [index, { service, call }] of list.entries()) {
     if (service === refused) continue;
     signal.throwIfAborted();
+    // A silent model gets 5 seconds when another model could still follow it.
+    // The last one may use the rest of the stage, up to 10 seconds.
+    const more = list
+      .slice(index + 1)
+      .some((next) => next.service !== refused);
+    const attemptSignal = AbortSignal.timeout(more ? 5000 : 10000);
     attempt?.();
     const start = performance.now();
     let status: number | string = "transport";
@@ -170,7 +175,7 @@ export async function ask<T extends z.ZodType>(
         method: "POST",
         headers: { "Content-Type": "application/json", ...call.headers },
         body: JSON.stringify(call.body),
-        signal,
+        signal: AbortSignal.any([signal, attemptSignal]),
         cache: "no-store",
         redirect: "error",
       });
@@ -192,6 +197,9 @@ export async function ask<T extends z.ZodType>(
       const parsed = schema.parse(JSON.parse(call.read(await response.json())));
       status = response.status;
       return parsed;
+    } catch (error) {
+      if (!attemptSignal.aborted || signal.aborted) throw error;
+      status = "timeout";
     } finally {
       console.info(
         "review_model",

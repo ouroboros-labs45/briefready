@@ -186,8 +186,10 @@ Return ONLY valid JSON matching:
       "https://generativelanguage.googleapis.com";
     const models = Array.from(
       new Set([
-        process.env.GEMINI_MODEL || "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
+        process.env.GEMINI_MODEL || "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash",
       ]),
     );
     const signal = AbortSignal.timeout(15000);
@@ -207,8 +209,7 @@ Return ONLY valid JSON matching:
               tools: [{ googleSearch: {} }],
               generationConfig: {
                 temperature: 0.2,
-                maxOutputTokens: 1600,
-                thinkingConfig: { thinkingLevel: "MINIMAL" },
+                thinkingConfig: { thinkingLevel: "LOW" },
               },
             }),
             signal,
