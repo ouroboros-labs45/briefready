@@ -273,7 +273,7 @@ function Start({
         className="editorial-paper border-b border-border"
         aria-label="BriefReady live proof desk"
       >
-        <div className="mx-auto max-w-5xl px-4 pt-14 pb-16 sm:px-6 sm:pt-20 sm:pb-24">
+        <div className="mx-auto max-w-5xl px-4 pt-10 pb-12 sm:px-6 sm:pt-14 sm:pb-16">
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
@@ -712,7 +712,7 @@ function Start({
       </section>
 
       {/* Clean, Uncluttered Below-the-Fold Sections */}
-      <div className="mx-auto flex max-w-5xl flex-col gap-20 px-4 pt-16 sm:px-6 sm:pt-20">
+      <div className="mx-auto flex max-w-5xl flex-col gap-12 px-4 py-12 sm:px-6 sm:py-14">
         {/* Crisp 3-Pillar Strip */}
         <section
           aria-label="Core verification guarantees"
@@ -1147,7 +1147,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
 
   return (
     <>
-      <div className={s ? "mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8" : ""}>
+      <div className={s ? "mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-12 sm:px-6 sm:pt-8" : "w-full flex-1"}>
         <main id="main" tabIndex={-1}>
           {blocked && (
             <Alert variant="destructive" className="mb-4">

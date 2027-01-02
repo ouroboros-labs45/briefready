@@ -427,15 +427,15 @@ export function SiteFooter({
   onDeleteDraft?: () => void;
 }) {
   return (
-    <footer className="mt-20 border-t border-border bg-[#EFEBE3]/70">
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-12">
+    <footer className="mt-auto w-full border-t border-[#2A2622] bg-[#161412] text-[#F6F4EF]">
+      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+        <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-12">
           <div className="flex flex-col gap-3 lg:col-span-5">
             <Link
               href="/"
-              className="flex w-fit items-center gap-2.5 text-foreground"
+              className="flex w-fit items-center gap-2.5 text-[#FFFDF9]"
             >
-              <span className="flex size-7 items-center justify-center rounded-[5px] bg-primary text-primary-foreground">
+              <span className="flex size-7 items-center justify-center rounded-[5px] bg-brand text-white">
                 <svg
                   width="15"
                   height="15"
@@ -455,25 +455,25 @@ export function SiteFooter({
                 BriefReady
               </span>
             </Link>
-            <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
+            <p className="max-w-xs text-sm leading-relaxed text-[#A8A095]">
               Turn messy client messages into quote-verified briefs, checklists,
               and clear follow-up questions.
             </p>
           </div>
 
           <div className="flex flex-col gap-2.5 lg:col-span-3">
-            <span className="text-xs font-semibold tracking-wide text-foreground uppercase">
+            <span className="text-xs font-semibold tracking-wider text-[#FFFDF9] uppercase">
               Product
             </span>
             <nav
-              className="flex flex-col gap-2 text-sm text-muted-foreground"
+              className="flex flex-col gap-2 text-sm text-[#A8A095]"
               aria-label="Footer navigation"
             >
               {ROUTES.map((route) => (
                 <Link
                   key={route.href}
                   href={route.href}
-                  className="w-fit transition-colors hover:text-brand"
+                  className="w-fit transition-colors hover:text-[#FFFDF9]"
                 >
                   {route.label}
                 </Link>
@@ -482,12 +482,12 @@ export function SiteFooter({
           </div>
 
           <div className="flex flex-col gap-2.5 lg:col-span-4">
-            <span className="text-xs font-semibold tracking-wide text-foreground uppercase">
-              Controls
+            <span className="text-xs font-semibold tracking-wider text-[#FFFDF9] uppercase">
+              Quick Jump
             </span>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm leading-relaxed text-[#A8A095]">
               Press{" "}
-              <kbd className="rounded-[3px] border border-border bg-card px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
+              <kbd className="rounded-[3px] border border-white/15 bg-white/8 px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#FFFDF9]">
                 ⌘K
               </kbd>{" "}
               anywhere to jump across pages, examples, or Commons prompts.
@@ -499,6 +499,7 @@ export function SiteFooter({
                   variant="destructive"
                   size="xs"
                   onClick={onDeleteDraft}
+                  className="border border-red-500/40 bg-red-500/15 text-red-200 hover:bg-red-500/25"
                 >
                   Delete saved draft
                 </Button>
@@ -507,11 +508,11 @@ export function SiteFooter({
           </div>
         </div>
 
-        <Separator className="my-8" />
+        <div className="my-7 h-px w-full bg-white/10" />
 
-        <div className="flex flex-col items-start justify-between gap-2 text-xs text-muted-foreground sm:flex-row sm:items-center">
-          <span>© 2027 BriefReady · Built by Team Dualarpa</span>
-          <span>Browser-stored drafts · No sign-in required</span>
+        <div className="flex flex-col items-start justify-between gap-2 text-xs text-[#8C8479] sm:flex-row sm:items-center">
+          <span>© 2027 BriefReady · Team Dualarpa</span>
+          <span>No sign-in required</span>
         </div>
       </div>
     </footer>

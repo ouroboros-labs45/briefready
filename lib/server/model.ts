@@ -161,12 +161,12 @@ export async function ask<T extends z.ZodType>(
   for (const [index, { service, call }] of list.entries()) {
     if (service === refused) continue;
     signal.throwIfAborted();
-    // A silent model gets 5 seconds when another model could still follow it.
-    // The last one may use the rest of the stage, up to 10 seconds.
+    // Give the primary model enough time (11s) to finish real multi-sentence prompts
+    // before failing over; final fallback gets up to 15s within the 20s stage cap.
     const more = list
       .slice(index + 1)
       .some((next) => next.service !== refused);
-    const attemptSignal = AbortSignal.timeout(more ? 5000 : 10000);
+    const attemptSignal = AbortSignal.timeout(more ? 11000 : 15000);
     attempt?.();
     const start = performance.now();
     let status: number | string = "transport";
