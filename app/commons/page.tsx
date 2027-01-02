@@ -9,6 +9,7 @@ import {
   Search,
   Send,
   Sparkles,
+  UserCircle2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -21,6 +22,7 @@ import {
   type CommonsGroup,
   type CommonsThread,
 } from "@/lib/commons";
+import { loadProfile, profileInitials, type UserProfile } from "@/lib/profile";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { SiteFooter } from "../shell";
@@ -45,6 +47,7 @@ const DRAFT_KEY = "briefready.v1.draft";
 export default function CommonsPage() {
   const router = useRouter();
   const [threads, setThreads] = useState<CommonsThread[]>([]);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [activeGroup, setActiveGroup] = useState<"all" | CommonsGroup>("all");
   const [sortBy, setSortBy] = useState<"top" | "recent">("top");
   const [onlyWithPrompt, setOnlyWithPrompt] = useState(false);
@@ -67,12 +70,28 @@ export default function CommonsPage() {
   const [status, setStatus] = useState("");
 
   useEffect(() => {
+    const syncProfile = () => {
+      const p = loadProfile();
+      setProfile(p);
+      if (p) {
+        setAuthor(p.handle);
+        setRole(p.role);
+        setCommentAuthor(p.handle);
+      }
+    };
     const timer = window.setTimeout(() => {
       const list = loadThreads();
       setThreads(list);
       if (list[0]) setOpenComments({ [list[0].id]: true });
+      syncProfile();
     }, 0);
-    return () => window.clearTimeout(timer);
+    window.addEventListener("briefready:profile", syncProfile);
+    window.addEventListener("storage", syncProfile);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("briefready:profile", syncProfile);
+      window.removeEventListener("storage", syncProfile);
+    };
   }, []);
 
   const groupMap = useMemo(
@@ -120,8 +139,8 @@ export default function CommonsPage() {
     const next = createThread({
       group,
       title,
-      author,
-      role,
+      author: author.trim() || profile?.handle || "builder",
+      role: role.trim() || profile?.role || "Community member",
       body,
       sampleRequest,
       maskMoney,
@@ -144,8 +163,8 @@ export default function CommonsPage() {
     const draft = (commentDrafts[threadId] ?? "").trim();
     if (!draft) return;
     const next = addComment(threadId, {
-      author: commentAuthor || "builder",
-      role: "Community member",
+      author: commentAuthor.trim() || profile?.handle || "builder",
+      role: profile?.role || "Community member",
       body: draft,
     });
     setThreads(next);
@@ -189,6 +208,45 @@ export default function CommonsPage() {
                 Start a discussion
               </>
             )}
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-border bg-card px-3.5 py-2.5 text-sm">
+          {profile ? (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex size-6 items-center justify-center rounded-[4px] bg-brand font-mono text-[11px] font-bold text-brand-foreground">
+                {profileInitials(profile)}
+              </span>
+              <span className="text-foreground">
+                Posting as{" "}
+                <strong className="font-mono text-xs font-semibold">
+                  u/{profile.handle}
+                </strong>
+              </span>
+              {profile.role && (
+                <span className="text-xs text-muted-foreground">
+                  {profile.role}
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <UserCircle2 className="size-4 shrink-0 text-foreground" />
+              <span>
+                Browse and reply freely, or sign in to post under your own
+                handle.
+              </span>
+            </div>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() =>
+              window.dispatchEvent(new Event("briefready:open-signin"))
+            }
+          >
+            {profile ? "Switch profile" : "Sign in"}
           </Button>
         </div>
 
@@ -517,6 +575,9 @@ export default function CommonsPage() {
                                 <span className="font-medium text-foreground">
                                   u/{t.author}
                                 </span>
+                                {profile && t.author === profile.handle && (
+                                  <Badge variant="outline">You</Badge>
+                                )}
                                 <span>{t.role}</span>
                                 <span className="font-mono tabular-nums">
                                   {t.createdAt}
@@ -604,6 +665,10 @@ export default function CommonsPage() {
                                         <strong className="font-semibold text-foreground">
                                           u/{c.author}
                                         </strong>
+                                        {profile &&
+                                          c.author === profile.handle && (
+                                            <Badge variant="outline">You</Badge>
+                                          )}
                                         <span>{c.role}</span>
                                         <span className="font-mono tabular-nums">
                                           {c.createdAt}

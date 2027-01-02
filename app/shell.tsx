@@ -5,23 +5,44 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
+  ArrowRight,
   FileText,
   FolderArchive,
+  LogOut,
   Menu,
   MessageSquareText,
   Search,
   ShieldCheck,
   Sparkles,
-  ArrowRight,
+  UserCircle2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { listArchive } from "@/lib/workspace";
 import { examples } from "@/lib/examples";
 import { start } from "@/lib/state";
 import { SEED_THREADS } from "@/lib/commons";
+import {
+  loadProfile,
+  normalizeHandle,
+  profileInitials,
+  saveProfile,
+  signOutProfile,
+  type UserProfile,
+} from "@/lib/profile";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Sheet,
   SheetContent,
@@ -82,16 +103,42 @@ export function TopBar() {
   const [savedCount, setSavedCount] = useState(0);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [displayName, setDisplayName] = useState("");
+  const [handle, setHandle] = useState("");
+  const [role, setRole] = useState("");
+  const [email, setEmail] = useState("");
 
   useEffect(() => {
-    const sync = () => setSavedCount(listArchive().length);
-    const timer = window.setTimeout(sync, 0);
-    window.addEventListener("storage", sync);
-    window.addEventListener("briefready:archive", sync);
+    const syncArchive = () => setSavedCount(listArchive().length);
+    const syncProfile = () => {
+      const next = loadProfile();
+      setProfile(next);
+      if (next) {
+        setDisplayName(next.displayName);
+        setHandle(next.handle);
+        setRole(next.role);
+        setEmail(next.email ?? "");
+      }
+    };
+    const openAuth = () => setAuthOpen(true);
+    const timer = window.setTimeout(() => {
+      syncArchive();
+      syncProfile();
+    }, 0);
+    window.addEventListener("storage", syncArchive);
+    window.addEventListener("briefready:archive", syncArchive);
+    window.addEventListener("storage", syncProfile);
+    window.addEventListener("briefready:profile", syncProfile);
+    window.addEventListener("briefready:open-signin", openAuth);
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener("storage", sync);
-      window.removeEventListener("briefready:archive", sync);
+      window.removeEventListener("storage", syncArchive);
+      window.removeEventListener("briefready:archive", syncArchive);
+      window.removeEventListener("storage", syncProfile);
+      window.removeEventListener("briefready:profile", syncProfile);
+      window.removeEventListener("briefready:open-signin", openAuth);
     };
   }, [pathname]);
 
@@ -105,6 +152,31 @@ export function TopBar() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!displayName.trim() && !handle.trim()) return;
+    const saved = saveProfile({
+      displayName: displayName.trim() || handle.trim(),
+      handle: handle.trim() || displayName.trim(),
+      role: role.trim() || "Builder",
+      email: email.trim() || undefined,
+    });
+    setProfile(saved);
+    setAuthOpen(false);
+    toast.success(`Signed in as u/${saved.handle}`);
+  }
+
+  function handleSignOut() {
+    signOutProfile();
+    setProfile(null);
+    setDisplayName("");
+    setHandle("");
+    setRole("");
+    setEmail("");
+    setAuthOpen(false);
+    toast.success("Signed out");
+  }
 
   function go(href: string) {
     setCmdOpen(false);
@@ -198,14 +270,21 @@ export function TopBar() {
                   <Icon className="size-4 shrink-0" />
                   <span>{route.label}</span>
                   {route.href === "/briefs" && savedCount > 0 && (
-                    <Badge variant="signal" className="h-5 px-1.5 font-mono text-[10px] tabular-nums">
+                    <Badge
+                      variant="signal"
+                      className="h-5 px-1.5 font-mono text-[10px] tabular-nums"
+                    >
                       {savedCount}
                     </Badge>
                   )}
                   {active && (
                     <motion.span
                       layoutId="topbar-active-underline"
-                      transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 460,
+                        damping: 36,
+                      }}
                       className="absolute inset-x-2 bottom-0 h-0.5 bg-brand"
                     />
                   )}
@@ -219,7 +298,7 @@ export function TopBar() {
               type="button"
               variant="outline"
               size="sm"
-              className="hidden h-8 gap-2 border-border bg-background px-2.5 text-xs text-muted-foreground hover:text-foreground sm:inline-flex"
+              className="hidden h-8 gap-2 border-border bg-card px-2.5 text-xs text-muted-foreground hover:text-foreground lg:inline-flex"
               onClick={() => setCmdOpen(true)}
               aria-label="Open quick jump palette"
             >
@@ -234,12 +313,41 @@ export function TopBar() {
               type="button"
               variant="outline"
               size="icon-sm"
-              className="sm:hidden"
+              className="lg:hidden"
               onClick={() => setCmdOpen(true)}
               aria-label="Open quick jump palette"
             >
               <Search className="size-4" />
             </Button>
+
+            {profile ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setAuthOpen(true)}
+                className="h-8 gap-2 border-border bg-card px-2 text-xs font-medium text-foreground hover:border-brand/50"
+                aria-label={`Profile u/${profile.handle}`}
+              >
+                <span className="flex size-5 items-center justify-center rounded-[4px] bg-brand font-mono text-[10px] font-semibold text-white">
+                  {profileInitials(profile)}
+                </span>
+                <span className="hidden max-w-[100px] truncate sm:inline">
+                  u/{profile.handle}
+                </span>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setAuthOpen(true)}
+                className="hidden h-8 gap-1.5 border-border bg-card px-2.5 text-xs font-medium text-foreground hover:border-brand/50 sm:inline-flex"
+              >
+                <UserCircle2 className="size-3.5 text-brand" />
+                Sign in
+              </Button>
+            )}
 
             <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
               <SheetTrigger asChild>
@@ -255,7 +363,7 @@ export function TopBar() {
               </SheetTrigger>
               <SheetContent side="right" className="w-[300px] sm:w-[340px]">
                 <SheetHeader className="border-b border-border pb-4 text-left">
-                  <SheetTitle className="flex items-center gap-2 text-base font-semibold">
+                  <SheetTitle className="flex items-center gap-2 font-serif text-base">
                     <span className="flex size-6 items-center justify-center rounded-[4px] bg-primary text-primary-foreground">
                       <svg
                         width="13"
@@ -278,6 +386,45 @@ export function TopBar() {
                     Quote-locked client briefs & scope verification.
                   </SheetDescription>
                 </SheetHeader>
+
+                <div className="px-4">
+                  {profile ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        setAuthOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg border border-border bg-muted/40 p-2.5 text-left"
+                    >
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-brand font-mono text-xs font-semibold text-white">
+                        {profileInitials(profile)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-foreground">
+                          {profile.displayName}
+                        </div>
+                        <div className="truncate font-mono text-xs text-muted-foreground">
+                          u/{profile.handle} · {profile.role}
+                        </div>
+                      </div>
+                    </button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="brand"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        setAuthOpen(true);
+                      }}
+                    >
+                      <UserCircle2 data-icon="inline-start" />
+                      Sign in for Commons
+                    </Button>
+                  )}
+                </div>
 
                 <div className="flex flex-col gap-1 px-4">
                   <p className="mb-1 text-xs font-medium text-muted-foreground">
@@ -306,7 +453,10 @@ export function TopBar() {
                           {route.label}
                         </span>
                         {route.href === "/briefs" && savedCount > 0 && (
-                          <Badge variant="signal" className="font-mono text-[10px]">
+                          <Badge
+                            variant="signal"
+                            className="font-mono text-[10px]"
+                          >
                             {savedCount}
                           </Badge>
                         )}
@@ -338,6 +488,99 @@ export function TopBar() {
           </div>
         </div>
       </header>
+
+      {/* Zero-friction Identity Dialog for Commons & Builder Profile */}
+      <Dialog open={authOpen} onOpenChange={setAuthOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-xl">
+              {profile ? "Your BriefReady profile" : "Sign in to BriefReady"}
+            </DialogTitle>
+            <DialogDescription>
+              Set your name and handle so your posts and replies in Commons
+              carry your identity automatically. Stored locally in your browser
+              — no password required.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form className="flex flex-col gap-3.5" onSubmit={handleSaveProfile}>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="prof-name">Display name</Label>
+              <Input
+                id="prof-name"
+                required
+                value={displayName}
+                onChange={(e) => {
+                  setDisplayName(e.target.value);
+                  if (!handle && !profile) {
+                    setHandle(normalizeHandle(e.target.value));
+                  }
+                }}
+                placeholder="e.g. Minhaj Uddin"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="prof-handle">Commons handle</Label>
+              <div className="relative">
+                <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-xs text-muted-foreground">
+                  u/
+                </span>
+                <Input
+                  id="prof-handle"
+                  required
+                  value={handle}
+                  onChange={(e) => setHandle(e.target.value)}
+                  placeholder="minhaj_dev"
+                  className="pl-7 font-mono text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="prof-role">Role or city</Label>
+                <Input
+                  id="prof-role"
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                  placeholder="Full-Stack Dev · IIT Patna"
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="prof-email">Email (optional)</Label>
+                <Input
+                  id="prof-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@domain.com"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+              {profile ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleSignOut}
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                >
+                  <LogOut data-icon="inline-start" />
+                  Sign out
+                </Button>
+              ) : (
+                <span />
+              )}
+              <Button type="submit" variant="brand" size="sm">
+                {profile ? "Save profile" : "Continue as builder"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <CommandDialog
         open={cmdOpen}
@@ -512,7 +755,7 @@ export function SiteFooter({
 
         <div className="flex flex-col items-start justify-between gap-2 text-xs text-[#8C8479] sm:flex-row sm:items-center">
           <span>© 2027 BriefReady · Team Dualarpa</span>
-          <span>No sign-in required</span>
+          <span>No sign-in wall · Works in incognito</span>
         </div>
       </div>
     </footer>
