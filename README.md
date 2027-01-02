@@ -110,18 +110,22 @@ On 1 January 2027 we ran 16 messages through Adaption's `qwen4-35b-a3b`, includi
 
 ### Messages the code had not seen
 
-An AI agent that never opened this code wrote three sets of 20 made-up client messages, each with the facts a careful reader should find. Labels were locked before each run. Each message ran once. Our lead AI agent compared the answers with the labels, so no person has scored them yet.
+An AI agent that never opened this code wrote four sets of 20 made-up client messages, each with the facts a careful reader should find. Labels were locked before each run. Each message ran once. Our lead AI agent compared the answers with the labels, so no person has scored them yet.
 
-|                                  | Set 1, first version     | Set 2, after fixes       | Set 3, this version      |
-| -------------------------------- | ------------------------ | ------------------------ | ------------------------ |
-| Got an AI review                 | 20 of 20                 | 20 of 20                 | 20 of 20                 |
-| Expected facts marked Confirmed  | 46 of 56, 2 more in part | 54 of 64, 4 more in part | 58 of 82, 3 more in part |
-| Confirmed points that were wrong | 7 of 79                  | 3 of 76                  | 0 of 79                  |
-| Median time                      | 4.0 s                    | 3.7 s                    | 2.1 s                    |
+|                                  | Set 1, first version     | Set 2, after fixes       | Set 3, near-final        | Set 4, this version      |
+| -------------------------------- | ------------------------ | ------------------------ | ------------------------ | ------------------------ |
+| Got an AI review                 | 20 of 20                 | 20 of 20                 | 20 of 20                 | 20 of 20                 |
+| Expected facts marked Confirmed  | 46 of 56, 2 more in part | 54 of 64, 4 more in part | 58 of 82, 3 more in part | 71 of 82, 4 more in part |
+| Confirmed points that were wrong | 7 of 79                  | 3 of 76                  | 0 of 79                  | 0 of 84                  |
+| Median time                      | 4.0 s                    | 3.7 s                    | 2.1 s                    | 2.8 s                    |
 
 The sets hold different messages, so the columns are not a strict before and after. In set 1 most errors were questions read as decisions, such as "Could you do this for 1.5 lakh?". In set 2 the app read "the full video is 1 hour" as a video to make, showed another person's pasted price as a budget point, and took a signature as a fact. We fixed the last two and some clear requests that stayed Unclear.
 
-In set 3 nothing wrong was Confirmed, and none of the 22 claims the labels said must never be Confirmed was. But 21 expected facts were not Confirmed, a lower share found than in set 2. In the 10 English messages it found 36 of 43. In the 10 Hindi, Hinglish, Tamil-English and Bengali-English messages it found 22 of 39. The worst was a Hinglish chat where the client changes the plan: 0 of 5. Clear lines such as "actually make it 6 posts" and "har reel tees second ki ho" stayed Unclear, so the user has to settle them by hand. The review code has not changed since this run.
+In set 3 nothing wrong was Confirmed, and none of the 22 claims the labels said must never be Confirmed was. But 21 expected facts were not Confirmed, a lower share found than in set 2. In the 10 English messages it found 36 of 43. In the 10 Hindi, Hinglish, Tamil-English and Bengali-English messages it found 22 of 39. The worst was a Hinglish chat where the client changes the plan: 0 of 5. Clear lines such as "actually make it 6 posts" and "har reel tees second ki ho" stayed Unclear, so the user has to settle them by hand. After this run (commit `324e5ee`) we changed only how questions are chosen, not how facts are found.
+
+Set 4 ran once on this version and once, side by side, on an experiment meant to find more facts in Hindi, Hinglish and changed plans. We had agreed to use the experiment only if it found clearly more and got no more wrong. It found 75 of 82, 37 of 40 outside English against 33 of 40 here, but it Confirmed one wrong point: a coffee shop "called Namma coffee kadai", where "namma" only means "our". So we did not use it. Scoring was done with the version names hidden.
+
+Sets 3 and 4 tested the same fact code, and the sets differ in difficulty. Together: 129 of 164 facts found and 0 of 163 Confirmed points wrong. In English 74 of 85 were found, in the other messages 55 of 79.
 
 These are not real client messages.
 
