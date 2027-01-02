@@ -1,13 +1,13 @@
+"use client";
+
 import { useCallback, useRef, useState } from "react";
+import { Check, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import {
   assign,
-  reassign,
   approvedReply,
   changed,
   draftReply,
   selectedRound,
-  replyRound,
-  roundExists,
   sentQuestions,
   restoreItem,
   approve,
@@ -16,19 +16,22 @@ import {
   draftMatches,
   questions,
 } from "@/lib/state";
-import {
-  clientAnswer,
-  copyChanges,
-  previousValue,
-  earlierEvidence,
-  roundName,
-  valueOf,
-  evidenceLines,
-  questionLines,
-} from "@/lib/output";
-import { linkFits } from "@/lib/link";
+import { clientAnswer, valueOf, evidenceLines } from "@/lib/output";
 import type { Props } from "./review";
 import type { Question } from "@/lib/contract";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
 
 function QuestionRow({
   s,
@@ -37,53 +40,27 @@ function QuestionRow({
   index,
 }: Props & { q: Question; index: number }) {
   const [editing, setEditing] = useState(false);
+
   return (
-    <article id={"question-" + q.id}>
-      {editing ? (
-        <form
-          onChange={(e) => {
-            e.currentTarget.dataset.dirty = "true";
-          }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const data = new FormData(e.currentTarget);
-            const field = (key: string) => String(data.get(key)).trim();
-            const next = {
-              ...q,
-              text: field("question"),
-              options: q.options.map((o) => ({ ...o, text: field(o.id) })),
-            };
-            if (!next.text || next.options.some((o) => !o.text)) return;
-            update(editQuestion(s, next), "Question saved");
-            setEditing(false);
-            requestAnimationFrame(() =>
-              document
-                .getElementById("question-" + q.id)
-                ?.querySelector("button")
-                ?.focus(),
-            );
-          }}
-        >
-          <label>
-            Question {index + 1}
-            <input name="question" required autoFocus defaultValue={q.text} />
-          </label>
-          {q.options.map((o) => (
-            <label key={o.id}>
-              Option {o.id}
-              <input
-                required
-                name={o.id}
-                defaultValue={o.text}
-                readOnly={o === q.options.at(-1)}
-              />
-            </label>
-          ))}
-          <small>The last option always leaves the answer open.</small>
-          <button className="primary">Save question</button>{" "}
-          <button
-            type="button"
-            onClick={() => {
+    <Card id={"question-" + q.id}>
+      <CardContent className="p-4 sm:p-5">
+        {editing ? (
+          <form
+            className="flex flex-col gap-3"
+            onChange={(e) => {
+              e.currentTarget.dataset.dirty = "true";
+            }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const data = new FormData(e.currentTarget);
+              const field = (key: string) => String(data.get(key)).trim();
+              const next = {
+                ...q,
+                text: field("question"),
+                options: q.options.map((o) => ({ ...o, text: field(o.id) })),
+              };
+              if (!next.text || next.options.some((o) => !o.text)) return;
+              update(editQuestion(s, next), "Question saved");
               setEditing(false);
               requestAnimationFrame(() =>
                 document
@@ -93,59 +70,125 @@ function QuestionRow({
               );
             }}
           >
-            Cancel
-          </button>
-        </form>
-      ) : (
-        <>
-          <h3>
-            {index + 1}. {q.text}
-          </h3>
-          {q.options.map((o) => (
-            <p className="option" key={o.id}>
-              <b>{o.id}.</b> {o.text}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`q-text-${q.id}`}>Question {index + 1}</Label>
+              <Input
+                id={`q-text-${q.id}`}
+                name="question"
+                required
+                autoFocus
+                defaultValue={q.text}
+              />
+            </div>
+
+            {q.options.map((o) => (
+              <div className="flex flex-col gap-1.5" key={o.id}>
+                <Label htmlFor={`q-opt-${q.id}-${o.id}`}>Option {o.id}</Label>
+                <Input
+                  id={`q-opt-${q.id}-${o.id}`}
+                  required
+                  name={o.id}
+                  defaultValue={o.text}
+                />
+              </div>
+            ))}
+
+            <div className="flex items-center gap-2 pt-1">
+              <Button type="submit" size="sm">
+                Save question
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setEditing(false);
+                  requestAnimationFrame(() =>
+                    document
+                      .getElementById("question-" + q.id)
+                      ?.querySelector("button")
+                      ?.focus(),
+                  );
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <h3 className="flex items-baseline gap-2 text-base font-semibold leading-snug text-foreground">
+                <span className="font-mono text-sm text-brand">
+                  {index + 1}.
+                </span>
+                <span>{q.text}</span>
+              </h3>
+
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => setEditing(true)}
+                >
+                  <Pencil data-icon="inline-start" />
+                  Edit question
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() =>
+                    update(
+                      {
+                        ...s,
+                        questions: s.questions.filter((old) => old.id !== q.id),
+                      },
+                      "Question removed",
+                    )
+                  }
+                >
+                  <Trash2 data-icon="inline-start" />
+                  Remove
+                </Button>
+              </div>
+            </div>
+
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {q.options.map((o) => (
+                <li
+                  key={o.id}
+                  className="flex items-baseline gap-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-sm text-foreground"
+                >
+                  <span className="font-mono text-xs font-semibold text-brand">
+                    {o.id}.
+                  </span>
+                  <span className="leading-snug">{o.text}</span>
+                </li>
+              ))}
+            </ul>
+
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              <strong className="font-medium text-foreground">
+                Why this matters:
+              </strong>{" "}
+              {q.why}
             </p>
-          ))}
-          <small>
-            <b>Why ask?</b> {q.why}
-          </small>
-          <div>
-            <button onClick={() => setEditing(true)}>Edit question</button>{" "}
-            <button
-              onClick={() =>
-                update(
-                  {
-                    ...s,
-                    questions: s.questions.filter((old) => old.id !== q.id),
-                  },
-                  "Question removed",
-                )
-              }
-            >
-              Remove
-            </button>
           </div>
-        </>
-      )}
-    </article>
+        )}
+      </CardContent>
+    </Card>
   );
 }
-export function Questions({
-  s,
-  update,
-  copyLog,
-  navigate,
-}: Props & {
-  copyLog: (text: string) => void;
-  navigate: (tab: string) => void;
-}) {
+
+export function Questions({ s, update }: Props) {
   const text = s.replyDraft ?? "";
   const setText = (value: string) => update(draftReply(s, value), "");
   const edit = useRef({ type: "", whole: false });
   const replaced = useRef<typeof s>(undefined);
-  // A round picked by hand is meant for the next paste.
-  const picked = useRef(false);
-  // React's own onBeforeInput misses pasted text in some browsers.
+
   const watchEdits = useCallback((box: HTMLTextAreaElement | null) => {
     if (!box) return;
     const before = (e: InputEvent) => {
@@ -159,444 +202,337 @@ export function Questions({
     box.addEventListener("beforeinput", before);
     return () => box.removeEventListener("beforeinput", before);
   }, []);
+
   const list = questions(s);
-  const [showSnapshot, setShowSnapshot] = useState(false);
   const [manual, setManual] = useState<Record<number, string>>({});
   const sent = sentQuestions(s);
   const round = selectedRound(s);
   const history = s.history ?? [];
-  const [filter, setFilter] = useState<number>();
-  const shown = history.filter(
-    (h) => filter === undefined || h.round === filter,
-  );
-  const rounds = [...new Set(history.map((h) => h.round))].sort(
-    (a, b) => b - a,
-  );
-  const [adjust, setAdjust] = useState<number>();
   const matches = draftMatches(s);
-  const asked = replyRound(text);
   const latest = s.rounds?.length ?? 0;
+
   const switchRound = (replyRound: number) => {
     setManual({});
-    setAdjust(undefined);
-    picked.current = true;
     update({ ...s, replyRound }, "");
   };
+
   return (
-    <>
-      <div className="row question-guide">
-        <p>Only questions and choices are copied. You send them.</p>
-        <a
-          className="reply-link"
-          href="#reply"
-          onClick={(e) => {
-            e.preventDefault();
-            const field = document.getElementById("reply");
-            field?.focus({ preventScroll: true });
-            field?.scrollIntoView({ block: "center" });
-          }}
-        >
-          Got a reply?
-        </a>
-      </div>
-      {!!list.length && (
-        <section className="paper link-preview">
-          <details>
-            <summary>See what the client gets</summary>
-            <h3 id="link-preview-title">What the client link holds</h3>
-            <ol>
-              {list.map((q) => (
-                <li key={q.id}>
-                  {q.text}
-                  <span className="link-choices">
-                    {q.options.map((o) => `${o.id}. ${o.text}`).join(" · ")}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </details>
-          {!linkFits(list) && (
-            <p className="open">
-              This list is too long for a link. Use “Copy questions” instead.
-            </p>
-          )}
-        </section>
-      )}
-      {changed(s) && (
-        <p>
-          <span>
-            Changed since you copied. Replies still match the copied version.
-          </span>{" "}
-          {!!list.length && "Copy questions again to use this list."}
-        </p>
-      )}
-      {history.length > 0 && (
-        <div className="row history-link">
-          <button onClick={() => document.getElementById("changes")?.focus()}>
-            See changes ({history.length}) ↓
-          </button>
-          <button onClick={() => navigate("Brief")}>
-            View updated brief →
-          </button>
-        </div>
-      )}
-      <div className="split correspondence">
-        <section className="question-list paper">
-          {!list.length && (
-            <p>
-              {s.questions.length
-                ? "All questions are settled."
-                : "No questions to copy."}
-            </p>
-          )}
-          {list.map((q, index) => (
-            <QuestionRow key={q.id} q={q} index={index} s={s} update={update} />
-          ))}
-        </section>
-        <section className="reply">
-          <h2>Client’s reply</h2>
-          <p>Check each match before approving it.</p>
-          {s.rounds && (
-            <label>
-              Reply round
+    <div className="flex flex-col gap-5">
+      {s.rounds && (
+        <Card>
+          <CardContent className="flex flex-col gap-2.5 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <label className="inline-flex items-center gap-2.5 text-sm font-medium text-foreground">
+              <span>Reply round</span>
               <select
                 value={round}
                 onChange={(e) => switchRound(Number(e.target.value))}
+                className="h-8 rounded-md border border-input bg-card px-2.5 text-xs font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
               >
                 {round === 0 && <option value="0">Current questions</option>}
                 {s.rounds.map((r, n) => (
                   <option key={n} value={n + 1}>
-                    Round {n + 1} ·{" "}
+                    Round {n + 1} (
                     {new Date(r.date + "T12:00").toLocaleDateString("en-IN", {
                       day: "numeric",
                       month: "short",
                     })}
+                    )
                   </option>
                 ))}
               </select>
             </label>
+            {changed(s) && (
+              <span className="text-xs font-medium text-amber-700">
+                Changed since you copied. Replies still match the copied
+                version: copy questions again to update.
+              </span>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <section className="flex flex-col gap-4 lg:col-span-7">
+          {!list.length ? (
+            <Card>
+              <CardContent className="p-6 text-sm font-medium text-emerald-700">
+                All questions are settled.
+              </CardContent>
+            </Card>
+          ) : (
+            list.map((q, index) => (
+              <QuestionRow
+                key={q.id}
+                q={q}
+                index={index}
+                s={s}
+                update={update}
+              />
+            ))
           )}
-          {(changed(s) || round < latest) && sent.length > 0 && (
-            <details
-              className="snapshot"
-              onToggle={(e) => setShowSnapshot(e.currentTarget.open)}
-            >
-              <summary>Questions this reply answers</summary>
-              {showSnapshot &&
-                sent.map((question, n) => (
-                  <p key={question.id}>
-                    {questionLines(question, n).join("\n")}
-                  </p>
-                ))}
-            </details>
-          )}
-          <label>
-            Paste their answer
-            <textarea
-              id="reply"
-              rows={3}
-              value={text}
-              placeholder="1A, 2 by Friday, 3 haan"
-              ref={watchEdits}
-              onChange={(e) => {
-                const value = e.target.value;
-                const { type, whole } = edit.current;
-                const other = replaced.current;
-                setManual({});
-                setAdjust(undefined);
-                if (whole || (type.startsWith("history") && other))
-                  replaced.current = s;
-                if (type.startsWith("history") && other?.replyDraft === value) {
-                  // Undo brings the old reply back with the round it answered.
-                  const { replyDraft, replyRound, draftQuestions } = other;
-                  update({ ...s, replyDraft, replyRound, draftQuestions }, "");
-                } else
-                  update(draftReply(s, value, whole && !picked.current), "");
-                picked.current = false;
-              }}
-            />
-          </label>
-          <small>
-            Use codes like 1A or numbered answers like “2. Friday”. Replies stay
-            in this browser.
-          </small>
-          {asked !== undefined && (
-            <p
-              role="status"
-              className={roundExists(s, asked) ? undefined : "open"}
-            >
-              {roundExists(s, asked)
-                ? asked === round
-                  ? `This reply starts with Round ${asked}, so round ${asked} is selected. You can change the round above.`
-                  : `This reply says Round ${asked}. You selected round ${round}.`
-                : `This reply says Round ${asked}, but this brief has no such round. Nothing is matched.`}
-            </p>
-          )}
-          {text && latest > round && (
-            <p>
-              {round ? "Reply for round " + round : "Reply from before copying"}
-              .{" "}
-              <button onClick={() => switchRound(latest)}>
-                Match to round {latest}
-              </button>
-            </p>
-          )}
-          {matches.map(
-            ({ raw, question: matched, reply: answer, unclear, note }, n) => {
-              const question = sent.find(
-                (q) => q.id === (manual[n] ?? matched?.id),
-              );
-              const corrected = (q: Question, position: number) =>
-                asked !== undefined && answer?.optionId === null
-                  ? { ...answer, questionId: q.id }
-                  : reassign(raw, q, position);
-              const reply =
-                question?.id === matched?.id
-                  ? answer
-                  : question && corrected(question, sent.indexOf(question) + 1);
-              if (!reply || !question)
-                return (
-                  <div key={n}>
-                    <p className="open">
-                      {note ?? (unclear ? "Not a clear answer" : "Unmatched")} ·{" "}
-                      {raw}
-                    </p>
-                    {!note && sent.some((q) => assign(raw, q)) && (
-                      <label>
-                        Choose a question
-                        <select
-                          value={manual[n] ?? ""}
-                          onChange={(e) =>
-                            setManual({ ...manual, [n]: e.target.value })
-                          }
-                        >
-                          <option value="">Choose…</option>
-                          {sent.map(
-                            (q, i) =>
-                              assign(raw, q) && (
-                                <option key={q.id} value={q.id}>
-                                  {i + 1}. {q.text}
-                                </option>
-                              ),
+        </section>
+
+        <Card className="reply lg:sticky lg:top-20 lg:col-span-5">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Client’s reply</CardTitle>
+            <CardDescription>
+              Paste replies like 1A, 2B or numbered lines. Approve each answer
+              before it updates the brief.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="reply">Paste their answer</Label>
+              <Textarea
+                id="reply"
+                rows={4}
+                value={text}
+                placeholder="1A, 2B, 3A"
+                ref={watchEdits}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  const { type, whole } = edit.current;
+                  const other = replaced.current;
+                  setManual({});
+                  if (whole || (type.startsWith("history") && other))
+                    replaced.current = s;
+                  if (type.startsWith("history") && other?.replyDraft === value) {
+                    const { replyDraft, replyRound, draftQuestions } = other;
+                    update({ ...s, replyDraft, replyRound, draftQuestions }, "");
+                  } else update(draftReply(s, value, whole), "");
+                }}
+              />
+            </div>
+
+            {text && latest > round && (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span>
+                  {round
+                    ? "Reply for round " + round
+                    : "Reply from before copying"}
+                  .
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => switchRound(latest)}
+                >
+                  Match to round {latest}
+                </Button>
+              </div>
+            )}
+
+            {matches.length > 0 && (
+              <div className="flex flex-col divide-y divide-border border-t border-border">
+                {matches.map(
+                  ({ raw, question: matched, reply: answer, unclear }, n) => {
+                    const question =
+                      matched ?? sent.find((q) => q.id === manual[n]);
+                    const reply =
+                      answer ??
+                      (question &&
+                        assign(raw, question, sent.indexOf(question) + 1));
+
+                    if (!reply || !question) {
+                      return (
+                        <div className="flex flex-col gap-2 py-3" key={n}>
+                          <p className="text-xs font-medium text-amber-700">
+                            {unclear ? "Not a clear answer" : "Unmatched"}:{" "}
+                            {raw}
+                          </p>
+                          {sent.some((q) => assign(raw, q)) && (
+                            <div className="flex flex-col gap-1">
+                              <Label
+                                htmlFor={`choose-q-${n}`}
+                                className="text-xs"
+                              >
+                                Choose a question
+                              </Label>
+                              <select
+                                id={`choose-q-${n}`}
+                                aria-label="Choose a question"
+                                value={manual[n] ?? ""}
+                                onChange={(e) =>
+                                  setManual({ ...manual, [n]: e.target.value })
+                                }
+                                className="h-8 w-full rounded-md border border-input bg-card px-2 text-xs text-foreground"
+                              >
+                                <option value="">Choose…</option>
+                                {sent.map(
+                                  (q, i) =>
+                                    assign(raw, q) && (
+                                      <option key={q.id} value={q.id}>
+                                        {i + 1}. {q.text}
+                                      </option>
+                                    ),
+                                )}
+                              </select>
+                            </div>
                           )}
-                        </select>
-                      </label>
-                    )}
-                  </div>
-                );
-              const deleted = s.deleted.includes(question.itemId);
-              const item = items(restoreItem(s, question.itemId)).find(
-                (i) => i.id === question.itemId,
-              )!;
-              const accepted = approvedReply(s, question, reply);
-              return (
-                <article className="match" key={n}>
-                  <div className="row">
-                    <b className="reply-quote">“{raw}”</b>
-                    {!accepted && sent.length > 1 && (
-                      <button
-                        aria-expanded={adjust === n}
-                        onClick={() => setAdjust(adjust === n ? undefined : n)}
-                      >
-                        Change match
-                      </button>
-                    )}
-                  </div>
-                  {!accepted && adjust === n && (
-                    <div className="rematch">
-                      {sent.map((q, i) => {
-                        const next =
-                          q.id === matched?.id ? answer : corrected(q, i + 1);
-                        return (
-                          next && (
-                            <button
-                              key={q.id}
-                              aria-pressed={q === question}
-                              onClick={() => {
-                                setManual({ ...manual, [n]: q.id });
-                                setAdjust(undefined);
+                        </div>
+                      );
+                    }
+
+                    const deleted = s.deleted.includes(question.itemId);
+                    const item = items(restoreItem(s, question.itemId)).find(
+                      (i) => i.id === question.itemId,
+                    )!;
+                    const accepted = approvedReply(s, question, reply);
+
+                    return (
+                      <article className="flex flex-col gap-2 py-3.5" key={n}>
+                        <div className="text-sm font-semibold text-foreground">
+                          <span className="mr-1.5 font-mono text-xs text-brand">
+                            {raw}
+                          </span>
+                          {question.text}
+                        </div>
+                        <p className="text-sm text-foreground/90">
+                          {reply.optionId && reply.optionId + ". "}
+                          {clientAnswer(reply.answer)}
+                        </p>
+
+                        {deleted ? (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <span className="text-xs text-muted-foreground">
+                              This item was deleted.
+                            </span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={() =>
+                                update(
+                                  restoreItem(s, item.id),
+                                  "Item restored",
+                                )
+                              }
+                            >
+                              <RotateCcw data-icon="inline-start" />
+                              Restore item
+                            </Button>
+                          </div>
+                        ) : accepted ? (
+                          <div>
+                            <Badge
+                              variant="verified"
+                              tabIndex={-1}
+                              ref={(node) => {
+                                if (
+                                  node &&
+                                  document.activeElement === document.body
+                                )
+                                  node.focus();
                               }}
                             >
-                              {i + 1}. {q.text}
-                              <small>{next.answer}</small>
-                            </button>
-                          )
-                        );
-                      })}
-                    </div>
-                  )}
-                  <b>
-                    {sent.indexOf(question) + 1}. {question.text}
-                  </b>
-                  {((manual[n] && matched?.id !== question.id) ||
-                    (accepted && item.evidence?.reassigned)) && (
-                    <small>Matched by you</small>
-                  )}
-                  {item.quotes.length > 0 && !item.value && (
-                    <p className="original">
-                      Client wrote:{" "}
-                      {item.quotes.map((q) => "“" + q.text + "”").join(", ")}
-                    </p>
-                  )}
-                  <p>
-                    {reply.optionId && reply.optionId + ". "}
-                    {clientAnswer(reply.answer)}
-                  </p>
-                  {deleted ? (
-                    <>
-                      <p>This item was deleted.</p>
-                      <button
-                        onClick={() =>
-                          update(restoreItem(s, item.id), "Item restored")
-                        }
-                      >
-                        Restore item
-                      </button>
-                    </>
-                  ) : accepted ? (
-                    <strong tabIndex={-1}>Approved</strong>
-                  ) : (
-                    <>
-                      {item.value && (
-                        <div>
-                          Current · {valueOf(item)}{" "}
-                          {item.label === "decision" && "· Decided by you"}
-                          {evidenceLines(item).map((line, i) => (
-                            <blockquote key={i}>{line}</blockquote>
-                          ))}
-                        </div>
-                      )}
-                      <button
-                        className="approve"
-                        onClick={() => {
-                          if (
-                            item.evidence &&
-                            !window.confirm(
-                              "Replace the previous answer with this reply?",
-                            )
-                          )
-                            return;
-                          update(
-                            approve(
-                              s,
-                              item,
-                              question,
-                              reply,
-                              round,
-                              !!manual[n] && question.id !== matched?.id,
-                            ),
-                            "Answer approved",
-                          );
-                          requestAnimationFrame(() => {
-                            const next =
-                              document.querySelector<HTMLElement>(
-                                ".match .approve",
-                              ) ?? document.getElementById("changes");
-                            next?.focus({ preventScroll: true });
-                            (next?.closest(".match") ?? next)?.scrollIntoView({
-                              block: "nearest",
-                            });
-                          });
-                        }}
-                      >
-                        {item.value ? "Use reply" : "Approve answer"}
-                      </button>
-                      {item.value && (
-                        <button
-                          onClick={() => {
-                            setManual({});
-                            setAdjust(undefined);
-                            const remaining = matches
-                              .filter((_, i) => i !== n)
-                              .map((m) => m.raw);
-                            if (asked !== undefined && remaining.length) {
-                              // Keep the header and line boundaries, including a second round.
-                              update(
-                                {
-                                  ...s,
-                                  replyDraft: [
-                                    text.trimStart().split(/[\r\n]/)[0],
-                                    ...remaining,
-                                  ].join("\n"),
-                                },
-                                "",
-                              );
-                            } else setText(remaining.join(", "));
-                            document.querySelector("textarea")?.focus();
-                          }}
-                        >
-                          Keep current
-                        </button>
-                      )}
-                    </>
-                  )}
-                </article>
-              );
-            },
-          )}
-        </section>
-      </div>
-      {history.length > 0 && (
-        <section className="changes">
-          <div className="row">
-            <h2 id="changes" tabIndex={-1}>
-              What changed
-            </h2>
-            <div className="actions">
-              {rounds.length > 1 && (
-                <select
-                  aria-label="Filter changes"
-                  value={filter ?? ""}
-                  onChange={(e) =>
-                    setFilter(
-                      e.target.value === ""
-                        ? undefined
-                        : Number(e.target.value),
-                    )
-                  }
-                >
-                  <option value="">All rounds</option>
-                  {rounds.map((n) => (
-                    <option key={n} value={n}>
-                      {roundName(n)}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <button
-                className="primary"
-                onClick={() => copyLog(copyChanges(shown))}
-              >
-                Copy changes
-              </button>
-            </div>
-          </div>
-          <p>Approved replies, newest first.</p>
-          {shown.toReversed().map((change, n) => (
-            <article key={n}>
-              <h3>
-                {roundName(change.round)} · {change.question.text}
-              </h3>
-              <div className="revision">
-                <div>
-                  <b>Before</b>
-                  <p>{previousValue(change)}</p>
-                  {earlierEvidence(change).map((line, k) => (
-                    <blockquote key={k}>{line}</blockquote>
-                  ))}
-                </div>
-                <div>
-                  <b>After</b>
-                  <p>{clientAnswer(change.reply.answer)}</p>
-                  <blockquote>Reply: “{change.reply.replyQuote}”</blockquote>
-                  {change.reassigned && <small>Matched by you</small>}
-                </div>
+                              Approved
+                            </Badge>
+                          </div>
+                        ) : (
+                          <>
+                            {item.value && (
+                              <div className="rounded-md bg-muted/50 p-2.5 text-xs text-muted-foreground">
+                                <div>
+                                  Current: {valueOf(item)}{" "}
+                                  {item.label === "decision" &&
+                                    "(Decided by you)"}
+                                </div>
+                                {evidenceLines(item).map((line, i) => (
+                                  <blockquote
+                                    key={i}
+                                    className="mt-1.5 border-l-2 border-border pl-2"
+                                  >
+                                    {line}
+                                  </blockquote>
+                                ))}
+                              </div>
+                            )}
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <Button
+                                type="button"
+                                variant="brand"
+                                size="xs"
+                                onClick={() => {
+                                  if (
+                                    item.evidence &&
+                                    !window.confirm(
+                                      "Replace the previous answer with this reply?",
+                                    )
+                                  )
+                                    return;
+                                  update(
+                                    approve(s, item, question, reply, round),
+                                    "Answer approved",
+                                  );
+                                }}
+                              >
+                                <Check data-icon="inline-start" />
+                                {item.value ? "Use reply" : "Approve answer"}
+                              </Button>
+                              {item.value && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="xs"
+                                  onClick={() => {
+                                    setManual({});
+                                    setText(
+                                      matches
+                                        .filter((_, i) => i !== n)
+                                        .map((m) => m.raw)
+                                        .join(", "),
+                                    );
+                                    document
+                                      .querySelector("textarea")
+                                      ?.focus();
+                                  }}
+                                >
+                                  Keep current
+                                </Button>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </article>
+                    );
+                  },
+                )}
               </div>
-            </article>
-          ))}
-          <button onClick={() => navigate("Brief")}>Check the brief →</button>
-        </section>
-      )}
-    </>
+            )}
+
+            {history.length > 0 && (
+              <>
+                <Separator />
+                <div className="flex flex-col gap-2.5">
+                  <h3 className="text-sm font-semibold text-foreground">
+                    What changed
+                  </h3>
+                  <div className="flex flex-col divide-y divide-border">
+                    {history.map(
+                      ({ question, reply, previous, round: r }, n) => (
+                        <div className="py-2.5 text-xs" key={n}>
+                          <div className="font-semibold text-foreground">
+                            {r ? "Round " + r : "Before copying"}:{" "}
+                            {question.text}
+                          </div>
+                          <p className="mt-1 text-foreground/85">
+                            {previous} → {clientAnswer(reply.answer)}
+                          </p>
+                          <p className="mt-0.5 text-muted-foreground">
+                            Reply: “{reply.replyQuote}”
+                          </p>
+                        </div>
+                      ),
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
   );
 }

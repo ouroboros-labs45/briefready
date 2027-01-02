@@ -9,15 +9,10 @@ export async function getReview(text: string, client?: string) {
   try {
     response = await fetch("/api/review", {
       method: "POST",
-      signal: AbortSignal.timeout(45000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
     });
-  } catch (error) {
-    if (error instanceof Error && error.name === "TimeoutError")
-      throw new Error(
-        "The review timed out. Your message is still here. Please try again.",
-      );
+  } catch {
     throw new Error("No connection. Check your internet and try again.");
   }
   if (response.status === 413) throw new Error(tooLong);

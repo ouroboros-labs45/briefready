@@ -1,8 +1,28 @@
-import { useState, useMemo, useCallback, type ComponentProps } from "react";
+"use client";
+
+import Link from "next/link";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useMemo,
+  type ComponentProps,
+} from "react";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Check,
+  CheckCheck,
+  ExternalLink,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { Section } from "@/lib/contract";
 import {
   items,
-  questions,
   approveAll,
   unchecked,
   status,
@@ -15,10 +35,8 @@ import {
   type Item,
 } from "@/lib/state";
 import {
-  beforeQuote,
   labels,
   itemLabel,
-  unclearReason,
   openConflict,
   headings,
   evidenceLines,
@@ -28,13 +46,43 @@ import {
   source as origin,
 } from "@/lib/output";
 import { lines } from "@/lib/marks";
-import { LaterRequest } from "./later";
+import { estimateItemRisk, inferContext } from "@/lib/context";
+import {
+  loadThreads,
+  matchCommonsForRequest,
+  SEED_THREADS,
+} from "@/lib/commons";
+import type { LiveContext } from "@/lib/server/context-ai";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 function Word(props: ComponentProps<"span">) {
   return (
     <span
       role="button"
       tabIndex={0}
+      className="cursor-pointer whitespace-pre-wrap"
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
@@ -45,20 +93,27 @@ function Word(props: ComponentProps<"span">) {
     />
   );
 }
+
+function statusBadgeVariant(
+  label: string,
+  pending: boolean,
+): "verified" | "pending" | "warning" | "decision" | "secondary" {
+  if (pending) return "pending";
+  if (label === "confirmed") return "verified";
+  if (label === "unclear") return "warning";
+  if (label === "decision") return "decision";
+  return "secondary";
+}
+
 export type Props = { s: State; update: (s: State, message: string) => void };
+
 function Editor({
   s,
   update,
   item,
   close,
   suggestion,
-  canDelete,
-}: Props & {
-  item: Item;
-  close: () => void;
-  suggestion?: string;
-  canDelete?: boolean;
-}) {
+}: Props & { item: Item; close: () => void; suggestion?: string }) {
   const [label, setLabel] = useState<Item["label"]>(
     suggestion ? "decision" : item.label,
   );
@@ -66,6 +121,7 @@ function Editor({
   const needsQuote = label === "confirmed" || label === "unclear";
   return (
     <form
+      className="mt-3 flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4"
       onChange={(e) => {
         e.currentTarget.dataset.dirty = "true";
       }}
@@ -91,61 +147,83 @@ function Editor({
         requestAnimationFrame(() =>
           document
             .getElementById("entry-" + item.id)
-            ?.querySelector<HTMLElement>(
-              ".topic, .entry-tools button:last-child",
-            )
+            ?.querySelector("button")
             ?.focus(),
         );
       }}
     >
-      <label>
-        Topic
-        <input name="topic" defaultValue={item.topic} required autoFocus />
-      </label>
-      <label>
-        Section
-        <select name="section" defaultValue={item.section}>
-          {Section.options.map((k) => (
-            <option key={k} value={k}>
-              {headings[k]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Label
-        <select
-          aria-label="Label"
-          value={label}
-          onChange={(e) => setLabel(e.target.value as Item["label"])}
-        >
-          {Object.entries(labels).map(([key, name]) => (
-            <option key={key} value={key}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`topic-${item.id}`}>Topic</Label>
+        <Input
+          id={`topic-${item.id}`}
+          name="topic"
+          defaultValue={item.topic}
+          required
+          autoFocus
+          className="bg-card"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`section-${item.id}`}>Section</Label>
+          <select
+            id={`section-${item.id}`}
+            name="section"
+            defaultValue={item.section}
+            className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+          >
+            {Section.options.map((k) => (
+              <option key={k} value={k}>
+                {headings[k]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`label-${item.id}`}>Label</Label>
+          <select
+            id={`label-${item.id}`}
+            aria-label="Label"
+            value={label}
+            onChange={(e) => setLabel(e.target.value as Item["label"])}
+            className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+          >
+            {Object.entries(labels).map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
       {(label === "confirmed" || label === "decision") && (
-        <label>
-          Wording
-          <input
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`value-${item.id}`}>Wording</Label>
+          <Input
+            id={`value-${item.id}`}
             name="value"
             defaultValue={suggestion ?? item.value}
             required
+            className="bg-card"
           />
-        </label>
+        </div>
       )}
+
       {needsQuote && (
-        <label>
-          Exact client quote
-          <textarea
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`quote-${item.id}`}>Exact client quote</Label>
+          <Textarea
+            id={`quote-${item.id}`}
             name="quote"
             rows={2}
+            className="bg-card"
             placeholder={
               item.quotes.length
                 ? "Leave blank to keep the quotes above"
-                : "Paste words from the message"
+                : "Paste exact words from one client sentence"
             }
             required={
               !item.evidence &&
@@ -153,56 +231,41 @@ function Editor({
                 (label === "confirmed" && item.label !== "confirmed"))
             }
           />
-        </label>
+        </div>
       )}
-      <p role="alert">{error}</p>
-      <button className="primary">Save item</button>{" "}
-      <button
-        type="button"
-        onClick={() => {
-          close();
-          if (suggestion) return;
-          requestAnimationFrame(
-            () =>
-              document
-                .getElementById("entry-" + item.id)
-                ?.querySelector<HTMLButtonElement>(
-                  ".entry-tools button:last-child",
-                )
-                ?.focus() ?? undefined,
-          );
-        }}
-      >
-        Cancel
-      </button>
-      {canDelete && (
-        <button
+
+      {error && (
+        <p role="alert" className="text-xs font-medium text-destructive">
+          {error}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <Button type="submit" size="sm">
+          Save item
+        </Button>
+        <Button
           type="button"
-          className="delete"
+          variant="ghost"
+          size="sm"
           onClick={() => {
-            if (document.querySelector(".readings form")) {
-              document
-                .querySelector<HTMLInputElement>(".readings form input")
-                ?.focus();
-              return;
-            }
-            update(remove(s, item.id), "Item deleted");
+            close();
+            requestAnimationFrame(
+              () =>
+                document
+                  .getElementById("entry-" + item.id)
+                  ?.querySelector<HTMLButtonElement>("[data-edit-btn]")
+                  ?.focus() ?? undefined,
+            );
           }}
         >
-          Delete
-        </button>
-      )}
+          Cancel
+        </Button>
+      </div>
     </form>
   );
 }
-function PendingLabel({ check = false }: { check?: boolean }) {
-  return (
-    <>
-      <span className="screen-only">{check ? "Check quote" : "Needs your OK"}</span>
-      <span className="print-only">Not approved yet</span>
-    </>
-  );
-}
+
 function Entry({
   s,
   update,
@@ -210,414 +273,606 @@ function Entry({
   review,
   selected,
   select,
-  compare,
-  afterApproval,
-  again,
 }: Props & {
   item: Item;
-  again?: boolean;
   review: boolean;
   selected: boolean;
   select: () => void;
-  compare?: () => void;
-  afterApproval?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-
+  const [suggestion, setSuggestion] = useState<string>();
   const effective = status(s, item);
-  const reason = unclearReason(item);
+  const source = s.review.items.find((i) => i.id === item.id);
+  const risk = useMemo(
+    () =>
+      item.label === "unclear" || item.label === "missing"
+        ? estimateItemRisk(item)
+        : null,
+    [item],
+  );
 
   return (
-    <article className={selected ? "selected" : ""} id={"entry-" + item.id}>
-      <div className="row entry-title">
-        <div className="entry-name">
-          {review && item.quotes.length ? (
+    <article
+      id={"entry-" + item.id}
+      className={cn(
+        "flex flex-col gap-2.5 px-4 py-4 transition-colors sm:px-5",
+        selected && "bg-accent/60",
+      )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {review ? (
             <button
+              type="button"
               aria-pressed={selected}
-              title="Show in client message"
               onClick={select}
-              className="topic"
-            >
-              {item.topic}
-            </button>
-          ) : compare ? (
-            <button
-              className="topic gap-link"
-              aria-label={"Compare readings for " + item.topic}
-              onClick={compare}
+              className="topic mr-1 text-left text-sm font-semibold text-foreground transition-colors hover:text-brand"
             >
               {item.topic}
             </button>
           ) : (
-            <strong className={again ? "again" : undefined}>
+            <h3 className="mr-1 text-sm font-semibold text-foreground">
               {item.topic}
-            </strong>
+            </h3>
           )}
-          <span
-            className={
-              "stamp " +
-              effective.label +
-              (effective.pending ? " pending-confirmation" : "")
-            }
-          >
-            {effective.pending ? <PendingLabel check={effective.check} /> : itemLabel(item)}
-          </span>
-        </div>
-        <div className="entry-tools">
-          {review && openConflict(item) && !editing && (
-            <button
-              className="delete"
-              onClick={() => {
-                const editor = document.querySelector<HTMLInputElement>(
-                  ".readings form input",
-                );
-                if (editor) return editor.focus();
-                update(remove(s, item.id), "Item deleted");
-              }}
-            >
-              Delete
-            </button>
+          <Badge variant={statusBadgeVariant(effective.label, effective.pending)}>
+            {itemLabel(item)}
+            {effective.pending ? ": needs your OK" : ""}
+          </Badge>
+          {item.manual && <Badge variant="outline">Added by you</Badge>}
+          {s.review.source === "fallback" && item.label === "missing" && (
+            <Badge variant="secondary">Check manually</Badge>
           )}
-          <button
-            onClick={() => {
-              const other = document.querySelector<HTMLInputElement>(
-                ".readings form input",
-              );
-              if (other) return other.focus();
-              setEditing(true);
-            }}
-            disabled={editing}
-            aria-expanded={editing}
-          >
-            Edit
-          </button>
+          {review && risk && (
+            <Badge variant="outline" className="font-mono tabular-nums">
+              {risk.minDays} to {risk.maxDays}d swing
+            </Badge>
+          )}
         </div>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          data-edit-btn=""
+          onClick={() => {
+            setSuggestion(undefined);
+            setEditing(!editing);
+          }}
+          aria-expanded={editing}
+          className="shrink-0 text-muted-foreground hover:text-foreground"
+        >
+          <Pencil data-icon="inline-start" />
+          Edit
+        </Button>
       </div>
-      {item.manual && <b>Added by you</b>}
-      {s.review.source === "fallback" && item.label === "missing" && (
-        <small>Check manually</small>
-      )}
-      {(item.topic !== item.value || item.evidence) &&
-        (!review || item.value || openConflict(item)) && (
-          <p className={item.value ? "value" : "value open"}>{valueOf(item)}</p>
-        )}
-      {effective.check && <b className="open screen-only">Check this quote</b>}
-      {item.wording && (
-        <p className="open screen-only">
-          You changed this wording. Check it still matches the quote.
+
+      {(item.topic !== item.value || item.evidence) && (
+        <p className="text-sm leading-relaxed text-foreground/90">
+          {valueOf(item)}
         </p>
       )}
-      <div className="proof">
-        <div>
-          {reason && <p className="unclear-reason">{reason}</p>}
-          {evidenceLines(item).map((line, n) => (
-            <blockquote key={n}>
-              {!item.evidence && <b>[{item.quotes[n].spanId}] </b>}
-              {line}
-            </blockquote>
-          ))}
-        </div>
-        {!editing && effective.pending && (
-          <button
-            className="approve"
-            onClick={(e) => {
-              if (!afterApproval)
-                e.currentTarget
-                  .closest("article")
-                  ?.querySelector<HTMLElement>(
-                    ".topic, .entry-tools button:last-child",
-                  )
-                  ?.focus();
-              update(save(s, { ...item, approved: true }), "Approved");
-              afterApproval?.();
-            }}
+
+      {effective.check && (
+        <p className="text-xs font-medium text-amber-700">Check this quote</p>
+      )}
+
+      {item.wording && (
+        <p className="text-xs font-medium text-amber-700">
+          Your wording: You changed this wording. Check it still matches the
+          quote.
+        </p>
+      )}
+
+      {(review || item.label === "confirmed" || item.label === "unclear") &&
+        evidenceLines(item).map((line, n) => (
+          <blockquote
+            key={n}
+            className="rounded-r-md border-l-2 border-border bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap"
           >
-            Approve
-          </button>
-        )}
-        {!editing && compare && item.quotes.length > 0 && (
-          <button className="compare" onClick={compare}>
-            Compare readings
-          </button>
-        )}
-      </div>
-      {editing && (
+            {line}
+          </blockquote>
+        ))}
+
+      {editing ? (
         <Editor
           s={s}
           update={update}
           item={item}
-          canDelete={review && !openConflict(item)}
-          close={() => setEditing(false)}
+          suggestion={suggestion}
+          close={() => {
+            setEditing(false);
+            setSuggestion(undefined);
+          }}
         />
+      ) : (
+        (review || item.label === "confirmed") && (
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            {effective.pending && (
+              <Button
+                type="button"
+                variant="brand"
+                size="xs"
+                onClick={(e) => {
+                  e.currentTarget
+                    .closest("article")
+                    ?.querySelector("button")
+                    ?.focus();
+                  update(save(s, { ...item, approved: true }), "Approved");
+                }}
+              >
+                <Check data-icon="inline-start" />
+                Approve
+              </Button>
+            )}
+            {source?.readings && !item.value && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => {
+                    setSuggestion(source.readings!.floor);
+                    setEditing(true);
+                  }}
+                >
+                  Use Lean
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => {
+                    setSuggestion(source.readings!.ceiling);
+                    setEditing(true);
+                  }}
+                >
+                  Use Ambitious
+                </Button>
+              </>
+            )}
+            {review && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="delete text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => update(remove(s, item.id), "Item deleted")}
+              >
+                <Trash2 data-icon="inline-start" />
+                Delete
+              </Button>
+            )}
+          </div>
+        )
       )}
     </article>
   );
 }
+
+function ContextLensPanel({ s }: { s: State }) {
+  const localBase = useMemo(() => inferContext(s.review), [s.review]);
+  const [live, setLive] = useState<LiveContext | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const fetchContext = useCallback(
+    async (signal?: AbortSignal) => {
+      const threads = loadThreads();
+      const res = await fetch("/api/context", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: s.review.text, threads }),
+        signal,
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as LiveContext;
+    },
+    [s.review.text],
+  );
+
+  const runLiveContext = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await fetchContext();
+      if (data) setLive(data);
+    } catch {
+      // Keep clean local fallback silently on offline error.
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchContext]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchContext(controller.signal)
+      .then((data) => {
+        if (data && !controller.signal.aborted) setLive(data);
+      })
+      .catch(() => {
+        // Keep clean local fallback silently on offline error.
+      });
+    return () => controller.abort();
+  }, [fetchContext]);
+
+  const active = live ?? {
+    mode: "local" as const,
+    provider: "Local intelligence + Commons index",
+    archetype: localBase.archetype,
+    archetypeLabel: localBase.archetypeLabel,
+    project: localBase.project,
+    audience: localBase.audience,
+    mindset: localBase.mindset,
+    suggestedOptions: [],
+    webSources: [],
+    matchedCommons: matchCommonsForRequest(
+      s.review.text,
+      localBase.archetype,
+      SEED_THREADS,
+    ).map((t) => ({
+      id: t.id,
+      group: t.group,
+      title: t.title,
+      author: t.author,
+      takeaway: t.takeaways[0] ?? t.body.slice(0, 140),
+    })),
+  };
+
+  return (
+    <Card className="mt-6" aria-labelledby="lens-heading">
+      <CardHeader className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <CardTitle id="lens-heading" className="flex items-center gap-2 text-lg">
+            <Sparkles className="size-4 text-brand" />
+            Project, Audience & Client Context
+          </CardTitle>
+          <CardDescription className="mt-1">
+            Inferred from this request, live web context, and matching Commons
+            threads. Never treated as a confirmed client fact.
+          </CardDescription>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="signal">{active.archetypeLabel}</Badge>
+          <Badge variant={active.mode === "local" ? "secondary" : "verified"}>
+            {loading ? "Scanning web + Commons…" : active.provider}
+          </Badge>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={loading}
+            onClick={() => void runLiveContext()}
+          >
+            <RefreshCw
+              data-icon="inline-start"
+              className={cn(loading && "animate-spin")}
+            />
+            {loading ? "Refreshing…" : "Refresh"}
+          </Button>
+        </div>
+      </CardHeader>
+
+      <CardContent className="flex flex-col gap-6 pt-5">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="flex flex-col gap-2">
+            <h3 className="text-sm font-semibold text-foreground">
+              Project & v1 Norms
+            </h3>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {active.project.summary}
+            </p>
+            <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-foreground/85">
+              {active.project.v1Baseline.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs font-semibold text-destructive">
+              Watch for hidden traps
+            </p>
+            <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-muted-foreground">
+              {active.project.hiddenTraps.map((trap) => (
+                <li key={trap}>{trap}</li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <h3 className="text-sm font-semibold text-foreground">
+              Target Audience & Usage
+            </h3>
+            <p className="text-sm font-medium text-foreground">
+              {active.audience.heading}
+            </p>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {active.audience.summary}
+            </p>
+            <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-foreground/85">
+              {active.audience.surfaces.map((surf) => (
+                <li key={surf}>{surf}</li>
+              ))}
+              {active.audience.constraints.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <h3 className="text-sm font-semibold text-foreground">
+              Client Mindset & Framing
+            </h3>
+            <p className="text-sm font-medium text-foreground">
+              {active.mindset.heading}
+            </p>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {active.mindset.summary}
+            </p>
+            <blockquote className="mt-1 rounded-r-md border-l-2 border-brand bg-accent/60 px-3 py-2 text-xs leading-relaxed text-foreground">
+              <strong>Framing tip:</strong> {active.mindset.framingAdvice}
+            </blockquote>
+          </div>
+        </div>
+
+        {active.suggestedOptions.length > 0 && (
+          <>
+            <Separator />
+            <div className="flex flex-col gap-3">
+              <h3 className="text-sm font-semibold text-foreground">
+                Suggested boundary options for this client
+              </h3>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {active.suggestedOptions.map((opt) => (
+                  <div
+                    key={opt.decision}
+                    className="rounded-lg border border-border bg-muted/40 p-3.5"
+                  >
+                    <div className="text-sm font-semibold text-foreground">
+                      {opt.decision}
+                    </div>
+                    <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
+                      {opt.options.map((choice) => (
+                        <li key={choice}>{choice}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {(active.matchedCommons.length > 0 || active.webSources.length > 0) && (
+          <>
+            <Separator />
+            <div
+              className={cn(
+                "grid grid-cols-1 gap-6",
+                active.matchedCommons.length > 0 &&
+                  active.webSources.length > 0 &&
+                  "lg:grid-cols-2",
+              )}
+            >
+              {active.matchedCommons.length > 0 && (
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-foreground">
+                      Ingested from Commons ({active.matchedCommons.length})
+                    </h3>
+                    <Button variant="ghost" size="xs" asChild>
+                      <Link href="/commons">
+                        Open Commons
+                        <ArrowUpRight data-icon="inline-end" />
+                      </Link>
+                    </Button>
+                  </div>
+                  <div
+                    className={cn(
+                      "grid grid-cols-1 gap-3",
+                      active.webSources.length === 0 && "md:grid-cols-2",
+                    )}
+                  >
+                    {active.matchedCommons.map((th) => (
+                      <div
+                        key={th.id}
+                        className="rounded-lg border border-border bg-muted/40 p-3.5"
+                      >
+                        <div className="text-sm font-semibold leading-snug text-foreground">
+                          {th.title}
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                          {th.takeaway}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {active.webSources.length > 0 && (
+                <div className="flex flex-col gap-3">
+                  <h3 className="text-sm font-semibold text-foreground">
+                    Live web sources
+                  </h3>
+                  <div className="flex flex-col gap-2">
+                    {active.webSources.map((src) => (
+                      <a
+                        key={src.url}
+                        href={src.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm font-medium text-brand transition-colors hover:bg-accent"
+                      >
+                        <span className="truncate">{src.title}</span>
+                        <ExternalLink className="size-3.5 shrink-0" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function Brief({
   s,
   update,
   checklist,
-  navigate,
-}: Props & { checklist: boolean; navigate: (tab: string) => void }) {
-  const open = questions(s).length;
-  const topics = checklist ? [] : beforeQuote(s);
+}: Props & { checklist: boolean }) {
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const listGroups = groups(s, checklist);
+  const allItems = listGroups.flatMap((g) => g.items);
+  const checkedCount = allItems.filter((item) =>
+    Boolean(checked[item.id]),
+  ).length;
+  const totalCount = allItems.length;
+  const checkedPct =
+    totalCount > 0 ? Math.round((checkedCount / totalCount) * 100) : 0;
+
   return (
-    <section className={"brief paper " + (checklist ? "checklist" : "")}>
-      {topics.length > 0 && (
-        <p className="before-quote">
-          <strong>Settle before quoting</strong> · {topics.join(" · ")}
-        </p>
+    <div className="flex flex-col gap-6">
+      {checklist && totalCount > 0 && (
+        <Card aria-live="polite">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-baseline gap-2">
+              <span className="text-sm font-semibold tabular-nums text-foreground">
+                {checkedCount} of {totalCount} deliverables checked
+              </span>
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                ({checkedPct}%)
+              </span>
+            </div>
+            <Progress value={checkedPct} className="w-full sm:max-w-xs" />
+          </CardContent>
+        </Card>
       )}
-      {!checklist && items(s).some((i) => status(s, i).approved) && (
-        <LaterRequest s={s} />
-      )}
-      {groups(s, checklist).map((g) => (
-        <div key={g.title}>
-          <h2>{g.title}</h2>
-          <div>
-            {!g.items.length && <p className="empty">Nothing yet</p>}
-            {g.items.map((item, n) =>
-              checklist ? (
-                <p className="check" key={item.id}>
-                  <span aria-hidden="true">□</span>
-                  <span>
-                    <strong>{item.topic}</strong>
-                    {(item.topic !== item.value || item.evidence) && (
-                      <> · {valueOf(item)}</>
-                    )}{" "}
-                    <span
-                      className={
-                        "stamp " +
-                        item.label +
-                        (status(s, item).pending ? " pending-confirmation" : "")
-                      }
-                    >
-                      {status(s, item).pending ? <PendingLabel /> : itemLabel(item)}
-                    </span>
-                    {item.manual && " · Added by you"}
-                    {item.evidence ? (
-                      evidenceLines(item).map((line) => (
-                        <small key={line}>{line}</small>
-                      ))
-                    ) : (
-                      <small>
-                        {origin(item, s.review.source === "fallback")}
-                        {item.label === "confirmed" &&
-                          " " +
-                            item.quotes
-                              .map((q) => "“" + q.text + "”")
-                              .join(", ")}
-                      </small>
-                    )}
-                  </span>
+
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {listGroups.map((g) => (
+          <Card key={g.title} className="overflow-hidden">
+            <CardHeader className="border-b border-border bg-muted/30 py-3.5">
+              <CardTitle className="text-base">{g.title}</CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {!g.items.length ? (
+                <p className="px-5 py-4 text-sm text-muted-foreground">
+                  Nothing yet
                 </p>
               ) : (
-                <Entry
-                  key={item.id}
-                  s={s}
-                  update={update}
-                  item={item}
-                  review={false}
-                  again={g.items[n - 1]?.topic === item.topic}
-                  selected={false}
-                  select={() => {}}
-                />
-              ),
-            )}
-          </div>
-        </div>
-      ))}
-      {!checklist && open > 0 && (
-        <div className="row next-step">
-          <b>
-            {open === 1
-              ? "1 question is ready for the client."
-              : open + " questions are ready for the client."}
-          </b>
-          <button className="primary" onClick={() => navigate("Questions")}>
-            See questions
-          </button>
-        </div>
-      )}
-    </section>
-  );
-}
-function Comparison({
-  s,
-  update,
-  options,
-  active,
-}: Props & { options: Item[]; active: string }) {
-  const [choice, setChoice] = useState<{ id: string; value: string }>();
-  const [expanded, setExpanded] = useState(false);
-  const showAll =
-    expanded ||
-    options.slice(3).some((i) => i.id === active || i.id === choice?.id);
-  return (
-    <section className="readings" aria-labelledby="comparison-title">
-      <div className="row">
-        <h2 id="comparison-title" tabIndex={-1}>
-          Floor vs Ceiling
-        </h2>
-        <small>{suggestionLabel(s.review.source)} only</small>
-      </div>
-      <p>Choose a reading to edit it as your decision.</p>
-      <div className="pair">
-        <h3>Lean</h3>
-        <h3>Ambitious</h3>
-        {options.map((item, n) => {
-          const readings = s.review.items.find(
-            (i) => i.id === item.id,
-          )!.readings!;
-          const words =
-            item.quotes
-              .filter((q) => q.text.length < 40)
-              .map((q) => "“" + q.text + "”")
-              .join(", ") || item.topic;
-          return (
-            <div
-              className={
-                "range" +
-                (n >= 3 && !showAll ? " secondary" : "") +
-                (active === item.id ? " current" : "")
-              }
-              id={"range-" + item.id}
-              role="group"
-              aria-label={item.topic}
-              key={item.id}
-            >
-              {(["floor", "ceiling"] as const).map((key) => {
-                const name = key === "floor" ? "Lean" : "Ambitious";
-                return (
-                  <button
-                    key={key}
-                    aria-label={
-                      "Use " +
-                      name +
-                      " for " +
-                      item.topic +
-                      ": " +
-                      readings[key]
-                    }
-                    disabled={!!choice}
-                    onClick={() => {
-                      const editor = document.querySelector<HTMLInputElement>(
-                        ".decisions form input",
-                      );
-                      if (editor) return editor.focus();
-                      setChoice({ id: item.id, value: readings[key] });
-                    }}
-                  >
-                    <b>{words}</b>
-                    {readings[key]}
-                  </button>
-                );
-              })}
-              {choice?.id === item.id && (
-                <Editor
-                  item={item}
-                  suggestion={choice.value}
-                  s={s}
-                  update={update}
-                  close={() => {
-                    setChoice(undefined);
-                    requestAnimationFrame(() =>
-                      (
-                        document
-                          .getElementById("range-" + item.id)
-                          ?.querySelector("button") ??
-                        document.getElementById("comparison-title")
-                      )?.focus(),
-                    );
-                  }}
-                />
+                <div className="divide-y divide-border">
+                  {g.items.map((item) =>
+                    checklist ? (
+                      <div
+                        key={item.id}
+                        className={cn(
+                          "flex items-start gap-3 px-4 py-3.5 transition-opacity sm:px-5",
+                          checked[item.id] && "opacity-60",
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          id={"chk-" + item.id}
+                          checked={Boolean(checked[item.id])}
+                          onChange={(e) =>
+                            setChecked({
+                              ...checked,
+                              [item.id]: e.target.checked,
+                            })
+                          }
+                          className="mt-1 size-4 shrink-0 cursor-pointer accent-brand"
+                        />
+                        <label
+                          htmlFor={"chk-" + item.id}
+                          className="min-w-0 flex-1 cursor-pointer"
+                        >
+                          <div
+                            className={cn(
+                              "text-sm font-semibold text-foreground",
+                              checked[item.id] && "line-through",
+                            )}
+                          >
+                            {item.topic}
+                            {(item.topic !== item.value || item.evidence) && (
+                              <span className="font-normal text-muted-foreground">
+                                {": " + valueOf(item)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                            <Badge
+                              variant={statusBadgeVariant(
+                                status(s, item).label,
+                                status(s, item).pending,
+                              )}
+                            >
+                              {itemLabel(item)}
+                              {status(s, item).pending ? ": needs your OK" : ""}
+                            </Badge>
+                            {origin(item, s.review.source === "fallback") && (
+                              <span>
+                                {origin(item, s.review.source === "fallback")}
+                              </span>
+                            )}
+                            {item.manual && (
+                              <Badge variant="outline">Added by you</Badge>
+                            )}
+                          </div>
+                        </label>
+                      </div>
+                    ) : (
+                      <Entry
+                        key={item.id}
+                        s={s}
+                        update={update}
+                        item={item}
+                        review={false}
+                        selected={false}
+                        select={() => {}}
+                      />
+                    ),
+                  )}
+                </div>
               )}
-            </div>
-          );
-        })}
-      </div>
-      {options.length > 3 && !showAll && (
-        <button className="more-readings" onClick={() => setExpanded(true)}>
-          Compare {options.length - 3} more
-        </button>
-      )}
-    </section>
+            </CardContent>
+          </Card>
+        ))}
+      </section>
+
+      {!checklist && <ContextLensPanel s={s} />}
+    </div>
   );
 }
-export function ReviewScreen({
-  s,
-  update,
-  navigate,
-}: Props & { navigate: (tab: string) => void }) {
+
+export function ReviewScreen({ s, update }: Props) {
   const [selected, setSelected] = useState("");
   const [adding, setAdding] = useState(false);
+  const [dayRate, setDayRate] = useState("");
   const message = useMemo(() => lines(s), [s]);
   const list = items(s);
-  const [comparison, setComparison] = useState("");
-  const ranked = s.questions.map((q) => q.itemId);
-  const priority = (item: Item) =>
-    ranked.includes(item.id) ? ranked.indexOf(item.id) : ranked.length;
-  const options = list
-    .filter(
-      (i) => !i.value && s.review.items.find((r) => r.id === i.id)?.readings,
-    )
-    .sort((a, b) => priority(a) - priority(b));
-
   const warning = list.find(openConflict);
   const pending = unchecked(s);
   const [scroll, setScroll] = useState(false);
-  const pin = useCallback((node: HTMLElement | null) => {
-    if (!node) return;
-    const observer = new ResizeObserver(() =>
-      node.style.setProperty("--height", node.offsetHeight + "px"),
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  const observeMessage = useCallback((node: HTMLDetailsElement | null) => {
-    if (!node) return;
-    const measure = () =>
-      setScroll(
-        node.open && node.scrollHeight > node.scrollTop + node.clientHeight + 2,
-      );
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    for (const child of node.children) observer.observe(child);
-    node.addEventListener("scroll", measure);
-    return () => {
-      observer.disconnect();
-      node.removeEventListener("scroll", measure);
-    };
-  }, []);
   const [sentence, setSentence] = useState("");
   const [word, setWord] = useState<number>();
   const [position, setPosition] = useState({ left: 0, top: 0 });
-  function continueReview(remaining: Item[]) {
-    const next = remaining[0];
-    setSelected(next?.id ?? "");
-    requestAnimationFrame(() => {
-      const target = next
-        ? document
-            .getElementById("entry-" + next.id)
-            ?.querySelector<HTMLButtonElement>(".approve")
-        : document.querySelector<HTMLButtonElement>(".next-step button");
-      target?.focus({ preventScroll: true });
-      target
-        ?.closest("article,.next-step")
-        ?.scrollIntoView({ block: "nearest" });
-      if (next && window.matchMedia("(min-width: 761px)").matches) {
-        const mark = document.querySelector<HTMLElement>(
-          ".message mark.active",
-        );
-        const panel = document.querySelector<HTMLElement>(".message");
-        if (mark && panel)
-          panel.scrollTop +=
-            mark.getBoundingClientRect().top -
-            panel.getBoundingClientRect().top -
-            panel.clientHeight / 2;
-      }
-    });
-  }
+
+  const openWithReadings = list
+    .filter((i) => i.label === "unclear" || i.label === "missing")
+    .map((i) => ({
+      item: i,
+      readings: s.review.items.find((r) => r.id === i.id)?.readings ?? null,
+      risk: estimateItemRisk(i),
+    }))
+    .filter((row) => row.readings);
+
+  const numericRate = Number(dayRate) > 0 ? Number(dayRate) : 0;
+  const totalSwing = {
+    min: openWithReadings.reduce((sum, r) => sum + r.risk.minDays, 0),
+    max: openWithReadings.reduce((sum, r) => sum + r.risk.maxDays, 0),
+  };
+
   function select(id: string, fromText: boolean) {
     setSelected(id);
     if (fromText)
@@ -629,357 +884,583 @@ export function ReviewScreen({
       requestAnimationFrame(() => {
         const panel = document.querySelector<HTMLDetailsElement>(".message");
         if (panel) panel.open = true;
-        const evidence = document.querySelector<HTMLElement>(
-          ".message mark.active [role=button]",
-        );
-        const target =
-          evidence ??
-          document.getElementById(
-            "source-" + list.find((i) => i.id === id)?.quotes[0]?.spanId,
-          );
-        target?.focus({ preventScroll: true });
-        target?.scrollIntoView({ block: "nearest" });
+        document
+          .querySelector<HTMLElement>(".message mark.active")
+          ?.scrollIntoView({ block: "nearest" });
       });
   }
-  return (
-    <>
-      <div className="review-guide">
-        <p>
-          {pending.length
-            ? "Only approved claims count as facts."
-            : "Open points stay out of the agreed work."}
-        </p>
-        <div className="counts">
-          {(["confirmed", "unclear", "missing"] as const).map((label) => {
-            const count = list.filter(
-              (item) => status(s, item).label === label,
-            ).length;
-            return (
-              <button
-                key={label}
-                disabled={!count}
-                onClick={() =>
-                  document
-                    .getElementById(
-                      label === "confirmed" && pending.length
-                        ? "pending-review"
-                        : "group-" + label,
-                    )
-                    ?.focus()
-                }
-              >
-                {label === "confirmed" && pending.length ? (
-                  <>
-                    {count - pending.length} of <span>{count} confirmed</span>
-                  </>
-                ) : (
-                  <span>
-                    {count} {label}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      <div className="split workspace">
-        <aside ref={pin}>
-          <details open className="message paper" ref={observeMessage}>
-            <summary>
-              Client message{" "}
-              {scroll && <span className="scroll-cue">Scroll for more</span>}
-            </summary>
-            <small>
-              Numbers show linked points. Dashed words may be vague.
-            </small>
-            {message
-              .filter((line) => line.parts.length)
-              .map(({ span, parts }, n) => (
-                <div
-                  key={n}
-                  className={
-                    span?.speaker === "builder"
-                      ? "sentence builder"
-                      : "sentence"
-                  }
-                >
-                  {span && (
-                    <b>
-                      {span.speaker === "client" ? (
-                        <button
-                          id={"source-" + span.id}
-                          aria-expanded={sentence === span.id}
-                          onClick={() =>
-                            setSentence(sentence === span.id ? "" : span.id)
-                          }
-                        >
-                          {span.id}
-                        </button>
-                      ) : (
-                        <>
-                          {span.id}
-                          <span>Builder</span>
-                        </>
-                      )}
-                    </b>
-                  )}
-                  {parts.map((part, k) => {
-                    const id = part.ids.find((id) =>
-                      list.some((i) => i.id === id),
-                    );
-                    if (!part.ids.length)
-                      return <span key={k}>{part.text}</span>;
-                    return (
-                      <mark
-                        key={k}
-                        className={
-                          (part.vague >= 0
-                            ? "dashed"
-                            : part.solid
-                              ? "solid"
-                              : "candidate") +
-                          (part.ids.includes(selected) && selected
-                            ? " active"
-                            : "")
-                        }
-                      >
-                        {part.vague >= 0 ? (
-                          <Word
-                            aria-expanded={word === part.vague}
-                            onClick={(e) => {
-                              if (id) setSelected(id);
-                              const bounds =
-                                e.currentTarget.getBoundingClientRect();
-                              setPosition({
-                                left: Math.max(
-                                  8,
-                                  Math.min(
-                                    bounds.left,
-                                    window.innerWidth - 155,
-                                  ),
-                                ),
-                                top: Math.min(
-                                  bounds.bottom,
-                                  window.innerHeight - 70,
-                                ),
-                              });
-                              setWord(part.vague);
-                              const popup =
-                                document.getElementById("word-menu");
-                              popup?.showPopover();
-                              popup?.querySelector("button")?.focus();
-                            }}
-                          >
-                            {part.text}
-                          </Word>
-                        ) : id ? (
-                          <Word onClick={() => select(id, true)}>
-                            {part.text}
-                          </Word>
-                        ) : (
-                          part.text
-                        )}
-                      </mark>
-                    );
-                  })}
-                  {span && sentence === span.id && (
-                    <div className="sentence-action">
-                      {list
-                        .filter((i) =>
-                          i.quotes.some((q) => q.spanId === span.id),
-                        )
-                        .map((i) => (
-                          <button key={i.id} onClick={() => select(i.id, true)}>
-                            {i.topic} →
-                          </button>
-                        ))}
-                      <button
-                        onClick={() => {
-                          const next = addSentence(
-                            s,
-                            span.id,
-                            crypto.randomUUID(),
-                          );
-                          if (next) update(next, "Sentence added");
-                          setSentence("");
-                        }}
-                        disabled={list.some(
-                          (i) => i.manual && i.quotes[0].spanId === span.id,
-                        )}
-                      >
-                        Add as confirmed
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
 
-            <div
-              popover="auto"
-              id="word-menu"
-              style={position}
-              onToggle={(e) => {
-                if (e.newState === "closed") setWord(undefined);
-              }}
-            >
-              <button
-                onClick={() => {
-                  if (word === undefined) return;
-                  document.getElementById("word-menu")?.hidePopover();
-                  update(dismiss(s, word), "Word dismissed");
-                  document
-                    .querySelector<HTMLElement>(".message summary")
-                    ?.focus();
-                }}
-              >
-                Not vague
-              </button>
-            </div>
-          </details>
-          {options.length > 0 && (
-            <Comparison
-              s={s}
-              update={update}
-              options={options}
-              active={comparison}
-            />
-          )}
-        </aside>
-        <section className="decisions">
-          {warning && (
-            <section className="conflict" aria-labelledby="conflict-title">
-              <h2 id="conflict-title">These may clash</h2>
-              {evidenceLines(warning).map((line, n) => (
-                <blockquote key={n}>{line}</blockquote>
-              ))}
-              <p>
-                Agree what comes first. This is our warning, not something the
-                client said.
-              </p>
-            </section>
-          )}
-          {pending.some((i) => status(s, i).check) && (
-            <p className="open">
-              Some claims lack a clear support check. Review each one
-              separately.
-            </p>
-          )}
-          {!pending.length && (
-            <div className="row next-step">
-              <b>
-                {questions(s).length
-                  ? "Ready to ask the client?"
-                  : "Ready to check the brief?"}
-              </b>
-              <button
-                className="primary"
-                onClick={() =>
-                  navigate(questions(s).length ? "Questions" : "Brief")
-                }
-              >
-                {questions(s).length ? "See questions" : "Open brief"}
-              </button>
-            </div>
-          )}
+  return (
+    <div className="flex flex-col gap-5">
+      <Card>
+        <CardContent className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="counts flex flex-wrap items-center gap-2">
+            {(["confirmed", "unclear", "missing"] as const).map((label) => {
+              const count = list.filter(
+                (item) => status(s, item).label === label,
+              ).length;
+              return (
+                <Button
+                  key={label}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={!count}
+                  onClick={() =>
+                    document.getElementById("group-" + label)?.focus()
+                  }
+                  className={cn(
+                    "font-semibold tabular-nums",
+                    label === "confirmed" && "text-emerald-700",
+                    label === "unclear" && "text-red-700",
+                    label === "missing" && "text-muted-foreground",
+                  )}
+                >
+                  {count} {label}
+                </Button>
+              );
+            })}
+          </div>
+
           {pending.length > 0 && (
-            <div className="row pending" id="pending-review" tabIndex={-1}>
-              <b>Needs your OK · {pending.length}</b>
-              <button
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-xs font-semibold tabular-nums text-emerald-700">
+                Needs your OK ({pending.length})
+              </span>
+              <Button
+                type="button"
+                variant="brand"
+                size="sm"
                 disabled={pending.every((i) => !status(s, i).bulk)}
                 onClick={() => {
                   update(approveAll(s), "Checked items approved");
-                  continueReview(pending.filter((i) => !status(s, i).bulk));
+                  document.querySelector<HTMLElement>(".topic")?.focus();
                 }}
               >
+                <CheckCheck data-icon="inline-start" />
                 Approve all
-              </button>
+              </Button>
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      <div className="split grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <div className="lg:sticky lg:top-20 lg:col-span-5">
+          <Card className="overflow-hidden">
+            <details
+              open
+              className="message max-h-[75vh] overflow-y-auto p-4 sm:p-5"
+              ref={(node) => {
+                if (node) setScroll(node.scrollHeight > node.clientHeight + 2);
+              }}
+              onScroll={(e) => {
+                const node = e.currentTarget;
+                setScroll(
+                  node.scrollHeight > node.scrollTop + node.clientHeight + 2,
+                );
+              }}
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-foreground">
+                <span>Client message</span>
+                {scroll && <Badge variant="secondary">Scroll for more</Badge>}
+              </summary>
+
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                Select a sentence number to add its exact words. Dashed words
+                are vague.
+              </p>
+
+              <div className="mt-3 divide-y divide-border border-t border-border">
+                {message
+                  .filter((line) => line.parts.length)
+                  .map(({ span, parts }, n) => (
+                    <div
+                      key={n}
+                      className={cn(
+                        "grid grid-cols-[44px_minmax(0,1fr)] gap-2 py-3 text-sm leading-relaxed",
+                        span?.speaker === "builder"
+                          ? "text-muted-foreground/70"
+                          : "text-foreground",
+                      )}
+                    >
+                      <div className="pt-0.5">
+                        {span && (
+                          <b>
+                            {span.speaker === "client" ? (
+                              <button
+                                type="button"
+                                aria-pressed={sentence === span.id}
+                                onClick={() =>
+                                  setSentence(
+                                    sentence === span.id ? "" : span.id,
+                                  )
+                                }
+                                className={cn(
+                                  "rounded-[4px] border px-1.5 py-0.5 font-mono text-xs font-semibold transition-colors",
+                                  sentence === span.id
+                                    ? "border-brand bg-brand text-white"
+                                    : "border-transparent bg-muted text-brand hover:border-brand/40",
+                                )}
+                              >
+                                {span.id}
+                              </button>
+                            ) : (
+                              <div className="flex flex-col font-mono text-[11px] font-medium text-muted-foreground">
+                                <span>{span.id}</span>
+                                <span className="font-sans text-[10px]">
+                                  Builder
+                                </span>
+                              </div>
+                            )}
+                          </b>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 whitespace-pre-wrap break-words">
+                        {parts.map((part, k) => {
+                          const id = part.ids.find((itemId) =>
+                            list.some((i) => i.id === itemId),
+                          );
+                          if (!part.ids.length || !part.text.trim()) {
+                            return <span key={k}>{part.text}</span>;
+                          }
+                          const isActive =
+                            part.ids.includes(selected) && Boolean(selected);
+                          return (
+                            <mark
+                              key={k}
+                              className={cn(
+                                part.solid && part.vague < 0
+                                  ? "proof-mark"
+                                  : "proof-mark-dashed",
+                                isActive && "active proof-mark-active",
+                              )}
+                            >
+                              {part.vague >= 0 ? (
+                                <Word
+                                  aria-expanded={word === part.vague}
+                                  onClick={(e) => {
+                                    if (id) setSelected(id);
+                                    const bounds =
+                                      e.currentTarget.getBoundingClientRect();
+                                    setPosition({
+                                      left: Math.max(
+                                        8,
+                                        Math.min(
+                                          bounds.left,
+                                          window.innerWidth - 155,
+                                        ),
+                                      ),
+                                      top: Math.min(
+                                        bounds.bottom + 4,
+                                        window.innerHeight - 70,
+                                      ),
+                                    });
+                                    setWord(part.vague);
+                                    const popup =
+                                      document.getElementById("word-menu");
+                                    popup?.showPopover();
+                                    popup?.querySelector("button")?.focus();
+                                  }}
+                                >
+                                  {part.text}
+                                </Word>
+                              ) : id ? (
+                                <Word onClick={() => select(id, true)}>
+                                  {part.text}
+                                </Word>
+                              ) : (
+                                part.text
+                              )}
+                            </mark>
+                          );
+                        })}
+
+                        {span && sentence === span.id && (
+                          <div className="mt-2">
+                            <Button
+                              type="button"
+                              variant="brand"
+                              size="xs"
+                              onClick={() => {
+                                const next = addSentence(
+                                  s,
+                                  span.id,
+                                  crypto.randomUUID(),
+                                );
+                                if (next) update(next, "Sentence added");
+                                setSentence("");
+                              }}
+                              disabled={list.some(
+                                (i) =>
+                                  i.manual && i.quotes[0].spanId === span.id,
+                              )}
+                            >
+                              Add as confirmed
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+
+              <div
+                popover="auto"
+                id="word-menu"
+                style={{ left: position.left, top: position.top }}
+                className="rounded-md border border-border bg-popover p-1.5 shadow-md"
+                onToggle={(e) => {
+                  if (e.newState === "closed") setWord(undefined);
+                }}
+              >
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    if (word === undefined) return;
+                    document.getElementById("word-menu")?.hidePopover();
+                    update(dismiss(s, word), "Word dismissed");
+                    document
+                      .querySelector<HTMLElement>(".message summary")
+                      ?.focus();
+                  }}
+                >
+                  Not vague
+                </Button>
+              </div>
+            </details>
+          </Card>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-5 lg:col-span-7">
+          {warning && (
+            <Card
+              className="conflict border-red-200 bg-red-50/60"
+              aria-labelledby="conflict-title"
+            >
+              <CardHeader className="pb-3">
+                <CardTitle
+                  id="conflict-title"
+                  className="flex items-center gap-2 text-base text-red-700"
+                >
+                  <AlertTriangle className="size-4" />
+                  These may clash
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3 pt-0">
+                {(() => {
+                  const clashLines = evidenceLines(warning);
+                  if (clashLines.length >= 2) {
+                    return (
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {clashLines.map((line, n) => (
+                          <div
+                            key={n}
+                            className="rounded-md border border-red-200 bg-card p-3 text-sm text-foreground"
+                          >
+                            <div className="mb-1 text-[11px] font-semibold text-red-700">
+                              {n === 0
+                                ? "Requested scope"
+                                : n === 1
+                                  ? "Colliding constraint"
+                                  : `Quote ${n + 1}`}
+                            </div>
+                            <div className="leading-relaxed">{line}</div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  }
+                  return clashLines.map((line, n) => (
+                    <blockquote
+                      key={n}
+                      className="rounded-r-md border-l-2 border-red-500 bg-card px-3 py-2 text-sm text-foreground"
+                    >
+                      {line}
+                    </blockquote>
+                  ));
+                })()}
+                <p className="text-xs text-muted-foreground">
+                  Agree what comes first. This is our warning, not something the
+                  client said.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
+          {pending.length > 0 && pending.every((i) => !status(s, i).bulk) && (
+            <p className="text-xs font-medium text-amber-700">
+              Some claims lack a full second-stage check. Review each quote
+              individually before approving.
+            </p>
+          )}
+
           {(["confirmed", "unclear", "missing", "decision"] as const).map(
             (label) => {
               const group = list.filter((i) => status(s, i).label === label);
-              return group.length ? (
-                <div key={label}>
-                  <h2
-                    id={"group-" + label}
-                    tabIndex={-1}
-                    className={
-                      label === "unclear" || label === "missing" ? "open" : ""
-                    }
-                  >
-                    {label === "confirmed" && pending.length
-                      ? "Check against the message"
-                      : labels[label]}
-                  </h2>
-                  {group.map((item) => (
-                    <Entry
-                      key={item.id}
-                      item={item}
-                      s={s}
-                      update={update}
-                      review
-                      afterApproval={() =>
-                        continueReview(pending.filter((i) => i.id !== item.id))
-                      }
-                      selected={selected === item.id}
-                      select={() => select(item.id, false)}
-                      compare={
-                        options.includes(item)
-                          ? () => {
-                              const panel =
-                                document.querySelector(".readings form");
-                              if (panel) {
-                                panel.querySelector("input")?.focus();
-                                return;
-                              }
-                              setComparison(item.id);
-                              requestAnimationFrame(() => {
-                                const heading = document.getElementById(
-                                  "range-" + item.id,
-                                );
-                                heading
-                                  ?.querySelector("button")
-                                  ?.focus({ preventScroll: true });
-                                heading?.scrollIntoView({ block: "nearest" });
-                              });
-                            }
-                          : undefined
-                      }
-                    />
-                  ))}
-                </div>
-              ) : null;
+              if (!group.length) return null;
+              const isOpen = label === "unclear" || label === "missing";
+              return (
+                <Card key={label} className="overflow-hidden">
+                  <CardHeader className="border-b border-border bg-muted/30 py-3">
+                    <CardTitle
+                      id={"group-" + label}
+                      tabIndex={-1}
+                      className={cn(
+                        "text-base outline-none",
+                        isOpen ? "text-red-700" : "text-foreground",
+                      )}
+                    >
+                      {labels[label]} ({group.length})
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="divide-y divide-border p-0">
+                    {group.map((item) => (
+                      <Entry
+                        key={item.id}
+                        item={item}
+                        s={s}
+                        update={update}
+                        review
+                        selected={selected === item.id}
+                        select={() => select(item.id, false)}
+                      />
+                    ))}
+                  </CardContent>
+                </Card>
+              );
             },
           )}
+
           {adding ? (
-            <Editor
-              s={s}
-              update={update}
-              item={{
-                id: crypto.randomUUID(),
-                label: "missing",
-                topic: "",
-                value: "",
-                section: "project",
-                approved: false,
-                quotes: [],
-              }}
-              close={() => {
-                setAdding(false);
-                requestAnimationFrame(() =>
-                  document
-                    .querySelector<HTMLButtonElement>(".add-item")
-                    ?.focus(),
-                );
-              }}
-            />
+            <Card>
+              <CardContent className="p-4">
+                <Editor
+                  s={s}
+                  update={update}
+                  item={{
+                    id: crypto.randomUUID(),
+                    label: "missing",
+                    topic: "",
+                    value: "",
+                    section: "project",
+                    approved: false,
+                    quotes: [],
+                  }}
+                  close={() => {
+                    setAdding(false);
+                    requestAnimationFrame(() =>
+                      document
+                        .querySelector<HTMLButtonElement>(".add-item")
+                        ?.focus(),
+                    );
+                  }}
+                />
+              </CardContent>
+            </Card>
           ) : (
-            <button className="add-item" onClick={() => setAdding(true)}>
-              Add item
-            </button>
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="add-item"
+                onClick={() => setAdding(true)}
+              >
+                <Plus data-icon="inline-start" />
+                Add item
+              </Button>
+            </div>
           )}
-        </section>
+
+          {openWithReadings.length > 0 && (
+            <Card aria-labelledby="gap-heading">
+              <CardHeader className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <CardTitle id="gap-heading" className="text-base">
+                    Expectation Gaps (Lean vs Ambitious)
+                  </CardTitle>
+                  <CardDescription className="mt-1">
+                    {suggestionLabel(s.review.source)}: private to you, never
+                    copied into client messages.
+                  </CardDescription>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Label
+                    htmlFor="private-day-rate"
+                    className="shrink-0 text-xs text-muted-foreground"
+                  >
+                    Private day rate (₹)
+                  </Label>
+                  <Input
+                    id="private-day-rate"
+                    type="number"
+                    min="0"
+                    step="500"
+                    placeholder="Optional"
+                    value={dayRate}
+                    onChange={(e) => setDayRate(e.target.value)}
+                    aria-label="Private day rate in rupees"
+                    className="h-8 w-28 font-mono text-xs tabular-nums"
+                  />
+                </div>
+              </CardHeader>
+
+              <CardContent className="flex flex-col gap-4 pt-4">
+                <p className="text-sm tabular-nums text-muted-foreground">
+                  Unresolved effort swing:{" "}
+                  <strong className="text-foreground">
+                    {totalSwing.min} to {totalSwing.max} days
+                  </strong>
+                  {numericRate > 0 && (
+                    <>
+                      {" "}
+                      (private rework exposure:{" "}
+                      <strong className="text-red-700">
+                        ₹
+                        {Math.round(
+                          totalSwing.min * numericRate,
+                        ).toLocaleString("en-IN")}{" "}
+                        to ₹
+                        {Math.round(
+                          totalSwing.max * numericRate,
+                        ).toLocaleString("en-IN")}
+                      </strong>
+                      )
+                    </>
+                  )}
+                </p>
+
+                {/* Desktop Table */}
+                <div className="hidden md:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-[22%]">Open point</TableHead>
+                        <TableHead>Lean (Floor)</TableHead>
+                        <TableHead>Ambitious (Ceiling)</TableHead>
+                        <TableHead className="w-[120px]">Swing</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {openWithReadings.map(({ item, readings, risk }) => {
+                        const maxReference = Math.max(
+                          6,
+                          ...openWithReadings.map((r) => r.risk.maxDays),
+                        );
+                        const pct = Math.min(
+                          100,
+                          Math.max(
+                            14,
+                            Math.round((risk.maxDays / maxReference) * 100),
+                          ),
+                        );
+                        return (
+                          <TableRow key={item.id}>
+                            <TableCell className="align-top font-semibold text-foreground whitespace-normal">
+                              {item.topic}
+                            </TableCell>
+                            <TableCell className="align-top text-xs leading-relaxed text-muted-foreground whitespace-normal">
+                              {readings!.floor}
+                            </TableCell>
+                            <TableCell className="align-top text-xs leading-relaxed text-muted-foreground whitespace-normal">
+                              {readings!.ceiling}
+                            </TableCell>
+                            <TableCell className="align-top tabular-nums">
+                              <div className="flex flex-col gap-1.5">
+                                <span className="font-mono text-xs font-medium text-foreground">
+                                  {risk.minDays} to {risk.maxDays}d
+                                </span>
+                                <div className="h-1.5 w-full overflow-hidden rounded-[2px] bg-muted">
+                                  <div
+                                    className={cn(
+                                      "h-full",
+                                      risk.maxDays >= 4
+                                        ? "bg-red-600"
+                                        : "bg-brand",
+                                    )}
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                {/* Mobile Stacked Cards (Zero cramped tables on 375px) */}
+                <div className="flex flex-col gap-3 md:hidden">
+                  {openWithReadings.map(({ item, readings, risk }) => {
+                    const maxReference = Math.max(
+                      6,
+                      ...openWithReadings.map((r) => r.risk.maxDays),
+                    );
+                    const pct = Math.min(
+                      100,
+                      Math.max(
+                        14,
+                        Math.round((risk.maxDays / maxReference) * 100),
+                      ),
+                    );
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-col gap-2.5 rounded-lg border border-border bg-muted/30 p-3.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-foreground">
+                            {item.topic}
+                          </span>
+                          <Badge
+                            variant={risk.maxDays >= 4 ? "warning" : "signal"}
+                            className="font-mono tabular-nums"
+                          >
+                            {risk.minDays} to {risk.maxDays}d
+                          </Badge>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-[2px] bg-muted">
+                          <div
+                            className={cn(
+                              "h-full",
+                              risk.maxDays >= 4 ? "bg-red-600" : "bg-brand",
+                            )}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <div className="grid grid-cols-1 gap-2 text-xs">
+                          <div>
+                            <span className="font-semibold text-foreground">
+                              Lean:{" "}
+                            </span>
+                            <span className="text-muted-foreground">
+                              {readings!.floor}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="font-semibold text-foreground">
+                              Ambitious:{" "}
+                            </span>
+                            <span className="text-muted-foreground">
+                              {readings!.ceiling}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
       </div>
-    </>
+    </div>
   );
 }

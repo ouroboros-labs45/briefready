@@ -28,7 +28,7 @@ const outputs = (text: string) =>
 
 // Match a count to the object of the work, never just to a number in the
 // sentence. For product photography the objects can be arbitrary nouns.
-export function counts(text: string) {
+function counts(text: string) {
   const result = new Set<string>();
   for (const match of text.matchAll(
     /(?<![\p{L}\p{M}\p{N}])([\p{L}\p{M}\p{N}]+)[ -]+(?:insta(?:gram)? |social media |product |short |new |custom )?([\p{L}\p{M}]+)/giu,
@@ -36,86 +36,26 @@ export function counts(text: string) {
     const [, number, noun] = match;
     if (
       inputs.test(noun) ||
-      /^(?:actors?|cast|models?|sides?|sided|walls?|floors?|anniversar(?:y|ies))$/i.test(
+      /^(?:actors?|cast|models?|sides?|walls?|floors?|anniversar(?:y|ies))$/i.test(
         noun,
       ) ||
       !quantities(number).size
     )
       continue;
     const before = text.slice(0, match.index);
-    if (/\b(?:for|from|with|by|of|at|in|on)\s*$/i.test(before)) continue;
+    if (
+      /\b(?:from|with|by|of|at|in|on)\s*$/i.test(before) ||
+      (/\bfor\s*$/i.test(before) && !outputs(noun).length)
+    )
+      continue;
     if (outputs(noun).length || action.test(text) || requesting.test(text))
       result.add([...quantities(number)][0] + " " + unit(noun));
   }
   return result;
 }
 
-// Only a closed list of individually named design pieces settles quantity.
-// "A poster for 15 people" and "a logo and some flyers" stay open.
-export function designPair(sentence: string) {
-  if (
-    negative.test(sentence) ||
-    proposal(sentence) ||
-    /\b(?:or|maybe|perhaps|also|more|other|send|supply|provide|have)\b/i.test(
-      sentence,
-    )
-  )
-    return;
-  const match = sentence.match(
-    /\b(?:a|one) (logo|poster|flyer|banner|brochure|reel|video)\s+(?:and|&)\s+(?:a|one) (?:(?:two|double|single)[ -]sided )?(logo|poster|flyer|banner|brochure|reel|video)\b(?=\s*(?:[.!]|$|for\b|by\b))/i,
-  );
-  if (
-    match &&
-    outputs(sentence).filter((word) => word !== "design").length === 2
-  )
-    return match[0];
-}
-
-// "How many pieces?" makes no sense for an app or an online shop.
-export function oneProduct(items: BriefItem[]) {
-  const made = items.filter(
-    (i) =>
-      i.label === "confirmed" &&
-      i.claim &&
-      !negative.test(i.claim) &&
-      (i.section === "features" || i.section === "project"),
-  );
-  return (
-    made.some((i) =>
-      /\b(?:needs?|wants?|build|built|create|develop(?:ed)?|requests?|make|made|is|an?)\b[^.]{0,40}\b(?:app|application|marketplace|platform|portal|dashboard|crm|erp|software|online (?:store|shop)|website|game)\b(?!\s+(?:launch|icon|logo|store|posters?|banners?|flyers?|posts?|videos?|screenshots?|articles?))/i.test(
-        i.claim!,
-      ),
-    ) &&
-    !made.some((i) =>
-      outputs(i.claim!).some(
-        (w) => !/^(?:shop|store|website|site|design)$/.test(w),
-      ),
-    )
-  );
-}
-
-export function listedSize(items: BriefItem[], text: string, spans: Span[]) {
-  return spans.some((span) => {
-    if (span.speaker !== "client") return false;
-    const pair = designPair(text.slice(span.start, span.end));
-    return (
-      pair &&
-      outputs(pair).every((word) =>
-        items.some(
-          (i) =>
-            i.label === "confirmed" &&
-            i.claim &&
-            !negative.test(i.claim) &&
-            (i.section === "features" || i.section === "project") &&
-            outputs(i.claim).includes(word) &&
-            i.quotes.some(
-              (q) => q.spanId === span.id && outputs(q.text).includes(word),
-            ),
-        ),
-      )
-    );
-  });
-}
+const explicitMoney =
+  /(?:₹|\brs\.?|\binr\b|\busd\b|\$)\s*\d|\b\d[\d,.]*\s*(?:rupees?|lakhs?|crores?|hazaa?r|k)\b|(?:रुपये|रुपए|लाख|हज़ार|हजार)/iu;
 
 export function covers(item: BriefItem, decision: string) {
   if (
@@ -128,6 +68,12 @@ export function covers(item: BriefItem, decision: string) {
   )
     return false;
   const claim = item.claim;
+  if (
+    decision === "budget" &&
+    explicitMoney.test(claim) &&
+    item.quotes.some(({ text }) => explicitMoney.test(text))
+  )
+    return true;
   return item.quotes.some(({ text }) => {
     if (
       negative.test(text) ||

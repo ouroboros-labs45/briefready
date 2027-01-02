@@ -147,7 +147,6 @@ try {
         .getByText(
           model ? /^Google’s Gemini reads/ : /^No AI service is set up/,
         )
-        .first()
         .waitFor();
       assert.equal(await page.getByText(/Adaption/).count(), 0);
       await page.locator("textarea").fill(message);
@@ -175,8 +174,6 @@ try {
       await page
         .getByRole("button", { name: "Questions", exact: true })
         .click();
-      // The preview is closed by default; open it to read what the client gets.
-      await page.getByText("See what the client gets").click();
       await page
         .getByText("Something else / not sure", { exact: false })
         .first()

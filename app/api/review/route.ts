@@ -1,39 +1,23 @@
-import { createHash } from "node:crypto";
-import { isIP } from "node:net";
 import { ReviewRequest } from "../../../lib/contract";
 import { review } from "../../../lib/server/review";
 import { split } from "../../../lib/split";
 
-export const maxDuration = 45;
+export const maxDuration = 60;
 
 // Best effort per process. Proxies can share addresses or supply spoofable headers.
 const limits = new Map<string, { until: number; count: number }>();
 function allowed(request: Request) {
-  // One trusted ingress must append or replace X-Forwarded-For. Ignore
-  // any prefix supplied by the caller. Without an ingress use a shared bucket.
-  const chain = request.headers.get("x-forwarded-for") ?? "";
-  const last = chain.slice(chain.lastIndexOf(",") + 1).trim();
-  const ip = isIP(last) ? last.toLowerCase() : "unknown";
+  const ip =
+    request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
   const now = Date.now();
-  // Fixed windows expire in insertion order. Bound memory even if a
-  // deployment allows callers to supply arbitrary forwarding headers.
-  for (const [key, entry] of limits) {
-    if (entry.until > now) break;
-    limits.delete(key);
-  }
-  if (!limits.has(ip) && limits.size >= 4096) return false;
+  for (const [key, entry] of limits) if (entry.until <= now) limits.delete(key);
   const entry = limits.get(ip) ?? { until: now + 60000, count: 0 };
   limits.set(ip, entry);
   return ++entry.count <= 15;
 }
-// Join simultaneous submissions only. A completed review never stays in the map.
-const inFlight = new Map<string, ReturnType<typeof review>>();
-const noStore = { "Cache-Control": "no-store" };
 const error = (error: string, status: number) =>
-  Response.json({ error }, { status, headers: noStore });
+  Response.json({ error }, { status });
 export async function POST(request: Request) {
-  if (request.headers.get("sec-fetch-site") === "cross-site")
-    return error("Open BriefReady to review a message.", 403);
   if (!allowed(request))
     return error("Too many requests. Try again in a minute.", 429);
   const max = 128 * 1024;
@@ -66,20 +50,7 @@ export async function POST(request: Request) {
   const { text, client } = parsed.data;
   if (client && !split(text).names.includes(client))
     return error("Choose a client from this conversation.", 400);
-  const key = createHash("sha256")
-    .update(JSON.stringify([text, client]))
-    .digest("hex");
-  let task = inFlight.get(key);
-  if (!task) {
-    if (inFlight.size >= 16)
-      return error("The service is busy. Try again shortly.", 503);
-    task = review(text, undefined, client).finally(() => inFlight.delete(key));
-    inFlight.set(key, task);
-  }
-  try {
-    return Response.json(await task, { headers: noStore });
-  } catch {
-    // Framework error logs can include thrown data, including validation inputs.
-    return error("The review failed. Please try again.", 500);
-  }
+  return Response.json(await review(text, undefined, client), {
+    headers: { "Cache-Control": "no-store" },
+  });
 }

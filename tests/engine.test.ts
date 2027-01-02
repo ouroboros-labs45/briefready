@@ -308,7 +308,7 @@ it("switches on 503 and rejects unsafe question drafts", async () => {
     );
   const result = await review(text);
   expect(fetch.mock.calls[1][0]).toContain("gemini-3.6-flash");
-  expect(result.questions[0].text).toBe("What should this website do for you first?");
+  expect(result.questions[0].text).toBe("What should visitors do first?");
 });
 it("keeps random outputs inside the contract and client evidence", async () => {
   let seed = 41;
@@ -609,20 +609,6 @@ it("shares one deadline across switches and stops on an expired signal", async (
     timeout.mockRestore();
   }
 });
-it("gives a silent model 5 seconds when a backup follows, and the last one 10", async () => {
-  const timeout = vi.spyOn(AbortSignal, "timeout");
-  const fetch = fake(data).mockReset().mockResolvedValue(new Response(null, { status: 503 }));
-  try {
-    await review(text);
-    const limits = timeout.mock.calls.map(([ms]) => ms);
-    expect(limits).toContain(20000);
-    expect(limits.filter((ms) => ms === 5000).length).toBeGreaterThan(0);
-    expect(limits.filter((ms) => ms === 10000).length).toBeGreaterThan(0);
-    expect(fetch.mock.calls.length).toBeGreaterThan(1);
-  } finally {
-    timeout.mockRestore();
-  }
-});
 it("keeps a single open decision when all other baseline decisions are answered", async () => {
   const facts = ["goal", "pages", "features", "content", "deadline"].map(
     (decision, index) => ({
@@ -673,66 +659,6 @@ it("rejects page count changes in style questions and readings", async () => {
     result.questions.find((q) => q.itemId === "style")?.options[0].text,
   ).toBe("Clean and minimal");
 });
-it.each([
-  ["No visual style mentioned", "Client may have a brand guide", false],
-  ["Client wants a modern style", "Custom illustrations", false],
-  ["Simple layout for 60k", "Full branding for 100k", false],
-  ["Client provides the artwork", "Designer draws custom artwork", true],
-  ["No animation", "Animated transitions", true],
-])("offers only options as readings: %s", async (floor, ceiling, kept) => {
-  fake(
-    {
-      ...data,
-      website: false,
-      relevant: ["style"],
-      facts: [],
-      unclear: [{ ...fact, spanId: "S1", quote: "modern", decision: "style" }],
-    },
-    { ...second, readings: [{ id: "style", floor, ceiling }] },
-  );
-  const result = await review("A modern flyer.");
-  expect(result.items.find((i) => i.id === "style")?.readings).toEqual(
-    kept ? { floor, ceiling } : null,
-  );
-});
-it.each([
-  ["goal", "Gallery showcase only", "Gallery, booking and a shop", false],
-  ["goal", "Booking page only", "Booking, gallery and a shop", true],
-  ["budget", "Fixed package", "Tiered packages", false],
-])(
-  "never offers less than what is confirmed: %s %s",
-  async (id, floor, ceiling, kept) => {
-    const spanId = "S1";
-    fake(
-      {
-        ...data,
-        relevant: ["goal", "budget"],
-        facts: [
-          {
-            section: "features",
-            topic: "Features",
-            decision: "features",
-            spanId,
-            quote: "a booking page",
-            claim: "The client needs a booking page",
-          },
-        ],
-      },
-      {
-        ...second,
-        checks: [{ id: "features", support: "supported" }],
-        readings: [{ id, floor, ceiling }],
-      },
-    );
-    const result = await review("We need a website with a booking page.");
-    expect(result.items.find((i) => i.id === "features")?.label).toBe(
-      "confirmed",
-    );
-    expect(result.items.find((i) => i.id === id)?.readings).toEqual(
-      kept ? { floor, ceiling } : null,
-    );
-  },
-);
 it("rejects shortened URLs, invented currencies and mismatched numbers", () => {
   for (const [quote, claim] of [
     ["https://example.org/shop", "https://example.org"],

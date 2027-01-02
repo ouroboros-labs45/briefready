@@ -1,7 +1,7 @@
 import type { Review, Quote } from "../contract";
 import { quantities, translated } from "./details";
 import { negative } from "./qualifiers";
-import { isDisputed, type Decisions } from "./rank";
+import type { Decisions } from "./rank";
 import { fixedDate } from "./dates";
 
 const uncertain =
@@ -19,25 +19,9 @@ const modelledHindi = new RegExp(
   `(?<![\\p{L}\\p{N}])${product}\\s+(?:jais[aei]|जैस[ाेी])\\s+(?:ek\\s+|एक\\s+)?(app(?:lication)?|marketplace|platform|ऐप)(?![\\p{L}\\p{M}])`,
   "gu",
 );
-// "A Swiggy-like app" and "a Swiggy-style app" mean the same.
-const modelledShort = new RegExp(
-  `(?<![\\p{L}\\p{N}])${product}[- ](?:like|style|type)\\s+(?:mobile\\s+)?(app(?:lication)?|marketplace|platform)(?![\\p{L}\\p{M}])`,
-  "gu",
-);
 /** Put the requested kind of product in place of the comparison. */
 const plain = (text: string) =>
-  text
-    .replace(modelled, "mobile $1")
-    .replace(modelledHindi, "mobile $1")
-    .replace(modelledShort, "mobile $1");
-
-// "We run a delivery app" says what they have, not what they need.
-const thingName =
-  "(?:app(?:lication)?|marketplace|store|shop|platform|portal|dashboard|software|system|game)s?";
-const owned = new RegExp(
-  `\\b(?:run|runs|have|has|own|owns|built|made|operate|operates|launched|manage|manages)\\s+(?:(?!(?:to|need|needs|want|wants|and|idea|plan)\\b)[\\p{L}\\p{N}-]+\\s+){0,4}?${thingName}\\b|\\b${thingName}\\s+(?:hai|is live|is running|chal rah[ai])\\b`,
-  "iu",
-);
+  text.replace(modelled, "mobile $1").replace(modelledHindi, "mobile $1");
 
 // Big work, and what the client's sentence must also say for it to be big.
 // An online store or a dashboard alone can be small.
@@ -148,8 +132,10 @@ function smallBudget(text: string, sentence: string) {
     /(?:₹\s*|\b(?:rs\.?|inr|rupees?)\s*)?(?:[\p{N}]+(?:,\d{2,3})*(?:\.\d+)?|[\p{L}\p{M}]+(?=\s+(?:haza{1,2}r|thousand|lakhs?|हजार|हज़ार|लाख)))(?:\s*(?:k\b|haza{1,2}r\b|thousand\b|lakhs?\b|हजार|हज़ार|लाख))?(?:\s*(?:rupees?\b|rs\b|inr\b|रुपये))?/iu,
   );
   if (!amount) return;
-  const values = quantities(sentence);
-  const value = Number([...quantities(amount[0])][0]);
+  const values = quantities(sentence.replace(/(\d)\s*k\b/gi, "$1 thousand"));
+  const value = Number(
+    [...quantities(amount[0].replace(/(\d)\s*k\b/gi, "$1 thousand"))][0],
+  );
   if (
     values.size === 1 &&
     values.has(String(value)) &&
@@ -176,15 +162,13 @@ export function conflict(review: Review, keys: Decisions) {
       ["exclusions", "deadline", "budget"].includes(keys.get(item.id) ?? "") ||
       negative.test(claim) ||
       uncertain.test(claim) ||
-      otherWork.test(claim) ||
-      owned.test(claim)
+      otherWork.test(claim)
     )
       continue;
     work = item.quotes.find(
       (q) =>
         clear(q) &&
         !otherWork.test(sentences.get(q.spanId)!) &&
-        !owned.test(sentences.get(q.spanId)!) &&
         large(claim, plain(q.text), plain(sentences.get(q.spanId)!)),
     );
     if (work) break;
@@ -197,8 +181,6 @@ export function conflict(review: Review, keys: Decisions) {
   if (said.some((s) => negative.test(s) && thing.test(s))) return;
 
   for (const key of ["deadline", "budget"]) {
-    if (review.items.some((i) => keys.get(i.id) === key && isDisputed(i)))
-      continue;
     // A later date or a bigger amount also stated makes the small one partial.
     const stated = review.items
       .filter((i) => keys.get(i.id) === key)

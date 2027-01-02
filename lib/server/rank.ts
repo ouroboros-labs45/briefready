@@ -1,6 +1,5 @@
 import type { BriefItem, Question, Section } from "../contract";
-import { counts } from "./scope";
-import { attributed, conditional, negative, tentative } from "./qualifiers";
+import { negative } from "./qualifiers";
 import { fixedDate, missingMonth } from "./dates";
 
 // Rough counts of dependent decisions and relative effort (1–3).
@@ -21,9 +20,9 @@ export const table: Record<string, Decision> = {
     "Main goal",
     5,
     3,
-    "What should this website do for you first?",
-    "Bring in new people",
-    "Help the people we already serve",
+    "What should visitors do first?",
+    "Read about us",
+    "Contact us",
     "The goal guides pages, features and copy.",
   ],
   deliverable: [
@@ -42,8 +41,8 @@ export const table: Record<string, Decision> = {
     4,
     3,
     "What should people be able to do on the site?",
-    "Only what I already asked for",
-    "More, which I’ll list",
+    "Only read and look",
+    "Send a form or use a tool",
     "Interactive features affect development time.",
   ],
   exclusions: [
@@ -291,27 +290,9 @@ export const extras: Record<keyof typeof baselines, string[]> = {
 export type Kind = keyof typeof baselines;
 export type Decisions = Map<string, string>;
 
-/** The stated deliverable decides: a poster stays a poster even when a website is mentioned. */
-export function kindFor(
-  text: string,
-  data: { website: boolean; facts: { decision: string; claim: string }[] },
-): Kind {
-  const made = data.facts
-    .filter((f) => f.decision === "deliverable")
-    .map((f) => f.claim)
-    .join("\n");
-  return kindOf(made) === "design" && !/\b(?:app|shop|store)\b/i.test(made)
-    ? "design"
-    : kindOf(text, data.website);
-}
 export function kindOf(text: string, website = false): Kind {
-  // "No website" does not make it a website project.
-  text = text.replace(
-    /\b(?:no|not|without)\s+(?:an?\s+|any\s+)?(?:web)?site\b|(?:website|वेबसाइट)\s+(?:nahi|nahin|nhi|mat|नहीं|नही|मत)(?![\p{L}\p{M}])/giu,
-    " ",
-  );
   if (
-    /\b(?:rsvp|attendance|check[- ]?in|(?:event|fest|campus|college)\b.{0,30}\b(?:tool|app|portal|registrations?))\b|उपस्थिति|(?:कॉलेज|फेस्ट|कैंपस).{0,30}(?:पोर्टल|रजिस्ट्रेशन|पंजीकरण)/i.test(
+    /\b(?:rsvp|attendance|check[- ]?in|(?:event|fest|campus|college)\b.{0,30}\b(?:tool|app|portal|registrations?))\b|उपस्थिति/i.test(
       text,
     )
   )
@@ -332,7 +313,7 @@ export function kindOf(text: string, website = false): Kind {
   if (/\b(?:campus|fest|event)\b/i.test(text)) return "campus";
   if (
     /\b\d+[- ]pages?\b/i.test(text) &&
-    !/\b(?:menu|cards?|brochures?|booklets?|catalog(?:ue)?s?|magazines?|report|e-?book|book|pdf|document|assignment|article|essay|thesis|slides?|ppt|presentation)\b/i.test(
+    !/\b(?:report|e-?book|book|pdf|document|assignment|article|essay|thesis|slides?|ppt|presentation)\b/i.test(
       text,
     )
   )
@@ -340,26 +321,15 @@ export function kindOf(text: string, website = false): Kind {
   return "general";
 }
 
-export function isDisputed(item: BriefItem) {
-  return item.quotes.length > 1 && item.topic.startsWith("Conflicting ");
-}
 export function rank(items: BriefItem[], decisions: Decisions) {
   const seen = new Set<string>();
   const score = (item: BriefItem) => {
-    if (isDisputed(item)) return 18;
     if (
       decisions.get(item.id) === "deadline" &&
       item.quotes.some((q) => missingMonth(q.text))
     )
       return 16;
-    const key = decisions.get(item.id) ?? "";
-    // An idea nobody has agreed yet can add work, so settle it before style.
-    if (
-      ["", "features", "deliverable", "pages"].includes(key) &&
-      item.quotes.some((q) => attributed.test(q.text) || tentative.test(q.text))
-    )
-      return 14;
-    const row = table[key];
+    const row = table[decisions.get(item.id) ?? ""];
     return row ? row[2] * row[3] : 1;
   };
   return items
@@ -382,18 +352,10 @@ function given(item: BriefItem, key: string) {
     said.length > 120
   )
     return false;
-  // "Do you need anything beyond that?" treats open work as agreed. Asking
-  // whether "60k?" is the limit does not, and keeps the client's number.
   if (
     ["features", "deliverable", "pages", "handoff", "attendance"].includes(key)
   )
-    return !(
-      negative.test(said) ||
-      attributed.test(said) ||
-      tentative.test(said) ||
-      conditional.test(said) ||
-      said.includes("?")
-    );
+    return !negative.test(said);
   if (key === "deadline") return fixedDate.test(said);
   return /\p{N}|lakh|लाख/iu.test(said);
 }
@@ -413,34 +375,6 @@ export function readingsFor(item: BriefItem, decisions: Decisions, kind: Kind) {
 
 export function template(item: BriefItem, decisions: Decisions, kind: Kind) {
   const key = decisions.get(item.id) ?? "";
-  if (isDisputed(item) && key === "size") {
-    const [a, b] = item.quotes.map((q) => [...counts(q.text)]);
-    const first = a.find((v) =>
-      b.some((w) => w !== v && w.split(" ")[1] === v.split(" ")[1]),
-    );
-    const noun = first?.split(" ")[1];
-    const second = b.find((v) => v.split(" ")[1] === noun);
-    if (first && second)
-      return {
-        text: `Do you need ${first.split(" ")[0]} or ${second.split(" ")[0]} ${noun}s?`,
-        choices: [first + "s", second + "s"],
-        why: "The message gives two different numbers.",
-      };
-  }
-  if (isDisputed(item) && Object.hasOwn(table, key))
-    return {
-      text: "Which " + table[key][1].toLowerCase() + " should I use?",
-      choices: item.quotes.slice(0, 3).map((q) => q.text),
-      why: "The message gives different answers for the same decision.",
-    };
-  const suggestion = item.quotes.find((q) => attributed.test(q.text));
-  if (suggestion && (key === "features" || key === "deliverable" || !key)) {
-    return {
-      text: "Should we include this suggestion? “" + suggestion.text + "”",
-      choices: ["Include it", "Leave it out"],
-      why: "Someone suggested it. The client still needs to decide.",
-    };
-  }
   if (key === "deadline" && item.quotes.some((q) => missingMonth(q.text)))
     return {
       text: "Which month is the deadline in?",
@@ -473,133 +407,7 @@ export function template(item: BriefItem, decisions: Decisions, kind: Kind) {
       choices: ["Share event information", "Coordinate participation"],
       why,
     };
-  // Only a website has visitors.
-  if (key === "goal" && kind !== "website")
-    return {
-      text: "What should this help you do?",
-      choices: ["Tell people about us", "Bring in new customers"],
-      why: "The goal guides what we make first.",
-    };
-  // "On the site" and "landing page" make no sense for a poster or a video.
-  if (key === "features" && kind !== "website")
-    return {
-      text: "What else must it include?",
-      choices: ["Only what I listed", "More, which I’ll list"],
-      why: "Each addition changes the work.",
-    };
-  if (key === "pages" && kind !== "website")
-    return {
-      text: "How many pages do you need?",
-      choices: ["Just one", "Several"],
-      why,
-    };
   return { text, choices, why };
-}
-
-// A generated choice can quietly assume work too ("Blog plus payments").
-// Reject the whole draft so its options always match the replacement question.
-const agreed =
-  /\b(?:already agreed|agreed upon|as (?:planned|agreed|requested|decided|confirmed)|we agreed)\b/iu;
-const assumesExtra =
-  /\b(?:besides|apart from|in addition to|along(?:side| with)|on top of|as well as|beyond|keep the|existing|plus)\b|\+|के अलावा/iu;
-// Nobody wants a site that fails on phones, so this is not a real choice.
-const noChoice = /\b(?:desktop|mobile)[- ]only\b|\bresponsive\b/i;
-// The client reads these, so "Client provides photos" is wrong, and a month
-// they never named is a guess.
-const notForClient =
-  /^(?:the )?(?:client|freelancer)\b|\b(?:january|february|march|april|june|july|august|september|october|november|december)\b/i;
-const filler =
-  /^(?:the|and|should|site|website|include|included|add|also|this|that|have|need|with|thinks?|want|for|our|you)$/;
-const words = (text: string) =>
-  (text.toLowerCase().match(/[\p{L}\p{M}]{3,}/gu) ?? []).filter(
-    (word) => !filler.test(word),
-  );
-const featureNames =
-  /\b(?:blogs?|checkout|gallery|book(?:ings?)?|pay(?:ments?|ing)?|store|shop|dashboard|cart|accounts?|log[- ]?in|newsletter|forms?|register|registrations?|chat ?bots?|chat|calendar|videos?|reels?|posters?|flyers?|logos?|hosting)\b|ब्लॉग|बुकिंग|भुगतान/giu;
-// Nearly every site has a contact form, so offering one assumes little.
-const names = (line: string) =>
-  (
-    line
-      .toLowerCase()
-      .replace(/contact forms?/g, "contact")
-      .match(featureNames) ?? []
-  ).map((word) =>
-    word
-      .replace(/^book.*/, "booking")
-      .replace(/^pay.*/, "payment")
-      .replace(/^regist.*/, "registration")
-      .replace(" ", "")
-      .replace(/s$/, "")
-      .replace("ब्लॉग", "blog")
-      .replace("बुकिंग", "booking")
-      .replace("भुगतान", "payment"),
-  );
-function assumesWork(
-  draft: { question: string; choices: string[] },
-  items: BriefItem[],
-) {
-  const lines = [draft.question, ...draft.choices];
-  if (
-    lines.some((line) => agreed.test(line) || noChoice.test(line)) ||
-    draft.choices.some((line) => notForClient.test(line))
-  )
-    return true;
-  const stated = new Set(
-    items.flatMap((i) =>
-      i.label === "confirmed" && i.claim && !negative.test(i.claim)
-        ? names(i.claim)
-        : [],
-    ),
-  );
-  const open = (line: string) => names(line).some((word) => !stated.has(word));
-  // "Besides online booking" is fine once the client asked for booking.
-  if (
-    assumesExtra.test(draft.question) &&
-    !/^do you have\b.*\bexisting\b/i.test(draft.question) &&
-    (open(draft.question) ||
-      // "Help existing customers" names no work at all.
-      (!names(draft.question).length &&
-        !/\bexisting\b|\bcontact form\b/i.test(draft.question)))
-  )
-    return true;
-  // "Booking plus a gallery" offers the gallery. "Blog plus payments" takes
-  // the blog as agreed.
-  if (
-    draft.choices.some((line) => {
-      const at = line.search(/\bplus\b|\+|\bas well as\b|\balong with\b/i);
-      return at > 0
-        ? open(line.slice(0, at))
-        : assumesExtra.test(line) && open(line);
-    })
-  )
-    return true;
-  // "Should the site include a blog? Yes / No" asks. It assumes nothing, unless
-  // the open work is the subject: "Should the blog have comments?"
-  const subject = draft.question.match(
-    /^(?:should|will|does|can|is) (?:the|your|our) (.+?) (?:have|include|show|support|allow|use|need|accept)\b/i,
-  )?.[1];
-  if (
-    /^(?:should|do|does|will|would|can|is|are)\b/i.test(draft.question) &&
-    draft.choices.some((line) =>
-      /\b(?:no|not|skip|without|neither|leave)\b/i.test(line),
-    ) &&
-    !(subject && open(subject))
-  )
-    return false;
-  if (open(draft.question)) return true;
-  if (
-    draft.choices.some(
-      (line) => /\b(?:the|your|our)\s+/i.test(line) && open(line),
-    )
-  )
-    return true;
-  const alternatives = draft.choices.map(names);
-  return alternatives[0]?.some(
-    (word) =>
-      !stated.has(word) &&
-      alternatives.every((choice) => choice.includes(word)) &&
-      !draft.choices.some((choice) => negative.test(choice)),
-  );
 }
 
 export function questions(
@@ -609,50 +417,12 @@ export function questions(
   drafts: Map<string, { question: string; choices: string[] }> = new Map(),
 ): Question[] {
   const used = new Set<string>();
-  const top = rank(items, decisions);
-  // Someone else's idea gets its own question, so no other one may ask it too.
-  const ideas = new Set(
-    top
-      .filter((i) => i.quotes.some((q) => attributed.test(q.text)))
-      .flatMap((i) => words(i.topic + " " + i.quotes[0].text)),
-  );
-  const asked = items.some(
-    (i) =>
-      i.label === "confirmed" &&
-      (i.section === "features" || decisions.get(i.id) === "features") &&
-      !/^(?:Not included|Pages|Size or quantity)$/.test(i.topic),
-  );
-  return top.map((item, index) => {
+  return rank(items, decisions).map((item, index) => {
+    const row = template(item, decisions, kind);
     const draft = drafts.get(item.id);
-    const unsafe =
-      draft &&
-      (assumesWork(draft, items) ||
-        (/^(?:should|do you (?:want|need)|is)\b/i.test(draft.question) &&
-          words(draft.question).some((word) => ideas.has(word))));
-    const row = template(
-      unsafe &&
-        !isDisputed(item) &&
-        !item.quotes.some((q) => attributed.test(q.text)) &&
-        ["features", "deliverable", "pages", "attendance"].includes(
-          decisions.get(item.id) ?? "",
-        )
-        ? { ...item, quotes: [] }
-        : item,
-      decisions,
-      kind,
-    );
-    // "Only what I asked for" needs something they asked for.
-    if (row.choices[0] === table.features[5] && !asked)
-      row.choices = [
-        "Read about us and contact us",
-        "Book, order or pay online",
-      ];
     const key = draft?.question.toLowerCase();
     const useDraft =
       !!key &&
-      !unsafe &&
-      !isDisputed(item) &&
-      !item.quotes.some((q) => attributed.test(q.text)) &&
       !used.has(key) &&
       !(
         decisions.get(item.id) === "deadline" &&

@@ -1,5 +1,4 @@
 import type { Quote, Span } from "../contract";
-import { quantities } from "./details";
 
 export const negative =
   /\b(?:no(?!\s+problem\b)|not|[a-z]+n['’]t|dont|wont|do not|skip|avoid|leave out|without|except|instead of|nahi|nahin|nhi|nai|mat|bina|exclude[sd]?|never|cannot)\b|नहीं|नही|मत|बिना|रद्द|\b(?:cancel|drop|remove|scrap|omit)\s+(?:the |a |an |online )?(?:reels?|logos?|banners?|posters?|flyers?|videos?|websites?|shops?|stores?|checkout|gallery|blogs?|payments?|login|booking|chat|forms?|dashboard)\b(?!\s+(?:button|option|link|feature|from (?:the |a |an |my |our )?(?:photos?|images?|pictures?|videos?|footage|background|design|artwork)\b))|\b\w+\s+cancel\s+karo\b/iu;
@@ -9,32 +8,12 @@ export const reply = (text: string) =>
     /^\s*(?:no|nope|nahi|nahin|nhi|nai|na|नहीं|नही)\s*[,;.!–-]\s*/iu,
     "",
   );
-// Another person's idea, passed on by the client, is not yet a request.
-// "Our school wants a website" is one, so wanting alone does not count.
-export const attributed =
-  /\b(?:(?:my|our|the)\s+(?!client\b)(?:[a-z]+\s+){1,3}|(?:he|she|they|someone)\s+)(?:(?:thinks?|feels?|suggests?|suggested|recommends?|recommended|proposed)\s+(?:that\s+)?(?:we|i|it|adding|having|using|to|an?|the)\b|(?:says?|said|thinks?)\s+(?:that\s+)?(?:we|i|you)\s+(?:should|could)\b|(?:says?|said)\s+(?:to\s+)?(?:put|add|make|use|include|get|do|try|keep)\b|(?:says?|said|thinks?)\s+(?:that\s+)?(?:an?|the)\s+(?:[a-z]+\s+){1,3}(?:would|could|should|might)\b)|\bmer[aie]\s+(?:[a-z]+\s+){1,2}(?:bol|keh)\s+rah[aie]\s+(?:th[aie]|hai[n]?)\b|मेर[ाीे]\s+[\p{L}\p{M}]+\s+(?:बोल|कह)\s+रह[ाीे]\s+(?:है|था|थी|थे)/iu;
-export const tentative =
-  /\b(?:maybe|perhaps|possibly|probably|might|not sure|unsure|thinking (?:of|about)|let['’]?s see|we(?:['’]ll| will) see|dekhte hain?|dekhenge|sochenge|shayad|idk|depends?|undecided|(?:not|nothing(?: is)?) decided|pakka nahi)\b|शायद|पहले.*सोचा|पक्का नहीं|देखते हैं|देखेंगे|सोचेंगे/iu;
-const abandoned =
-  /\b(?:(?:was|were) (?:gonna|going to)|(?:earlier|initially|originally|at first|i|we) (?:i |we )?(?:had )?thought|pehle.{0,40}socha)\b/iu;
-/** "First we thought of 5, but 2 are enough": only what follows "but" still stands. */
-export function oldPlan(clause: string, claim = "") {
-  if (!abandoned.test(clause)) return false;
-  const turn = clause.search(/\b(?:but|now|instead|par|lekin|magar|ab)\b/iu);
-  if (turn < 0 || clause.search(abandoned) > turn) return true;
-  const before = clause.slice(0, turn).toLowerCase();
-  const after = clause.slice(turn).toLowerCase();
-  const was = quantities(before);
-  const now = quantities(after);
-  const amounts = [...quantities(claim)];
-  return !(
-    amounts.length > 0 && amounts.every((n) => now.has(n) && !was.has(n))
-  );
-}
+const tentative =
+  /\b(?:maybe|perhaps|possibly|probably|might|not sure|unsure|thinking (?:of|about)|shayad)\b|शायद|पहले.*सोचा/iu;
 // "My colleague will approve, not me" settles who approves.
 const contrast = /,\s*not\s+([\p{L}\p{N} ]{1,24})[.!]?$/iu;
-export const conditional =
-  /\b(?:only if|unless|provided that|if|agar|subject to)\b|अगर|यदि/iu;
+const conditional =
+  /\b(?:only if|unless|provided that|if|subject to)\b|अगर|यदि/iu;
 
 // A request to perform work can be phrased as a question. A proposed
 // price, schedule or optional extra still needs an answer.
@@ -94,7 +73,7 @@ export function qualify(
   const before = sentence.slice(0, left);
   const after = sentence.slice(right);
   let start = Math.max(before.lastIndexOf(","), before.lastIndexOf(";")) + 1;
-  if (conditional.test(before) || attributed.test(before)) start = 0;
+  if (conditional.test(before)) start = 0;
   const cut = after.search(/[,;]/);
   let end = cut === -1 ? sentence.length : right + cut;
   const other = sentence.match(contrast);
@@ -134,22 +113,8 @@ export function qualify(
   }
   const stated = other ? clause.replace(contrast, "") : clause;
   const neg = negative.test(reply(stated));
-  // A clipped endpoint must not turn a budget range into one settled figure.
-  const range = /\d[\d,.]*\s*k?\s*(?:to|[-–—]|se)\s*[₹$]?\s*\d/iu;
   const open =
-    (decision === "budget" &&
-      range.test(sentence) &&
-      (!range.test(quote.text) || !range.test(claim))) ||
-    (/^(?:we|i) (?:run|own|operate|have)\b/i.test(clause) &&
-      !/\b(?:need|want|please|build|create|make|design|write)\b/i.test(
-        clause,
-      ) &&
-      /\b(?:wants?|needs?|build|create|develop|deliver|make|design|request(?:s|ed)?)\b/i.test(
-        claim,
-      )) ||
-    attributed.test(clause) ||
     tentative.test(clause) ||
-    oldPlan(clause, claim) ||
     proposal(clause, claim, decision) ||
     /\b(?:asked|asks|asking|wondered|wonders)\s+(?:if|whether)\b/i.test(claim);
   const condition = conditional.test(clause);
@@ -167,6 +132,10 @@ export function qualify(
       end: offset + clause.length,
       text: clause,
     },
-    valid: !open && !swapped && (!neg || negative.test(claim)) && !condition,
+    valid:
+      !open &&
+      !swapped &&
+      (!neg || negative.test(claim)) &&
+      (!condition || conditional.test(claim)),
   };
 }

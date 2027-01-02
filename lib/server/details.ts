@@ -44,7 +44,6 @@ const numbers: Record<string, number> = {
   dus: 10,
   gyarah: 11,
   barah: 12,
-  pandrah: 15,
   bees: 20,
   pachaas: 50,
   dhai: 2.5,
@@ -60,8 +59,6 @@ const numbers: Record<string, number> = {
   आठ: 8,
   नौ: 9,
   दस: 10,
-  पंद्रह: 15,
-  पन्द्रह: 15,
   बीस: 20,
   पचास: 50,
   ढाई: 2.5,
@@ -130,7 +127,6 @@ export function quantities(text: string) {
     total = 0;
     fraction = 0;
   }
-  text = text.replace(/(\d)\s*k\b/gi, "$1 thousand");
   for (const match of text.matchAll(tokens)) {
     const word = match[0]
       .toLowerCase()
@@ -195,17 +191,7 @@ export const translated =
   /\p{Script=Devanagari}|\b(?:chahiye|chaiye|hai|hain|ke|ka|ki|ko|se|karna|karo|kar|wala|liye|mein|sakein?|sake|hoga|aur|bhi|main|mera|meri)\b/iu;
 
 export function detailsMatch(claimed: string, quoted: string) {
-  // "Four doctors each with a page" says "one page per doctor".
-  const shared =
-    /\b(?:each|every|per|har)\b|(?<![\p{L}\p{M}])हर(?![\p{L}\p{M}])/iu;
-  const claim = money(
-    shared.test(quoted)
-      ? claimed.replace(
-          /\bone\b(?= (?:[a-z]+ )?(?:per|for each|for every)\b)/gi,
-          "a",
-        )
-      : claimed,
-  );
+  const claim = money(claimed);
   const quote = money(quoted).replace(/\binsta\b/gi, "Instagram");
   // A spelled-out rupee amount may paraphrase an unmarked Indian scale.
   // Currency symbols, codes and other named currencies require literal evidence.

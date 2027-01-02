@@ -1,26 +1,11 @@
 import type { BriefItem, Quote, Review, Span } from "../contract";
 import type { Reading } from "./read";
-import { baselines, extras, kindFor, table, type Decisions } from "./rank";
-import { detailsMatch, quantities } from "./details";
+import { baselines, extras, kindOf, table, type Decisions } from "./rank";
+import { detailsMatch } from "./details";
 import { fixedDate, missingMonth } from "./dates";
+import { negative, qualify } from "./qualifiers";
+import { correctedBy, namedScope, sameExclusion } from "./claims";
 import {
-  attributed,
-  negative,
-  oldPlan,
-  proposal,
-  qualify,
-  tentative,
-} from "./qualifiers";
-import {
-  competingAnswers,
-  correctedBy,
-  namedScope,
-  sameExclusion,
-} from "./claims";
-import {
-  counts,
-  listedSize,
-  oneProduct,
   affectsWork,
   broaderExclusion,
   covers,
@@ -60,11 +45,6 @@ function locate(
   )
     return;
   // Map the normalised range back to UTF-16 offsets, including whole whitespace runs.
-  if (source.length === raw.length) {
-    const start = span.start + index;
-    const end = start + needle.length;
-    return { start, end, spanId: span.id, text: text.slice(start, end) };
-  }
   const units = [...raw.matchAll(/\s+|[^\s]/g)];
   const start = span.start + units[index].index;
   const last = units[index + needle.length - 1];
@@ -74,17 +54,18 @@ function locate(
 // What the client used to want is not part of the brief.
 const history = /\b(?:initially|originally|previously|at first)\b/i;
 const due = /\b(?:deadline|due|launch|by|before|ready|needed|deliver\w*)\b/i;
-
+// Decisions with one answer at a time.
+const single = new Set(["pages", "deadline", "budget", "size"]);
 const firstPerson =
   /\b(?:i|me|my|mine|myself|we|us|our|ours|ourselves|main(?!\s+(?:goal|page|feature|purpose|menu)\b)|mera|meri|hum)\b|मैं|मेरा|मेरी|हम/iu;
-function supported(claim: string, quote: string, named: string) {
+function supported(claim: string, quote: string) {
   return (
     !claim.match(vagueWords) &&
     !commands.test(claim) &&
     !history.test(claim) &&
     !firstPerson.test(claim) &&
     detailsMatch(claim, quote) &&
-    namedScope(claim, quote, named) &&
+    namedScope(claim, quote) &&
     sameExclusion(claim, quote) &&
     !broaderExclusion(claim, quote)
   );
@@ -111,7 +92,7 @@ export function check(
   const decisions = new Map<string, BriefItem>();
   const vague: Review["vague"] = [];
   const seen = new Set<string>();
-  const kind = kindFor(clientText(text, spans), data);
+  const kind = kindOf(clientText(text, spans), data.website);
   const relevant = new Set([
     ...baselines[kind],
     ...data.relevant.filter((key) => extras[kind].includes(key)),
@@ -119,18 +100,6 @@ export function check(
   const extractedVague = [...data.vague];
   const materials = new Set<string>();
   const removed = withdrawals(text, spans);
-  const disputed = competingAnswers(text, spans);
-  const corrected = new Set<string>();
-  // What the client asks to have made, in the statements that hold no doubt.
-  const made = data.facts
-    .filter((f) => f.decision === "deliverable")
-    .map((f) => byId.get(f.spanId))
-    .map((s) => (s?.speaker === "client" ? text.slice(s.start, s.end) : ""))
-    .filter(
-      (s) =>
-        !negative.test(s) && !tentative.test(s) && !oldPlan(s) && !proposal(s),
-    )
-    .join("\n");
   const add = (
     e: Reading["facts"][number] | Reading["unclear"][number],
     claim: string | null,
@@ -145,23 +114,6 @@ export function check(
       byId.get(e.spanId)!.start,
       byId.get(e.spanId)!.end,
     );
-    const conflict = disputed.get(e.spanId);
-    // "A3, print ready" in the same line is not part of a disagreement on number.
-    const dispute =
-      conflict === "size" &&
-      !(claim
-        ? [...quantities(claim)].some((n) =>
-            [...counts(sentence)].some((c) => c.startsWith(n + " ")),
-          )
-        : decision === "size" || decision === "deliverable")
-        ? undefined
-        : conflict;
-    if (dispute) {
-      if (claim) drop("disagreement");
-      claim = null;
-      decision = dispute;
-      quote = locate(text, byId.get(e.spanId), sentence)!;
-    }
     const day =
       missingMonth(sentence) &&
       /\p{N}/u.test(quote.text) &&
@@ -181,12 +133,6 @@ export function check(
     if (
       (day && !missingMonth(quote.text)) ||
       (missingMonth(quote.text) && !missingMonth(sentence))
-    )
-      quote = locate(text, byId.get(e.spanId), sentence)!;
-    if (
-      !claim &&
-      attributed.test(sentence) &&
-      (!decision || decision === "features" || decision === "deliverable")
     )
       quote = locate(text, byId.get(e.spanId), sentence)!;
     const proposed = claim;
@@ -223,7 +169,7 @@ export function check(
         decision,
       );
       quote = qualified.quote;
-      if (day || !qualified.valid || !supported(claim, quote.text, made)) {
+      if (day || !qualified.valid || !supported(claim, quote.text)) {
         claim = null;
         drop("claim");
       } else {
@@ -262,7 +208,7 @@ export function check(
       return;
     // Different features can settle the same decision. Merge repeated claims
     // and group open evidence by decision, without combining unrelated facts.
-    const topic = dispute ?? e.topic.toLowerCase();
+    const topic = e.topic.toLowerCase();
     if (
       !claim &&
       decision &&
@@ -290,10 +236,7 @@ export function check(
     const row = table[decision];
     const item: BriefItem = {
       id: decision && !decisions.has(decision) ? decision : "item" + items.size,
-      topic: dispute
-        ? "Conflicting " +
-          (dispute === "size" ? "quantity" : table[dispute][1].toLowerCase())
-        : (row?.[1] ?? e.topic),
+      topic: row?.[1] ?? e.topic,
       section: row?.[0] ?? e.section,
       claim,
       label: claim ? "confirmed" : "unclear",
@@ -302,37 +245,20 @@ export function check(
       readings: null,
     };
     items.set(key, item);
-    if (correction) corrected.add(item.id);
     keys.set(item.id, decision);
     if (decision && !decisions.has(decision)) decisions.set(decision, item);
   };
-  for (const [spanId, decision] of disputed) {
-    const span = byId.get(spanId)!;
-    add(
-      {
-        spanId,
-        decision,
-        quote: text.slice(span.start, span.end),
-        section: table[decision][0],
-        topic: decision,
-      },
-      null,
-    );
-  }
   for (const fact of data.facts) add(fact, fact.claim);
   // One sentence offered as evidence for many open decisions is evidence for
   // none of them. Those decisions are simply missing.
-  const shared = new Map<string, Set<string>>();
-  const evidenceKey = (e: Reading["unclear"][number]) =>
-    JSON.stringify([e.spanId, e.quote]);
-  for (const entry of data.unclear) {
-    const key = evidenceKey(entry);
-    const set = shared.get(key) ?? new Set<string>();
-    set.add(entry.decision);
-    shared.set(key, set);
-  }
+  const sharing = (entry: Reading["unclear"][number]) =>
+    new Set(
+      data.unclear
+        .filter((u) => u.spanId === entry.spanId && u.quote === entry.quote)
+        .map((u) => u.decision),
+    ).size;
   for (const unclear of data.unclear) {
-    if (shared.get(evidenceKey(unclear))!.size >= 3) {
+    if (sharing(unclear) >= 3) {
       drop("shared");
       continue;
     }
@@ -352,41 +278,6 @@ export function check(
     )
       continue;
     add(unclear, null);
-  }
-  // The model sometimes flags only a whole sentence as vague and omits
-  // the open decision. Recover narrow, literal cues from client spans only.
-  if (source === "model") {
-    const cues =
-      /\b(?:modern|sleek|stylish|classy|quickly|asap|jaldi|urgent|soon)\b|जल्दी/giu;
-    for (const span of spans) {
-      if (span.speaker !== "client") continue;
-      const sentence = text.slice(span.start, span.end);
-      // locate resolves the first occurrence of each literal in a sentence.
-      const words = new Set<string>();
-      for (const match of sentence.matchAll(cues)) {
-        if (words.has(match[0])) continue;
-        words.add(match[0]);
-        const quote = match[0];
-        const time = /^(?:quickly|asap|jaldi|urgent|soon|जल्दी)$/iu.test(quote);
-        if (
-          !time &&
-          /\b(?:called|named|brand|company|name is)\s*$/i.test(
-            sentence.slice(0, match.index),
-          )
-        )
-          continue;
-        const decision = time ? "deadline" : "style";
-        const cue = {
-          spanId: span.id,
-          quote,
-          decision,
-          topic: table[decision][1],
-          section: table[decision][0],
-        };
-        if (!decisions.has(decision)) add(cue, null);
-        extractedVague.push(cue);
-      }
-    }
   }
   // An apparent withdrawal can only lower confidence. Only a separately
   // validated model fact can settle it, and only for the same work.
@@ -418,25 +309,15 @@ export function check(
       });
     }
   }
-  // Only retire an earlier answer when a correction points to its replacement.
+  // A later settled answer replaces an earlier open one, such as 5 pages, then 3.
   for (const [key, item] of items) {
     const decision = keys.get(item.id)!;
-    if (!decision) continue;
-    // The reader may list the old answer as open instead of as a fact.
-    const first = item.quotes[0];
-    const later = corrected.has(item.id)
-      ? item.quotes[1].spanId
-      : item.label === "unclear" &&
-          item.quotes.length === 1 &&
-          ["size", "pages"].includes(decision)
-        ? correctedBy(text, spans, first.spanId, first.text, first.text)?.id
-        : undefined;
-    if (!later) continue;
+    if (item.label !== "unclear" || !single.has(decision)) continue;
     const settled = [...items.values()].find(
       (i) =>
         i.label === "confirmed" &&
         keys.get(i.id) === decision &&
-        i.quotes.some((q) => q.spanId === later),
+        i.quotes.some((q) => q.start > item.quotes[0].start),
     );
     if (!settled) continue;
     items.delete(key);
@@ -448,18 +329,6 @@ export function check(
       drop("vague");
       continue;
     }
-    // A broad highlight obscures the actual vague word and adjacent links.
-    if (
-      source === "model" &&
-      quote.text.split(/\s+/).length > 1 &&
-      extractedVague.some(
-        (other) =>
-          other.spanId === v.spanId &&
-          other.quote.length < v.quote.length &&
-          v.quote.includes(other.quote),
-      )
-    )
-      continue;
     const key = quote.start + ":" + quote.end;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -481,14 +350,7 @@ export function check(
   const missing: BriefItem[] = [...relevant]
     .filter(
       (id) =>
-        !decisions.has(id) &&
-        !(id === "deliverable" && [...disputed.values()].includes("size")) &&
-        ![...items.values()].some((i) => covers(i, id)) &&
-        !(
-          id === "size" &&
-          (oneProduct([...items.values()]) ||
-            (kind === "design" && listedSize([...items.values()], text, spans)))
-        ),
+        !decisions.has(id) && ![...items.values()].some((i) => covers(i, id)),
     )
     .map((id) => {
       keys.set(id, id);

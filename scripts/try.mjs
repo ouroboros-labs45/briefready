@@ -4,24 +4,10 @@ import { resolve, join, relative, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export function parseArgs(args) {
-  const options = {
-    names: [],
-    max: 72,
-    file: undefined,
-    onlyFile: false,
-    interval: 0,
-    evidence: false,
-  };
+  const options = { names: [], max: 72, file: undefined };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "--only-file") options.onlyFile = true;
-    else if (arg === "--evidence") options.evidence = true;
-    else if (arg === "--interval-ms") {
-      const value = args[++i];
-      if (!/^\d+$/.test(value) || Number(value) > 60000)
-        throw Error("Expected an interval from 0 to 60000 milliseconds");
-      options.interval = Number(value);
-    } else if (arg === "--max-requests") {
+    if (arg === "--max-requests") {
       const value = args[++i];
       if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)))
         throw Error("Expected a nonnegative request limit");
@@ -33,8 +19,6 @@ export function parseArgs(args) {
     } else if (arg.startsWith("--")) throw Error("Unknown option");
     else options.names.push(arg);
   }
-  if (options.onlyFile && !options.file)
-    throw Error("--only-file needs a file");
   return options;
 }
 
@@ -129,16 +113,10 @@ export function compare(results) {
   ];
 }
 
-export async function runCases(
-  entries,
-  max,
-  review,
-  { interval = 0, evidence = false } = {},
-) {
+export async function runCases(entries, max, review) {
   /** @type {{requests:number, cases:{name:string,runs:object[],identical:number[]}[],counts:Record<string,number[]>}} */
   const report = { requests: 0, cases: [], counts: {} };
   let exhausted = false;
-  let nextStart = 0;
   function attempt() {
     if (report.requests >= max) {
       exhausted = true;
@@ -159,10 +137,6 @@ export async function runCases(
     for (let run = 1; run <= 3 && report.requests < max; run++) {
       const dropped = [];
       const decisions = new Map();
-      const wait = nextStart - performance.now();
-      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-      const start = performance.now();
-      const before = report.requests;
       const result = await review(
         entry.text,
         (code) => dropped.push(code),
@@ -170,9 +144,6 @@ export async function runCases(
         attempt,
         decisions,
       );
-      const ms = Math.round(performance.now() - start);
-      const calls = report.requests - before;
-      nextStart = start + interval * calls;
       if (exhausted) break;
       // Decision keys are internal and must never be added to the API response.
       const scored = {
@@ -197,11 +168,6 @@ export async function runCases(
       for (const [key, pair] of Object.entries(scores)) add(key, pair);
       runs.push({
         run,
-        ms,
-        calls,
-        ...(evidence
-          ? { items: scored.items, questions: scored.questions }
-          : {}),
         source: result.source,
         labels,
         firstQuestion: firstQuestion(scored),
@@ -214,8 +180,6 @@ export async function runCases(
         name,
         run,
         result.source,
-        ms,
-        "ms",
         "changes",
         changes.length,
         "drops",
@@ -241,10 +205,7 @@ async function main() {
   const extra = options.file
     ? JSON.parse(await readFile(options.file, "utf8"))
     : {};
-  const cases = selectCases(
-    options.onlyFile ? extra : { ...samples, ...extra },
-    options.names,
-  );
+  const cases = selectCases({ ...samples, ...extra }, options.names);
   const parent = await realpath(tmpdir());
   const path = relative(await realpath("."), parent);
   if (!path || (!path.startsWith("..") && !isAbsolute(path)))
@@ -252,31 +213,18 @@ async function main() {
   const { createServer } = await import("vite");
   const server = await createServer({
     configFile: false,
-    envDir: false,
     server: { middlewareMode: true, hmr: false, watch: null },
     appType: "custom",
   });
   try {
     const { review } = await server.ssrLoadModule("/lib/server/review.ts");
-    const report = await runCases(cases, options.max, review, options);
+    const report = await runCases(cases, options.max, review);
     const directory = await mkdtemp(join(parent, "briefready-"));
     const file = join(directory, "results.json");
     await writeFile(file, JSON.stringify(report, null, 2), { mode: 0o600 });
     console.log("Requests", report.requests + "/" + options.max);
     for (const [key, pair] of Object.entries(report.counts))
       console.log(key, pair.join("/"));
-    const times = report.cases
-      .flatMap((c) => c.runs.map((r) => r.ms))
-      .sort((a, b) => a - b);
-    if (times.length) {
-      const percentile = (p) => times[Math.ceil(times.length * p) - 1];
-      console.log(
-        "Review ms (median / p95)",
-        percentile(0.5),
-        "/",
-        percentile(0.95),
-      );
-    }
     console.log("Results", file);
   } finally {
     await server.close();

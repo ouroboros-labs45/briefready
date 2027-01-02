@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { existsSync, globSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, globSync, mkdirSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
@@ -546,24 +546,6 @@ try {
       await p.close();
     }
   });
-  await test("Phone paste before the page is ready", async () => {
-    const p = await page();
-    try {
-      await p.route("**/*.js*", async (route) => {
-        await delay(500);
-        await route.continue();
-      });
-      await p.goto(url, { waitUntil: "commit" });
-      const box = p.getByLabel("Client message");
-      await box.fill("need logo urgent");
-      await p.locator(".compose .primary:enabled, .primary:enabled").waitFor();
-      assert.equal(await box.inputValue(), "need logo urgent");
-      await click(p, "Review request");
-      await p.getByRole("heading", { name: "Review", exact: true }).waitFor();
-    } finally {
-      await p.close();
-    }
-  });
   await test("Phone wait", async () => {
     const p = await page();
     try {
@@ -732,7 +714,6 @@ try {
       )
       .waitFor();
     await click(p, "Review");
-    await edit(p, "goal");
     await item(p, "goal").getByText("Delete").click();
     await click(p, "Questions");
     await click(p, "Restore item");
@@ -771,7 +752,6 @@ try {
     const other = await page(390, p.context());
     await other.goto(url);
     await item(other, "pages").waitFor();
-    await edit(p, "pages");
     await item(p, "pages").getByText("Delete").click();
     await item(other, "pages").waitFor({ state: "detached" });
     await item(other, "phones").getByText("Approve", { exact: true }).click();
@@ -799,7 +779,6 @@ try {
     await p.close();
   });
   await review(8, async (p) => {
-    await edit(p, "pages");
     await item(p, "pages").getByText("Delete").click();
     await click(p, "Brief");
     assert.equal(await button(p, "Undo").count(), 0);
@@ -893,279 +872,6 @@ try {
     await fixture(p, true);
     assert.equal(await p.getByText("Review ready").count(), 0);
   });
-  await test("Message end and source focus", async () => {
-    const p = await page();
-    try {
-      await fixture(p);
-      const panel = p.locator(".message");
-      await panel.evaluate((el) => {
-        el.scrollTop = el.scrollHeight;
-      });
-      await p.locator(".scroll-cue").waitFor({ state: "hidden" });
-      await item(p, "site").locator(".topic").click();
-      await panel.locator("mark.active [role=button]:focus").first().waitFor();
-      await p.locator(".scroll-cue").waitFor();
-    } finally {
-      await p.close();
-    }
-  });
-  await test("Masked sender stays private", async () => {
-    const p = await page();
-    try {
-      let sent;
-      await p.route("**/api/review", (route) => {
-        sent = route.request().postDataJSON();
-        return route.abort();
-      });
-      await p.goto(url);
-      await p
-        .getByLabel("Client message")
-        .fill("+91 98765 43210: Need a logo.\nAsha: Sure.");
-      await p.getByRole("radio", { name: "Phone 1" }).check();
-      await click(p, "Review request");
-      await p.getByText(/No connection/).waitFor();
-      assert.deepEqual(sent, {
-        text: "Phone 1: Need a logo.\nAsha: Sure.",
-        client: "Phone 1",
-      });
-    } finally {
-      await p.close();
-    }
-  });
-  await review("copied questions and empty list", async (p) => {
-    await click(p, "Questions");
-    await copy(p, "Questions");
-    await click(p, "Edit question");
-    assert.ok(await p.getByLabel("Option C").evaluate((el) => el.readOnly));
-    await p.getByLabel("Question 1").fill("What else should we do?");
-    await click(p, "Save question");
-    await p.getByText("Questions this reply answers").click();
-    await p
-      .locator(".snapshot")
-      .getByText(/What should the site do/)
-      .waitFor();
-    for (let n = 0; n < 3; n++) await click(p, "Remove");
-    assert.ok(await button(p, "Copy questions").isDisabled());
-  });
-  await review("mixed replies and evidence across rounds", async (p) => {
-    await click(p, "Questions");
-    await copy(p, "Questions");
-    await reply(p).fill("1A, 2 by Friday, 3 haan");
-    const rows = p.locator(".reply article");
-    assert.equal(await rows.count(), 3);
-    assert.match(await rows.nth(1).innerText(), /Client answered: “by Friday”/);
-    assert.match(await rows.nth(2).innerText(), /Client answered: “haan”/);
-    await click(p, "Approve answer");
-    await click(p, "Approve answer");
-    await copy(p, "Questions");
-    await p.getByLabel("Reply round").selectOption("1");
-    await reply(p).fill("2A");
-    p.once("dialog", (d) => d.accept());
-    await click(p, "Use reply");
-    await p.reload();
-    await click(p, "Copy changes");
-    await p.getByText("Changes copied").waitFor();
-    const log = await p.evaluate(() => navigator.clipboard.readText());
-    assert.match(
-      log,
-      /Before: by Friday[\s\S]*Reply: “2 by Friday”[\s\S]*Now: Client answered: “Within 7 days”[\s\S]*Reply: “2A”/,
-    );
-    assert.ok(log.includes("[S1] “quickly”"));
-    await click(p, "Brief");
-    const text = await copy(p, "Brief");
-    assert.ok(
-      text.includes(
-        "Client wrote: “quickly” · Client answered: “Within 7 days”",
-      ),
-    );
-    assert.ok(!text.includes("by Friday"));
-  });
-  await review(
-    "correct a reply without changing the client code",
-    async (p) => {
-      await click(p, "Questions");
-      await copy(p, "Questions");
-      await reply(p).fill("1B");
-      await click(p, "Change match");
-      await p.locator(".rematch button").nth(1).click();
-      await p
-        .locator(".match")
-        .getByText(/In 2 to 3 weeks/)
-        .waitFor();
-      await click(p, "Approve answer");
-      await p.reload();
-      await p
-        .locator(".match")
-        .getByText("Approved", { exact: true })
-        .waitFor();
-      await p.locator(".match").getByText("2. When do you need it?").waitFor();
-      await click(p, "Brief");
-      const text = await copy(p, "Brief");
-      assert.match(
-        text,
-        /Asked: When do you need it\?\nReply: “1B”\nMatched by you/,
-      );
-      assert.ok(!text.includes("Take orders online"));
-    },
-  );
-  await review("copy permission resolving after a paste", async (p) => {
-    await click(p, "Questions");
-    await p.evaluate(() =>
-      Object.defineProperty(navigator.clipboard, "writeText", {
-        value: () =>
-          new Promise((resolve) => {
-            window.finishCopy = resolve;
-          }),
-      }),
-    );
-    await click(p, "Copy questions");
-    await reply(p).fill("1B");
-    await p.evaluate(() => window.finishCopy());
-    await p.getByText("WhatsApp copied").waitFor();
-    assert.equal(await reply(p).inputValue(), "1B");
-    await p
-      .locator(".match")
-      .getByText(/Take orders online/)
-      .waitFor();
-  });
-  await review("sentence links and continuous approval", async (p) => {
-    await click(p, "S1");
-    const related = p.locator(".sentence-action");
-    await related.getByText("Deadline").click();
-    await item(p, "deadline").locator(".topic:focus").waitFor();
-    await item(p, "phones").locator(".topic").click();
-    assert.equal(
-      await p.locator(".message mark.active [role=button]:focus").textContent(),
-      "work on phones",
-    );
-    await item(p, "project").locator(".approve").press("Enter");
-    await item(p, "phones").locator(".approve:focus").waitFor();
-    await p.keyboard.press("Enter");
-    await p.locator(".next-step button:focus").waitFor();
-    await p.keyboard.press("Enter");
-    await button(p, "Copy questions").waitFor();
-  });
-  await review("comparison and decision", async (p) => {
-    const ranges = p.locator(".range:visible");
-    assert.equal(await ranges.count(), 3);
-    assert.equal(await ranges.first().getAttribute("id"), "range-goal");
-    await p.getByText("0 of 2 confirmed").waitFor();
-    const lean = await ranges.first().locator("button").first().boundingBox();
-    const ambitious = await ranges
-      .first()
-      .locator("button")
-      .last()
-      .boundingBox();
-    assert.ok(lean.x < ambitious.x && Math.abs(lean.y - ambitious.y) < 2);
-    await item(p, "style").getByText("Compare readings").click();
-    await p.locator("#range-style.current button:focus").waitFor();
-    await p
-      .getByRole("button", { name: /Use Ambitious for Visual style/ })
-      .click();
-    assert.equal(
-      await p.getByLabel("Label", { exact: true }).inputValue(),
-      "decision",
-    );
-    await click(p, "Save item");
-    await item(p, "style").getByText("Decided by you").waitFor();
-    await click(p, "Brief");
-    const brief = await copy(p, "Brief");
-    assert.match(
-      brief,
-      /Custom lettering and animated illustrations .*Decided by you/,
-    );
-    assert.ok(!brief.includes("Simple type and a neutral palette"));
-  });
-  for (const width of [360, 390, 1280]) {
-    await test("Compare a later request locally " + width, async () => {
-      const p = await page(width);
-      try {
-        await bakery(p);
-        await click(p, "Brief");
-        assert.equal(await p.locator(".later-request").count(), 0);
-        await click(p, "Review");
-        await click(p, "Approve all");
-        await click(p, "Brief");
-        const draft = () => p.evaluate(() => localStorage.getItem("briefready.v1"));
-        const before = await draft();
-        const requests = [];
-        p.on("request", r => requests.push(r.url()));
-        await p.locator(".later-request summary").click();
-        const box = p.getByLabel("Later client message");
-        await box.fill("Works on phones. Remove phone support. Add a gallery.");
-        await click(p, "Compare with brief");
-        const panel = p.locator(".later-request");
-        await panel.locator('[role="status"]:focus').waitFor();
-        assert.deepEqual(await panel.locator("li strong").allTextContents(), [
-          "Approved wording", "Possible change", "Possible addition",
-        ]);
-        assert.match(await panel.locator("li").nth(1).innerText(), /Remove phone support[\s\S]*“work on phones”/);
-        await shot(p, width + "-later");
-        assert.ok(!requests.some(url => url.includes("/api/")));
-        assert.equal(await draft(), before);
-        const copied = await copy(p, "Brief");
-        assert.doesNotMatch(copied, /Add a gallery/);
-        await p.emulateMedia({ media: "print" });
-        assert.equal(await panel.isVisible(), false);
-        await p.emulateMedia({ media: null });
-        await click(p, "Clear message");
-        assert.equal(await box.inputValue(), "");
-        assert.equal(await panel.locator("li").count(), 0);
-      } finally {
-        await p.close();
-      }
-    });
-  }
-  await test("Brief prints as a clean A4 PDF with the words", async () => {
-    const p = await page(794);
-    await bakery(p);
-    await click(p, "Brief");
-    await edit(p, "style");
-    await p.getByLabel("Label", { exact: true }).selectOption("decision");
-    await p.getByLabel("Wording").fill("नीला रंग, साफ़ और सरल");
-    await click(p, "Save item");
-    await edit(p, "pages");
-    await p.getByLabel("Topic", { exact: true }).fill("Mobile support");
-    await click(p, "Save item");
-    await edit(p, "project");
-    await p.getByRole("button", { name: "Approve" }).first().click();
-    await p.emulateMedia({ media: "print" });
-    const shown = await p.evaluate(() =>
-      [...document.querySelectorAll("button, select, input, textarea, nav, footer, [role=status]")]
-        .filter((el) => getComputedStyle(el).display !== "none").length,
-    );
-    assert.equal(shown, 0, "controls and status lines are hidden in print");
-    const words = await p.evaluate(() => document.querySelector(".brief")?.innerText ?? "");
-    assert.match(words, /Confirmed|Unclear|Missing|Needs your OK|Decided by you/);
-    assert.match(words, /“/);
-    assert.match(words, /Not approved yet/);
-    assert.equal(await p.locator(".brief .again").evaluate(el => getComputedStyle(el).opacity), "1");
-    assert.doesNotMatch(words, /Settle before quoting/);
-    assert.doesNotMatch(words, /Needs your OK|Check this quote/);
-    assert.equal(await p.locator(".pending-confirmation").count(), (words.match(/Not approved yet/g) ?? []).length);
-    // Only points still waiting for approval carry the unapproved line.
-    const marks = await p.evaluate(() =>
-      [...document.querySelectorAll(".brief article")].map((a) => ({
-        waiting: !!a.querySelector(".stamp.pending-confirmation"),
-        line: !!a.querySelector(".print-only") && getComputedStyle(a.querySelector(".print-only")).display !== "none",
-      })),
-    );
-    assert.ok(marks.some((m) => m.waiting) && marks.some((m) => !m.waiting), "both kinds on the page");
-    for (const m of marks) assert.equal(m.line, m.waiting, JSON.stringify(m));
-    const pdf = await p.pdf({ format: "A4", printBackground: true });
-    assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
-    const pages = pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g)?.length ?? 0;
-    assert.ok(pages >= 1 && pages <= 3, "pages " + pages);
-    const dir = process.env.BRIEFREADY_PDF_DIR;
-    if (dir) {
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(dir + "/brief-print-sample.pdf", pdf);
-      await p.screenshot({ path: dir + "/brief-print-sample.png", fullPage: true });
-    }
-    await p.emulateMedia({ media: null });
-    await p.close();
-  });
-
   for (const width of [360, 390, 768, 1280]) {
     await test("Round two " + width, () => roundTwo(width));
     await test("Bakery " + width, () => path(width));

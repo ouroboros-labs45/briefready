@@ -1,10 +1,12 @@
 import type { Span } from "./contract";
 
-export const stamp =
-  /^(?:\[\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]\s*|\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s+-\s*)/iu;
-const name = /^([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._'’+-]{0,48}):\s*/u;
-const client = /^(client|customer|buyer|ग्राहक)$/iu;
-const builder = /^(me|you|builder|freelancer|developer|designer|मैं)$/iu;
+const stamp =
+  /^(?:\[\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]\s*|\[\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\]\s*|\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s+-\s*)/iu;
+const name = /^([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._'’+()-]{0,48}):\s*/u;
+const client =
+  /^(?:client|customer|buyer|ग्राहक)$|\(\s*(?:client|customer|buyer|ग्राहक)\s*\)$/iu;
+const builder =
+  /^(?:me|you|builder|freelancer|developer|designer|मैं)$|\(\s*(?:me|you|builder|freelancer|dev|developer|designer|मैं)\s*\)$/iu;
 const unknown = /^(?:unknown(?: sender)?|anonymous|deleted user|system)$/iu;
 const heading =
   /^(?:target|format|output|tone|size|dimensions?|channel|platform|summary|background|context|details?|description|purpose|theme|tagline|title|event|venue|topic|task|project name|client name|quantity|usage|printing?|duration|length|music|inspiration|must haves?|nice to haves?|exclusions?|priority|status|important|example|links?|budget|deadline|timeline|launch|delivery|pages?|sections?|features?|scope|subject|re|from|to|cc|style|colou?rs?|content|goals?|objective|overview|about|domain|hosting|project|business|company|brand|audience|services?|references?|languages?|design|notes?|ps|price|cost|time|date|requirements?|deliverables?|(?:we |i )?needs?|(?:we |i )?wants?|payment|logo|website|site|app|location|address|phone|email|contact|thanks|regards|https?)$/i;
@@ -64,7 +66,7 @@ export function split(text: string) {
   const contact = /^(?:[^\s@]+@[^\s@]+\.[^\s@]+|\+?[\d\s()-]{8,20})$/;
   let end = tail.length;
   while (end > 1 && contact.test(content[tail[end - 1]].trim())) end--;
-
+  const last = tail[end - 1];
   const signoff =
     /^(?:--|(?:best |kind |warm )?regards|(?:best|warm) wishes|(?:yours )?sincerely|cheers|(?:many )?thanks(?: and regards)?|धन्यवाद)[,.!]?$/iu;
   const nameOnly = /^\p{Lu}[\p{L}\p{M}.'’ -]*$/u;
@@ -72,25 +74,6 @@ export function split(text: string) {
     const words = value.split(/\s+/);
     return words.length <= 3 && words.every((word) => nameOnly.test(word));
   };
-  // A reply often signs off immediately above the quoted conversation.
-  // Keep a standalone forward readable when there is no reply above it.
-  const replyTail = tail.slice(0, end).filter((i) => !quoted.has(i));
-  if (replyTail.some((i) => work.test(content[i]))) {
-    const at = replyTail.findLastIndex((i) => signoff.test(content[i].trim()));
-    const linesAfter = replyTail.slice(at + 1);
-    if (
-      at > 0 &&
-      linesAfter.length <= 3 &&
-      linesAfter.every((i) => signature(content[i].trim())) &&
-      !linesAfter.some((i) =>
-        /^(?:send|please|need|deliver|include|payment|budget|deadline|use|add)\b/i.test(
-          content[i],
-        ),
-      )
-    )
-      for (const i of replyTail.slice(at)) ignored.add(i);
-  }
-  const last = tail[end - 1];
   if (last !== undefined) {
     const before = tail[end - 2];
     const value = content[last].trim();
@@ -165,14 +148,13 @@ export function split(text: string) {
     function add(end: number) {
       const raw = part.slice(cursor, end).trimStart();
       const value = raw.trimEnd();
-      const left = base + end - raw.length;
-      const cuts = value ? [0, value.length] : [];
-      for (const [n, from] of cuts.slice(0, -1).entries()) {
+      if (value) {
         const id = "S" + (spans.length + 1);
+        const left = base + end - raw.length;
         spans.push({
           id,
-          start: left + from,
-          end: left + from + value.slice(from, cuts[n + 1]).trimEnd().length,
+          start: left,
+          end: left + value.length,
           speaker: "builder",
         });
         speakers.set(id, speaker);

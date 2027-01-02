@@ -1,34 +1,31 @@
 import { items, status, type State } from "./state";
 export function lines(s: State) {
-  const dismissed = new Set(s.dismissed);
-  const hidden = new Set(
-    s.review.vague.flatMap(({ quote }, n) =>
-      dismissed.has(n) ? [quote.start + ":" + quote.end] : [],
-    ),
-  );
   const marks = items(s).flatMap((i) =>
     i.quotes
       .filter(
-        (q) => i.label === "confirmed" || !hidden.has(q.start + ":" + q.end),
+        (q) =>
+          i.label === "confirmed" ||
+          !s.review.vague.some(
+            (v, n) =>
+              s.dismissed.includes(n) &&
+              v.quote.start === q.start &&
+              v.quote.end === q.end,
+          ),
       )
-      .map((q) => ({
-        ...q,
-        id: i.id,
-        solid: status(s, i).approved,
-        vague: -1,
-      })),
+      .map((q) => ({ ...q, id: i.id, solid: status(s, i).approved })),
   );
   s.review.vague.forEach(({ quote, itemId }, n) => {
-    if (!dismissed.has(n))
-      marks.push({ ...quote, id: itemId ?? "", solid: false, vague: n });
+    if (!s.dismissed.includes(n))
+      marks.push({ ...quote, id: itemId ?? "", solid: false });
   });
   const spans = [...s.review.spans].sort((a, b) => a.start - b.start);
   const bySpan = Map.groupBy(marks, (q) => q.spanId);
   let offset = 0;
   return [...spans, null].map((span) => {
-    // A line starts at its speaker name, not at the line break before it.
-    const before = span ? s.review.text.slice(offset, span.start) : "";
-    const start = offset + before.length - before.trimStart().length;
+    const start =
+      span && !s.review.text.slice(offset, span.start).trim()
+        ? span.start
+        : offset;
     const end = span?.end ?? s.review.text.length;
     offset = end;
     const ranges = span ? (bySpan.get(span.id) ?? []) : [];
@@ -42,7 +39,13 @@ export function lines(s: State) {
         const active = ranges.filter((q) => q.start <= from && q.end >= to);
         return {
           text: s.review.text.slice(from, to),
-          vague: active.find((mark) => mark.vague >= 0)?.vague ?? -1,
+          vague: s.review.vague.findIndex(
+            ({ quote }, n) =>
+              !s.dismissed.includes(n) &&
+              quote.spanId === span?.id &&
+              quote.start <= from &&
+              quote.end >= to,
+          ),
           ids: active.map((q) => q.id),
           solid: active.some((q) => q.solid),
         };

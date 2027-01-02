@@ -113,28 +113,3 @@ it("reads named cases from an extra file path and uses stable decision keys", ()
     1, 1,
   ]);
 });
-
-it("isolates an external set and keeps evidence opt-in", async () => {
-  expect(() => parseArgs(["--only-file"])).toThrow();
-  expect(() => parseArgs(["--interval-ms", "-1"])).toThrow();
-  const options = parseArgs([
-    "--only-file",
-    "/tmp/test.json",
-    "--interval-ms",
-    "3600",
-    "--evidence",
-  ]);
-  expect(options).toMatchObject({
-    onlyFile: true,
-    evidence: true,
-    interval: 3600,
-  });
-  for (const evidence of [false, true]) {
-    const report = await runCases([["one", cases.one]], 6, async () => result, {
-      evidence,
-    });
-    const first = report.cases[0].runs[0];
-    expect(first).toMatchObject({ ms: expect.any(Number), calls: 0 });
-    expect("items" in first).toBe(evidence);
-  }
-});

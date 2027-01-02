@@ -1,4 +1,3 @@
-import { stamp } from "./split";
 import { z } from "zod";
 import {
   Review,
@@ -10,11 +9,7 @@ import {
   type BriefItem,
 } from "./contract";
 
-const evidence = z.object({
-  question: Question,
-  reply: Reply,
-  reassigned: z.boolean().optional(),
-});
+const evidence = z.object({ question: Question, reply: Reply });
 const edit = z.object({
   id: z.string(),
   topic: z.string().trim().min(1),
@@ -34,10 +29,6 @@ const round = z.object({
 const revision = evidence.extend({
   round: z.number().int().nonnegative(),
   previous: z.string(),
-  // Old drafts only stored the value. Never infer an earlier quote from the current item.
-  before: edit
-    .pick({ quotes: true, label: true, approved: true, evidence: true })
-    .optional(),
 });
 const saved = z.object({
   review: Review,
@@ -115,16 +106,6 @@ export function restore(raw: string | null) {
       )
         return;
     }
-    function quoteMatches(q: z.infer<typeof Quote>) {
-      return s.review.spans.some(
-        (p) =>
-          p.id === q.spanId &&
-          p.speaker === "client" &&
-          p.start <= q.start &&
-          p.end >= q.end &&
-          s.review.text.slice(q.start, q.end) === q.text,
-      );
-    }
     for (const change of s.history ?? []) {
       const { question, reply, round } = change;
       if (
@@ -141,15 +122,6 @@ export function restore(raw: string | null) {
       )
         return;
       if (!validReply(question, reply)) return;
-      const prior = change.before?.evidence;
-      if (change.before?.quotes.some((q) => !quoteMatches(q))) return;
-      if (
-        prior &&
-        (prior.question.itemId !== question.itemId ||
-          prior.reply.answer !== change.previous ||
-          !validReply(prior.question, prior.reply))
-      )
-        return;
     }
     for (const i of s.edits) {
       if (i.manual && !manualValid(s, i)) return;
@@ -163,7 +135,20 @@ export function restore(raw: string | null) {
         i.wording = true;
         i.approved = false;
       }
-      if (i.quotes.some((q) => !quoteMatches(q))) return;
+      if (
+        i.quotes.some(
+          (q) =>
+            !s.review.spans.some(
+              (p) =>
+                p.id === q.spanId &&
+                p.speaker === "client" &&
+                p.start <= q.start &&
+                p.end >= q.end &&
+                s.review.text.slice(q.start, q.end) === q.text,
+            ),
+        )
+      )
+        return;
       if (
         (i.label === "missing" && i.quotes.length) ||
         (i.label === "decision" && i.quotes.length) ||
@@ -196,19 +181,7 @@ export function restore(raw: string | null) {
   }
 }
 
-const typedAnswer = /^([1-9]\d*)\.\s+(\S.*)$/;
-const unsureAnswer =
-  /^(?:not sure|unsure|maybe|no idea|pata nahi|पता नहीं|something else)[.!? ]*$/i;
-
 function validReply(question: Question, reply: Reply) {
-  // Client links distinguish "1. A" (literal text) from "1A" (a choice).
-  // Keep the numbered line as evidence, including when the words look like another code.
-  if (
-    reply.optionId === null &&
-    typedAnswer.exec(reply.replyQuote)?.[2] === reply.answer &&
-    !unsureAnswer.test(reply.answer)
-  )
-    return reply.questionId === question.id;
   const parsed =
     reply.optionId === null && reply.answer === reply.replyQuote
       ? assign(reply.replyQuote, question)
@@ -366,7 +339,7 @@ export function approvedReply(s: State, question: Question, reply: Reply) {
 
 export function copied(
   s: State,
-  date = new Date().toLocaleDateString("sv-SE"),
+  date = new Date().toISOString().slice(0, 10),
   snapshot = questions(s),
 ): State {
   if (s.snapshot && JSON.stringify(s.snapshot) === JSON.stringify(snapshot))
@@ -383,18 +356,13 @@ export function copied(
         question && reply && approvedReply(s, question, reply),
     );
   const keep = s.replyDraft && !finished;
-  // A pasted future round may have just become available for the first time.
-  const newlyAvailable = replyRound(s.replyDraft ?? "") === rounds.length;
   return {
     ...s,
     snapshot,
     rounds,
     replyDraft: finished ? "" : s.replyDraft,
-    draftQuestions:
-      keep && !newlyAvailable && !selectedRound(s)
-        ? sentQuestions(s)
-        : undefined,
-    replyRound: keep && !newlyAvailable ? selectedRound(s) : rounds.length,
+    draftQuestions: keep && !selectedRound(s) ? sentQuestions(s) : undefined,
+    replyRound: keep ? selectedRound(s) : rounds.length,
   };
 }
 export function selectedRound(s: State) {
@@ -402,15 +370,6 @@ export function selectedRound(s: State) {
 }
 /** `replaced`: the whole draft was selected and written over. */
 export function draftReply(s: State, text: string, replaced = false): State {
-  const asked = replyRound(text);
-  // A reply that names its round selects that round, if the brief has it.
-  if (asked !== undefined && roundExists(s, asked))
-    return {
-      ...s,
-      replyDraft: text,
-      draftQuestions: undefined,
-      replyRound: asked,
-    };
   const old = s.replyDraft?.trim();
   if (replaced && old && s.rounds && !text.includes(old))
     return {
@@ -434,16 +393,13 @@ export function sentQuestions(s: State) {
         (s.snapshot && !s.rounds ? s.snapshot : questions(s)));
 }
 export function draftMatches(s: State) {
-  const asked = replyRound(s.replyDraft ?? "");
-  // A round that does not exist matches nothing. Never fall back to the newest round.
-  if (asked !== undefined && !roundExists(s, asked)) return [];
   const sent = sentQuestions(s);
   const answers = match(s.replyDraft ?? "", sent);
   // Manual assignments have no question number. Only recover an unambiguous
   // approval made against this same round and question.
   return answers.map((answer) => {
     if (
-      answer.note ||
+      answer.reply ||
       answers.some((other) => other !== answer && other.raw === answer.raw)
     )
       return answer;
@@ -454,8 +410,7 @@ export function draftMatches(s: State) {
         sent.some((q) => JSON.stringify(q) === JSON.stringify(question)) &&
         approvedReply(s, question, reply),
     );
-    if (approved?.length !== 1 || (answer.reply && !approved[0].reassigned))
-      return answer;
+    if (approved?.length !== 1) return answer;
     const { question, reply } = approved[0];
     return { ...answer, question, reply };
   });
@@ -483,7 +438,6 @@ export function approve(
   question: Question,
   reply: Reply,
   round = selectedRound(s),
-  reassigned = false,
 ) {
   if (
     !validReply(question, reply) ||
@@ -496,19 +450,7 @@ export function approve(
     return s;
   const history = [
     ...(s.history ?? []),
-    {
-      question,
-      reply,
-      round,
-      previous: item.value || "To be confirmed",
-      before: {
-        quotes: item.quotes,
-        label: item.label,
-        approved: item.approved,
-        evidence: item.evidence,
-      },
-      ...(reassigned ? { reassigned: true } : {}),
-    },
+    { question, reply, round, previous: item.value || "To be confirmed" },
   ];
   return save(
     {
@@ -524,11 +466,7 @@ export function approve(
       approved: true,
       // The answer completes an open point, so its first words stay beside it.
       quotes: item.label === "unclear" || item.evidence ? item.quotes : [],
-      evidence: {
-        question,
-        reply,
-        ...(reassigned ? { reassigned: true } : {}),
-      },
+      evidence: { question, reply },
       wording: false,
       manual: undefined,
     },
@@ -594,14 +532,17 @@ function parseReply(
   if (!other && optionStart.test(body)) return;
   const words =
     other?.[2] ??
-    raw.match(
-      /^Q?\s*[1-9]\d*\s+((?:haan|han|हाँ|हां|yes|no|nahi|nahin|नहीं)[.!]?)$/i,
-    )?.[1] ??
     (/^q/i.test(raw) || (uniqueDeadline && asksDeadline(question))
       ? deadlineReply.exec(raw)?.[2]
       : undefined) ??
     (number ? body.match(/^[.)\:]\s*(.+)$/)?.[1] : body);
-  if (!words?.trim() || unsureAnswer.test(words)) return;
+  if (
+    !words?.trim() ||
+    /^(?:not sure|unsure|maybe|no idea|pata nahi|पता नहीं|something else)[.!? ]*$/i.test(
+      words,
+    )
+  )
+    return;
   return {
     questionId: question.id,
     optionId: null,
@@ -636,112 +577,22 @@ export function assign(
   };
 }
 
-// An explicit correction can read a code against another copied question.
-// Never rewrite the original code, or discard a possible quantity.
-export function reassign(raw: string, question: Question, position: number) {
-  return assign(raw, question, position) ?? parseReply(raw, question);
-}
-
-/** The round a reply says it answers: its first line is "Round N", optionally with a chat timestamp. */
-export function replyRound(text: string) {
-  const first = text
-    .split(/\r\n|\r|\n/)
-    .map((line) => line.trim())
-    .find(Boolean);
-  // WhatsApp exports can use brackets or a date followed by a dash.
-  // Ignore direction marks only while identifying the header, never in evidence.
-  const header = first?.replace(/[\u200e\u200f\u061c]/gu, "").trim();
-  if (!header) return;
-  const body = stamp.test(header)
-    ? header.replace(stamp, "").replace(/^[^:]{1,80}:\s*/, "")
-    : header;
-  const found = body.match(
-    /^(?:\[[^\]\n]{1,40}\]\s*[^:\n]{1,60}:\s*)?Round\s+(\d+)$/i,
-  );
-  return found ? Number(found[1]) : undefined;
-}
-export function roundExists(s: State, round: number) {
-  return round >= 1 && round <= (s.rounds?.length ?? 0);
-}
-type Matched = {
-  raw: string;
-  question?: Question;
-  reply?: Reply;
-  unclear?: boolean;
-  /** Plain words for why a line is not matched, when that is not obvious. */
-  note?: string;
-};
-/**
- * A reply that starts with "Round N" is read one answer per line, word for word.
- * No splitting on commas, semicolons or "and".
- */
-function matchByLine(text: string, list: Question[]) {
-  const lines = text
-    .split(/\r\n|\r|\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .slice(1);
-  // One reply, one round. From a second round line on, nothing can be matched.
-  const second = lines.findIndex((line) => replyRound(line) !== undefined);
-  const stray = (raw: string, index: number): Matched => {
-    const round = replyRound(raw);
-    return {
-      raw,
-      unclear: true,
-      note:
-        index === second && round !== undefined
-          ? `Paste round ${round} on its own`
-          : `Part of another round. Paste it on its own`,
-    };
-  };
-  return lines.map((raw, index): Matched => {
-    if (second !== -1 && index >= second) return stray(raw, index);
-    const code = raw.match(/^([1-9]\d*)\s*[.)]?\s*(?:option\s+)?[A-D]$/i);
-    const typed = raw.match(typedAnswer);
-    const number = Number((code ?? typed)?.[1]);
-    const question = number ? list[number - 1] : undefined;
-    if (!question) return { raw, unclear: true };
-    if (code && !typed) {
-      const reply = parseReply(raw, question, false);
-      return reply ? { raw, question, reply } : { raw, unclear: true };
-    }
-    if (!typed) return { raw, unclear: true };
-    const answer = typed[2].trim();
-    if (unsureAnswer.test(answer)) return { raw, unclear: true };
-    return {
-      raw,
-      question,
-      reply: {
-        questionId: question.id,
-        optionId: null,
-        answer,
-        replyQuote: raw,
-      },
-    };
-  });
-}
-
 export function match(text: string, list: Question[]) {
-  if (replyRound(text) !== undefined) return matchByLine(text, list);
-  // A greeting, chat preamble or separate reply before a header would make
-  // the legacy parser split typed lines and apply them to the selected round.
-  for (const line of text.split(/[\r\n]/)) {
-    const round = replyRound(line);
-    if (round !== undefined)
-      return [
-        { raw: text, unclear: true, note: `Paste round ${round} on its own` },
-      ];
-  }
-  const result: Matched[] = [];
+  const result: {
+    raw: string;
+    question?: Question;
+    reply?: Reply;
+    unclear?: boolean;
+  }[] = [];
   const uniqueDeadline = list.filter(asksDeadline).length === 1;
   const parts = text.split(
-    /[\n;]+|,\s*(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b|(?:haan|han|हाँ|हां|yes|no|nahi|nahin|नहीं)[.!]?(?=\s*(?:[,;\n]|$))|by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b))/i,
+    /[\n;]+|,\s*(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b|by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b))/i,
   );
   for (const part of parts) {
     let raw = part.trim();
     while (raw) {
       const first = raw.match(
-        /^(Q?\s*\d+\s*[.)\-:–—]?\s*(?:option\s+)?[A-D])(?:\s*,\s*|(?:\s*(?:&|\band\b|\baur\b)\s*|\s+)(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b|(?:haan|han|हाँ|हां|yes|no|nahi|nahin|नहीं)[.!]?(?=\s*(?:[,;\n]|$))|by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)))/i,
+        /^(Q?\s*\d+\s*[.)\-:–—]?\s*(?:option\s+)?[A-D])(?:\s*,\s*|(?:\s*(?:&|\band\b|\baur\b)\s*|\s+)(?=Q?\s*\d+\s*(?:[.)](?!\d)|[:\-–—]|(?:option\s+)?[A-D]\b|by\s+(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b)))/i,
       );
       const chunk = first?.[1] ?? raw;
       const number = chunk.match(numbered);
