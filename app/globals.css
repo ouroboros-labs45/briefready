@@ -5,7 +5,7 @@
 :root {
   /* Palette primitives — daylight drafting alabaster, carbon blueprint ink, single cobalt signal */
   --canvas: #f7f8fa;
-  --sheet: #ffffff;
+  --sheet: #fcfdff;
   --recess: #eef1f6;
   --recess-hover: #e5eaf2;
   --ink: #0c1220;
@@ -38,6 +38,8 @@
   --hero-ink-3: #94a3b8;
   --hero-warn-bg: rgba(248, 113, 113, 0.16);
   --hero-warn-ink: #fca5a5;
+  --hero-link-wash: rgba(37, 99, 235, 0.24);
+  --scrim: rgba(12, 18, 32, 0.52);
 
   /* Typography */
   --font-display: var(--serif), Georgia, serif;
@@ -66,6 +68,7 @@
 
   /* Elevation */
   --shadow-sheet: 0 1px 2px rgba(12, 18, 32, 0.04);
+  --shadow-dialog: 0 16px 40px rgba(12, 18, 32, 0.18);
 }
 
 html {
@@ -1340,8 +1343,11 @@ mark.active {
     overflow-x: visible;
   }
   .topnav a {
-    padding: 0 var(--s-2);
-    font-size: 0.875rem;
+    padding: 0 var(--s-1);
+    font-size: 0.8125rem;
+  }
+  .topnav a svg {
+    display: none;
   }
   .subtabs {
     flex-wrap: wrap;
@@ -1469,7 +1475,8 @@ mark.active {
   font-size: 0.8125rem;
   font-weight: 600;
 }
-.stage-tabs button:hover {
+.stage-tabs button:hover:not(:disabled),
+.stage-tabs button:focus-visible {
   background: transparent;
   color: var(--hero-ink);
 }
@@ -1477,15 +1484,17 @@ mark.active {
   color: var(--hero-ink);
   border-bottom-color: var(--signal);
 }
-.stage-load-btn {
+button.stage-load-btn {
   border: 1px solid var(--hero-line);
-  background: transparent;
+  background: var(--hero-panel);
   color: var(--hero-ink);
   padding: var(--s-1) var(--s-3);
   min-height: 32px;
   font-size: 0.8125rem;
 }
-.stage-load-btn:hover {
+button.stage-load-btn:hover:not(:disabled),
+button.stage-load-btn:active,
+button.stage-load-btn:focus-visible {
   background: var(--signal);
   border-color: var(--signal);
   color: var(--sheet);
@@ -1761,5 +1770,401 @@ mark.active {
   .stage-out-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s-1);
+  }
+}
+
+/* Command Palette & Re-imagined Navigation Primitives */
+.cmd-trigger {
+  min-height: 36px;
+  padding: 4px 12px;
+  background: var(--recess);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  gap: var(--s-2);
+}
+.cmd-trigger:hover {
+  background: var(--recess-hover);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.cmd-kbd {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  padding: 0 4px;
+  border-radius: var(--r-mark);
+  border: 1px solid var(--line-strong);
+  background: var(--sheet);
+  color: var(--ink-2);
+}
+.cmd-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--scrim);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh var(--s-4) var(--s-4);
+}
+.cmd-dialog {
+  width: 100%;
+  max-width: 560px;
+  background: var(--sheet);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-frame);
+  overflow: hidden;
+}
+.cmd-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--line);
+}
+.cmd-input-row input {
+  margin: 0;
+  border: 0;
+  background: transparent;
+  padding: var(--s-1) 0;
+  box-shadow: none;
+}
+.cmd-input-row input:focus {
+  background: transparent;
+  box-shadow: none;
+}
+.cmd-list {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: var(--s-2);
+  display: grid;
+  gap: var(--s-1);
+}
+.cmd-item {
+  width: 100%;
+  justify-content: space-between;
+  text-align: start;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: var(--s-2) var(--s-3);
+  min-height: 44px;
+  border-radius: var(--r-control);
+  white-space: normal;
+}
+.cmd-item.active,
+.cmd-item:hover {
+  background: var(--recess);
+  border-color: var(--line);
+}
+.cmd-item-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.cmd-item-hint {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-3);
+  margin-top: 4px;
+}
+.cmd-empty {
+  padding: var(--s-6);
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--ink-3);
+}
+
+/* Concentric Segmented Control (Replaces Native Select Dropdowns) */
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--s-1);
+  background: var(--recess);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  gap: var(--s-1);
+}
+.segmented button {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-3);
+  min-height: 32px;
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r-mark);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.segmented button:hover {
+  background: transparent;
+  color: var(--ink);
+}
+.segmented button[aria-pressed="true"] {
+  background: var(--sheet);
+  border-color: var(--line);
+  color: var(--ink);
+  box-shadow: var(--shadow-sheet);
+}
+
+/* Smart Live Paste Pre-Scan Bar */
+.prescan-bar {
+  margin-top: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  background: var(--recess);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.prescan-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hover-Linked Proofreader Stage on Homepage */
+.stage-span {
+  transition: background-color var(--t-fast) var(--ease-out);
+}
+.stage-span.linked {
+  background: var(--hero-link-wash);
+  margin-inline: calc(var(--s-3) * -1);
+  padding-inline: var(--s-3);
+  border-radius: var(--r-mark);
+}
+.stage-out-row {
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease-out);
+}
+.stage-out-row:hover,
+.stage-out-row.active {
+  background: var(--signal-wash);
+  margin-inline: calc(var(--s-3) * -1);
+  padding-inline: var(--s-3);
+  border-radius: var(--r-mark);
+}
+
+/* Asymmetric Editorial Showcase Bands (Kills Generic 2x2 Boxes) */
+.editorial-band {
+  margin-top: var(--s-12);
+  padding-top: var(--s-8);
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: var(--s-8);
+  align-items: start;
+}
+.editorial-band.reverse {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+}
+.editorial-points {
+  margin-top: var(--s-4);
+  display: grid;
+  gap: var(--s-3);
+}
+.editorial-point {
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+.editorial-point h3 {
+  font-size: 0.9375rem;
+}
+.editorial-point p {
+  font-size: 0.875rem;
+  margin-top: var(--s-1);
+  color: var(--ink-3);
+}
+.specimen-card {
+  padding: var(--s-6);
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: var(--r-frame);
+  box-shadow: var(--shadow-sheet);
+  display: grid;
+  gap: var(--s-4);
+}
+.specimen-row {
+  padding: var(--s-3);
+  background: var(--recess);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  font-size: 0.875rem;
+  display: grid;
+  gap: var(--s-2);
+}
+.specimen-offsets {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  color: var(--ink-3);
+}
+
+/* Two-Column Collision Card in Review */
+.clash-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+  margin: var(--s-3) 0;
+}
+.clash-side {
+  padding: var(--s-3);
+  background: var(--sheet);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-control);
+  font-size: 0.875rem;
+  color: var(--ink);
+}
+.clash-side-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--warn);
+  margin-bottom: var(--s-1);
+}
+
+/* Visual Effort-Swing Spectrum Bar */
+.swing-meter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 96px;
+}
+.swing-track {
+  height: 4px;
+  background: var(--recess);
+  border-radius: var(--r-mark);
+  overflow: hidden;
+}
+.swing-fill {
+  height: 100%;
+  background: var(--signal);
+}
+.swing-fill.high {
+  background: var(--warn);
+}
+
+/* Checklist Progress Header & Question Option Tiles */
+.progress-strip {
+  margin-bottom: var(--s-6);
+  padding: var(--s-3) var(--s-4);
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: var(--r-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+.progress-track {
+  flex: 1;
+  min-width: 120px;
+  max-width: 240px;
+  height: 4px;
+  background: var(--recess);
+  border-radius: var(--r-mark);
+  overflow: hidden;
+}
+.progress-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--verified);
+  transform-origin: left center;
+  transition: transform var(--t-med) var(--ease-out);
+}
+.option-tiles {
+  margin: var(--s-3) 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+.option-tile {
+  padding: var(--s-2) var(--s-3);
+  background: var(--recess);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  font-size: 0.875rem;
+  color: var(--ink);
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+
+/* Epistemic Ratio Bar & Search Toolbar in /briefs Archive */
+.briefs-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+  margin-bottom: var(--s-3);
+}
+.briefs-search {
+  max-width: 320px;
+  margin: 0;
+}
+.ratio-bar {
+  display: flex;
+  width: 120px;
+  height: 4px;
+  background: var(--recess);
+  border-radius: var(--r-mark);
+  overflow: hidden;
+  gap: 4px;
+  margin-top: var(--s-1);
+}
+.ratio-seg.confirmed {
+  background: var(--verified);
+}
+.ratio-seg.pending {
+  background: var(--signal);
+}
+.ratio-seg.unclear {
+  background: var(--warn);
+}
+.ratio-seg.missing {
+  background: var(--ink-4);
+}
+
+/* Reddit-style Nested Comment Guide Rail */
+.comment-rail {
+  border-left: 2px solid var(--line-strong);
+  padding-left: var(--s-4);
+  display: grid;
+  gap: var(--s-3);
+}
+
+/* Commons Cards Full-Width Grid inside Studio Context Band */
+.commons-ingested-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+
+@media (max-width: 1024px) {
+  .editorial-band,
+  .editorial-band.reverse {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .cmd-label {
+    display: none;
+  }
+  .clash-grid,
+  .option-tiles,
+  .commons-ingested-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

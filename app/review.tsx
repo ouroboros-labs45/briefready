@@ -488,7 +488,13 @@ function ContextLensPanel({ s }: { s: State }) {
 
       {(active.matchedCommons.length > 0 || active.webSources.length > 0) && (
         <div className="context-band">
-          <div className="editor-grid">
+          <div
+            className={
+              active.matchedCommons.length > 0 && active.webSources.length > 0
+                ? "editor-grid"
+                : undefined
+            }
+          >
             {active.matchedCommons.length > 0 && (
               <div>
                 <div className="entry-top" style={{ marginBottom: 8 }}>
@@ -497,7 +503,18 @@ function ContextLensPanel({ s }: { s: State }) {
                     Open Commons
                   </Link>
                 </div>
-                <div style={{ display: "grid", gap: 8 }}>
+                <div
+                  className={
+                    active.webSources.length > 0
+                      ? undefined
+                      : "commons-ingested-grid"
+                  }
+                  style={
+                    active.webSources.length > 0
+                      ? { display: "grid", gap: 8 }
+                      : undefined
+                  }
+                >
                   {active.matchedCommons.map((th) => (
                     <div key={th.id} className="surface-inset" style={{ padding: 12 }}>
                       <div style={{ fontWeight: 600, fontSize: "0.875rem", color: "var(--ink)" }}>
@@ -552,10 +569,32 @@ export function Brief({
 }: Props & { checklist: boolean }) {
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const listGroups = groups(s, checklist);
+  const allItems = listGroups.flatMap((g) => g.items);
+  const checkedCount = allItems.filter((item) => Boolean(checked[item.id])).length;
+  const totalCount = allItems.length;
+  const checkedPct = totalCount > 0 ? Math.round((checkedCount / totalCount) * 100) : 0;
 
   return (
     <div>
-      <section className={checklist ? "brief-grid" : "brief-grid"}>
+      {checklist && totalCount > 0 && (
+        <div className="progress-strip" aria-live="polite">
+          <div>
+            <span className="num" style={{ fontWeight: 600, color: "var(--ink)", fontSize: "0.875rem" }}>
+              {checkedCount} of {totalCount} deliverables checked
+            </span>
+            <span className="num" style={{ marginLeft: 8, fontSize: "0.8125rem", color: "var(--ink-3)" }}>
+              ({checkedPct}%)
+            </span>
+          </div>
+          <div className="progress-track" aria-hidden="true">
+            <div
+              className="progress-fill"
+              style={{ transform: `scaleX(${checkedPct / 100})` }}
+            />
+          </div>
+        </div>
+      )}
+      <section className="brief-grid">
         {listGroups.map((g) => (
           <div key={g.title} className="brief-section">
             <h2>{g.title}</h2>
@@ -879,9 +918,24 @@ export function ReviewScreen({ s, update }: Props) {
           {warning && (
             <section className="clash-box conflict" aria-labelledby="conflict-title">
               <h2 id="conflict-title">These may clash</h2>
-              {evidenceLines(warning).map((line, n) => (
-                <blockquote key={n}>{line}</blockquote>
-              ))}
+              {(() => {
+                const lines = evidenceLines(warning);
+                if (lines.length >= 2) {
+                  return (
+                    <div className="clash-grid">
+                      {lines.map((line, n) => (
+                        <div className="clash-side" key={n}>
+                          <div className="clash-side-label">
+                            {n === 0 ? "Requested scope" : n === 1 ? "Colliding constraint" : `Quote ${n + 1}`}
+                          </div>
+                          <div>{line}</div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                }
+                return lines.map((line, n) => <blockquote key={n}>{line}</blockquote>);
+              })()}
               <p className="clash-foot">
                 Agree what comes first. This is our warning, not something the
                 client said.
@@ -1000,16 +1054,38 @@ export function ReviewScreen({ s, update }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {openWithReadings.map(({ item, readings, risk }) => (
-                    <tr key={item.id}>
-                      <td>{item.topic}</td>
-                      <td>{readings!.floor}</td>
-                      <td>{readings!.ceiling}</td>
-                      <td className="num" style={{ whiteSpace: "nowrap" }}>
-                        {risk.minDays} to {risk.maxDays}d
-                      </td>
-                    </tr>
-                  ))}
+                  {openWithReadings.map(({ item, readings, risk }) => {
+                    const maxReference = Math.max(
+                      6,
+                      ...openWithReadings.map((r) => r.risk.maxDays),
+                    );
+                    const pct = Math.min(
+                      100,
+                      Math.max(14, Math.round((risk.maxDays / maxReference) * 100)),
+                    );
+                    return (
+                      <tr key={item.id}>
+                        <td>{item.topic}</td>
+                        <td>{readings!.floor}</td>
+                        <td>{readings!.ceiling}</td>
+                        <td className="num" style={{ whiteSpace: "nowrap" }}>
+                          <div className="swing-meter">
+                            <span>
+                              {risk.minDays} to {risk.maxDays}d
+                            </span>
+                            <div className="swing-track" aria-hidden="true">
+                              <div
+                                className={
+                                  risk.maxDays >= 4 ? "swing-fill high" : "swing-fill"
+                                }
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </section>

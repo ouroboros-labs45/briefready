@@ -186,9 +186,8 @@ Return ONLY valid JSON matching:
       "https://generativelanguage.googleapis.com";
     const models = Array.from(
       new Set([
-        process.env.GEMINI_MODEL || "gemini-3.8-flash",
-        "gemini-2.5-flash",
-        "gemini-3.6-flash",
+        process.env.GEMINI_MODEL || "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
       ]),
     );
     const signal = AbortSignal.timeout(15000);

@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { examples } from "@/lib/examples";
-import { speakers } from "@/lib/split";
+import { speakers, split } from "@/lib/split";
 import { getReview } from "@/lib/engine";
 import { mask } from "@/lib/input";
 import { copied, questions, restore, start, type State } from "@/lib/state";
@@ -37,9 +37,9 @@ const STAGE_DEMOS = [
       { id: "S5", speaker: "Client", text: "5 screens max, skip iOS for now, Android only." },
     ],
     outputs: [
-      { kind: "confirmed", tag: "Confirmed", text: "Android only, 5 screens max, iOS excluded [S5]" },
-      { kind: "unclear", tag: "Clash warning", text: "Uber-like app [S1] collides with by Friday asap [S2]" },
-      { kind: "signal-mark", tag: "Top question", text: "Launch a 5-screen Android pilot by Friday, or move the date?" },
+      { kind: "confirmed", tag: "Confirmed", spanIds: ["S5"], text: "Android only, 5 screens max, iOS excluded [S5]" },
+      { kind: "unclear", tag: "Clash warning", spanIds: ["S1"], text: "Uber-like app [S1] collides with by Friday asap [S2]" },
+      { kind: "signal-mark", tag: "Top question", spanIds: ["S1", "S5"], text: "Launch a 5-screen Android pilot by Friday, or move the date?" },
     ],
   },
   {
@@ -54,9 +54,9 @@ const STAGE_DEMOS = [
       { id: "S3", speaker: "Client", text: "Could you do this for ₹25,000?", vague: "question, not confirmed" },
     ],
     outputs: [
-      { kind: "confirmed", tag: "Confirmed", text: "4 pages: Home, Services, Doctors, Contact [S1]" },
-      { kind: "decision", tag: "Not included", text: "Online booking and payment gateway excluded [S2]" },
-      { kind: "unclear", tag: "Unclear", text: "Budget asked as question [S3]; Phase 2 blog tentative" },
+      { kind: "confirmed", tag: "Confirmed", spanIds: ["S1"], text: "4 pages: Home, Services, Doctors, Contact [S1]" },
+      { kind: "decision", tag: "Not included", spanIds: ["S2"], text: "Online booking and payment gateway excluded [S2]" },
+      { kind: "unclear", tag: "Unclear", spanIds: ["S3"], text: "Budget asked as question [S3]; Phase 2 blog tentative" },
     ],
   },
   {
@@ -71,9 +71,9 @@ const STAGE_DEMOS = [
       { id: "S3", speaker: "Client", text: "Please don't use copyrighted music." },
     ],
     outputs: [
-      { kind: "confirmed", tag: "Confirmed", text: "3 reels (30s) + 1 A3 poster, due 18 October [S1, S2]" },
-      { kind: "confirmed", tag: "Client provides", text: "Official logo and brand colors tomorrow [S3]" },
-      { kind: "missing", tag: "Missing", text: "Caption treatment, editable source files, and final approver" },
+      { kind: "confirmed", tag: "Confirmed", spanIds: ["S1", "S2"], text: "3 reels (30s) + 1 A3 poster, due 18 October [S1, S2]" },
+      { kind: "confirmed", tag: "Client provides", spanIds: ["S2"], text: "Official logo and brand colors tomorrow" },
+      { kind: "missing", tag: "Missing", spanIds: ["S3"], text: "Caption treatment, editable source files, and final approver" },
     ],
   },
 ] as const;
@@ -110,11 +110,28 @@ function Start({
 }) {
   const [client, setClient] = useState("");
   const [demoId, setDemoId] = useState<(typeof STAGE_DEMOS)[number]["id"]>("clash");
+  const [linkedSpans, setLinkedSpans] = useState<readonly string[]>([]);
   const names = speakers(input);
   const [hide, setHide] = useState(true);
   const [loading, setLoading] = useState(false);
   const [slow, setSlow] = useState(false);
   const demo = STAGE_DEMOS.find((d) => d.id === demoId) ?? STAGE_DEMOS[0];
+
+  const trimmed = input.trim();
+  const scanned = trimmed ? split(input) : null;
+  if (scanned && names.length && client) scanned.identify(client);
+  const scannedSpans = scanned ? scanned.spans : [];
+  const clientSpanCount = scannedSpans.filter((sp) => sp.speaker === "client").length;
+  const builderSpanCount = scannedSpans.filter((sp) => sp.speaker === "builder").length;
+  const maskedPreview = trimmed && hide ? mask(input) : input;
+  const maskedContacts =
+    trimmed && hide
+      ? Math.max(
+          0,
+          (maskedPreview.match(/\[(?:email|phone)\]/g)?.length ?? 0) -
+            (input.match(/\[(?:email|phone)\]/g)?.length ?? 0),
+        )
+      : 0;
 
   useEffect(() => {
     if (!loading) return;
@@ -188,6 +205,34 @@ function Start({
                   }}
                 />
               </label>
+
+              {trimmed && (
+                <div className="prescan-bar" aria-live="polite">
+                  <span className="prescan-metric">
+                    <span className="mono" style={{ color: "var(--signal)", fontWeight: 600 }}>
+                      {clientSpanCount}
+                    </span>
+                    client {clientSpanCount === 1 ? "span" : "spans"} indexed
+                  </span>
+                  {builderSpanCount > 0 && (
+                    <span className="prescan-metric">
+                      <span className="mono" style={{ color: "var(--ink)", fontWeight: 600 }}>
+                        {builderSpanCount}
+                      </span>
+                      builder {builderSpanCount === 1 ? "line" : "lines"} isolated
+                    </span>
+                  )}
+                  {maskedContacts > 0 && (
+                    <span className="prescan-metric">
+                      <span className="mono" style={{ color: "var(--verified)", fontWeight: 600 }}>
+                        {maskedContacts}
+                      </span>
+                      {maskedContacts === 1 ? "contact" : "contacts"} ready to mask
+                    </span>
+                  )}
+                </div>
+              )}
+
               {input.length >= 18000 && (
                 <p className="num" style={{ fontSize: "0.8125rem", color: "var(--ink-3)", marginTop: 4 }}>
                   {20000 - input.length} characters left
@@ -253,7 +298,10 @@ function Start({
                     type="button"
                     role="tab"
                     aria-selected={demoId === d.id}
-                    onClick={() => setDemoId(d.id)}
+                    onClick={() => {
+                      setDemoId(d.id);
+                      setLinkedSpans([]);
+                    }}
                   >
                     {d.tab}
                   </button>
@@ -270,33 +318,48 @@ function Start({
 
             <div className="stage-source">
               <div className="stage-caption">{demo.channel}</div>
-              {demo.highlights.map((h) => (
-                <div
-                  key={h.id}
-                  className={"muted" in h && h.muted ? "stage-span muted" : "stage-span"}
-                >
-                  <span className="stage-span-id">{h.id}</span>
-                  <div>
-                    <span>{h.text}</span>
-                    {"vague" in h && h.vague && (
-                      <span className="stage-flag">{h.vague}</span>
-                    )}
-                    {"muted" in h && h.muted && (
-                      <span className="stage-flag-muted">Builder excluded</span>
-                    )}
+              {demo.highlights.map((h) => {
+                const isLinked = linkedSpans.includes(h.id);
+                return (
+                  <div
+                    key={h.id}
+                    className={
+                      ("muted" in h && h.muted ? "stage-span muted" : "stage-span") +
+                      (isLinked ? " linked" : "")
+                    }
+                  >
+                    <span className="stage-span-id">{h.id}</span>
+                    <div>
+                      <span>{h.text}</span>
+                      {"vague" in h && h.vague && (
+                        <span className="stage-flag">{h.vague}</span>
+                      )}
+                      {"muted" in h && h.muted && (
+                        <span className="stage-flag-muted">Builder excluded</span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="stage-output">
-              <div className="stage-caption">Verified output</div>
-              {demo.outputs.map((o) => (
-                <div key={o.text} className="stage-out-row">
-                  <span className={"stamp " + o.kind}>{o.tag}</span>
-                  <span>{o.text}</span>
-                </div>
-              ))}
+              <div className="stage-caption">Verified output (hover a line to trace its quote)</div>
+              {demo.outputs.map((o) => {
+                const isActive = o.spanIds.some((id) => linkedSpans.includes(id));
+                return (
+                  <div
+                    key={o.text}
+                    className={isActive ? "stage-out-row active" : "stage-out-row"}
+                    onMouseEnter={() => setLinkedSpans(o.spanIds)}
+                    onMouseLeave={() => setLinkedSpans([])}
+                    onClick={() => setLinkedSpans(o.spanIds)}
+                  >
+                    <span className={"stamp " + o.kind}>{o.tag}</span>
+                    <span>{o.text}</span>
+                  </div>
+                );
+              })}
             </div>
           </aside>
         </div>
@@ -333,46 +396,70 @@ function Start({
           </div>
         </section>
 
-        <section className="showcase-grid" aria-label="Core engineering guarantees">
-          <div className="surface showcase-card">
-            <h3>Quote-locked verification</h3>
-            <p>
-              Every confirmed line binds to exact UTF-16 character offsets in the client’s own spans. Builder lines in pasted WhatsApp threads are isolated out automatically.
+        <section className="editorial-band" aria-labelledby="proof-engine-heading">
+          <div>
+            <h2 id="proof-engine-heading">Every claim carries a receipt</h2>
+            <p style={{ marginTop: 8, fontSize: "0.9375rem", color: "var(--ink-2)" }}>
+              Instead of guessing a smooth summary, BriefReady runs deterministic checks in code before anything earns a Confirmed stamp.
             </p>
+            <div className="editorial-points">
+              <div className="editorial-point">
+                <h3>Exact UTF-16 offset verification</h3>
+                <p>
+                  Every client quote binds to a numbered sentence and character offset. Unverified claims downgrade automatically to Unclear.
+                </p>
+              </div>
+              <div className="editorial-point">
+                <h3>Automatic builder isolation</h3>
+                <p>
+                  Paste a full two-way WhatsApp chat and your own suggestions stay muted so they never turn into client commitments.
+                </p>
+              </div>
+              <div className="editorial-point">
+                <h3>Drift guard on manual edits</h3>
+                <p>
+                  Rewriting a confirmed item resets approval and warns you to check that your wording still matches the client&apos;s quote.
+                </p>
+              </div>
+            </div>
           </div>
-          <div className="surface showcase-card">
-            <h3>Web + Commons client lens</h3>
-            <p>
-              Infers project norms, target audience, and client mindset by blending live search context with real freelancer threads from Commons, strictly apart from client facts.
-            </p>
-          </div>
-          <div className="surface showcase-card">
-            <h3>Scope-vs-deadline clash radar</h3>
-            <p>
-              Flags when heavy builds (like a named consumer app) collide with tight weekday deadlines or small budgets, and ranks the exact trade-off question first.
-            </p>
-          </div>
-          <div className="surface showcase-card">
-            <h3>Human OK & reply round-trips</h3>
-            <p>
-              Edit any wording (approval resets automatically with a drift warning), copy for WhatsApp, Email, or Markdown, and paste replies like 1A 2B to update the brief.
-            </p>
+
+          <div className="specimen-card" aria-label="Deterministic quote verification specimen">
+            <div className="entry-top">
+              <h3>Verification ledger specimen</h3>
+              <span className="stamp confirmed">Verified in code</span>
+            </div>
+            <div className="specimen-row">
+              <div className="specimen-offsets">
+                <span className="mono">Span S5 · UTF-16 [276..328]</span>
+                <span className="stamp confirmed">Confirmed</span>
+              </div>
+              <div>
+                <strong>Platform & size:</strong> Android only, 5 screens max, iOS skipped
+              </div>
+              <blockquote className="quote-block" style={{ marginTop: 0 }}>
+                “Actually make it 5 screens max, skip iOS for now, Android only.”
+              </blockquote>
+            </div>
+            <div className="specimen-row">
+              <div className="specimen-offsets">
+                <span className="mono">Span S1 + S2 · Clash detector</span>
+                <span className="stamp unclear">Needs decision</span>
+              </div>
+              <div>
+                <strong>Scope vs deadline:</strong> App like Uber collides with live by Friday asap
+              </div>
+            </div>
+            <div className="action-row">
+              <Link href="/how-it-works" className="pillar-link" style={{ marginTop: 0 }}>
+                Inspect the 5-stage pipeline
+              </Link>
+            </div>
           </div>
         </section>
 
-        <section className="commons-preview" aria-labelledby="commons-preview-heading">
-          <div className="section-head">
-            <div>
-              <h2 id="commons-preview-heading">Active discussions in Commons</h2>
-              <p style={{ marginTop: 4, fontSize: "0.9375rem", color: "var(--ink-3)" }}>
-                Real scoping threads from builders and clients, automatically indexed into Studio context.
-              </p>
-            </div>
-            <Link href="/commons" className="btn">
-              Browse all threads
-            </Link>
-          </div>
-          <div className="commons-preview-grid">
+        <section className="editorial-band reverse" aria-labelledby="commons-preview-heading">
+          <div className="commons-list">
             {SEED_THREADS.slice(0, 2).map((th) => (
               <article key={th.id} className="surface showcase-card">
                 <h3>{th.title}</h3>
@@ -401,6 +488,35 @@ function Start({
                 </div>
               </article>
             ))}
+          </div>
+
+          <div>
+            <h2 id="commons-preview-heading">Live web + Commons context lens</h2>
+            <p style={{ marginTop: 8, fontSize: "0.9375rem", color: "var(--ink-2)" }}>
+              Studio automatically matches relevant discussions from Commons and blends them with live search to explain project norms, target audience, and client mindset.
+            </p>
+            <div className="editorial-points">
+              <div className="editorial-point">
+                <h3>Strictly separated from client facts</h3>
+                <p>
+                  Inferred context sits in its own read-only panel inside Brief so it helps you ask smarter questions without polluting confirmed requirements.
+                </p>
+              </div>
+              <div className="editorial-point">
+                <h3>Conversational builder & client threads</h3>
+                <p>
+                  Share real scoping stories or open briefs in natural language. BriefReady scans takeaways automatically for future reviews.
+                </p>
+              </div>
+            </div>
+            <div className="action-row" style={{ marginTop: 20 }}>
+              <Link href="/commons" className="btn primary">
+                Browse Commons
+              </Link>
+              <Link href="/briefs" className="btn">
+                Open Briefs archive
+              </Link>
+            </div>
           </div>
         </section>
       </div>
@@ -800,8 +916,28 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
                   </button>
                 ) : (
                   <>
+                    <div className="segmented" role="group" aria-label="Choose copy format">
+                      {(["WhatsApp", "Email", "Markdown"] as const).map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          aria-pressed={format === f}
+                          onClick={() => {
+                            setFormat(f);
+                            try {
+                              localStorage.setItem(key + ".format", f);
+                            } catch {
+                              setStatus("Couldn’t save the format");
+                            }
+                          }}
+                        >
+                          {f}
+                        </button>
+                      ))}
+                    </div>
                     <select
-                      className="compact"
+                      className="sr-only"
+                      tabIndex={-1}
                       aria-label="Copy format"
                       value={format}
                       onChange={(e) => {

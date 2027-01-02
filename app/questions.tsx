@@ -110,13 +110,13 @@ function QuestionRow({
               </button>
             </div>
           </div>
-          <ul className="question-options">
+          <ul className="option-tiles">
             {q.options.map((o) => (
-              <li key={o.id}>
-                <span className="mono" style={{ fontWeight: 600, color: "var(--ink)", marginRight: 8 }}>
+              <li key={o.id} className="option-tile">
+                <span className="mono" style={{ fontWeight: 600, color: "var(--signal)" }}>
                   {o.id}.
                 </span>
-                {o.text}
+                <span>{o.text}</span>
               </li>
             ))}
           </ul>

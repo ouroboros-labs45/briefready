@@ -23,6 +23,7 @@ const ARCHETYPE_NAMES: Record<string, string> = {
 export default function BriefsPage() {
   const router = useRouter();
   const [saved, setSaved] = useState<ArchivedBrief[]>([]);
+  const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
 
   useEffect(() => {
@@ -47,6 +48,18 @@ export default function BriefsPage() {
     setStatus("Removed brief from archive.");
   }
 
+  const needle = query.trim().toLowerCase();
+  const filtered = needle
+    ? saved.filter(
+        (entry) =>
+          entry.title.toLowerCase().includes(needle) ||
+          entry.preview.toLowerCase().includes(needle) ||
+          (ARCHETYPE_NAMES[entry.archetype] ?? entry.archetype)
+            .toLowerCase()
+            .includes(needle),
+      )
+    : saved;
+
   return (
     <div className="shell">
       <main id="main" tabIndex={-1}>
@@ -67,14 +80,32 @@ export default function BriefsPage() {
         </div>
 
         <section style={{ marginTop: 24 }} aria-labelledby="saved-heading">
-          <h2 id="saved-heading" style={{ marginBottom: 12 }}>
-            Saved client briefs ({saved.length})
-          </h2>
+          <div className="briefs-toolbar">
+            <h2 id="saved-heading">
+              Saved client briefs ({filtered.length})
+            </h2>
+            {saved.length > 0 && (
+              <input
+                type="search"
+                className="briefs-search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Filter briefs by client or category..."
+                aria-label="Filter saved briefs"
+              />
+            )}
+          </div>
           {saved.length === 0 ? (
             <div className="surface" style={{ padding: 24 }}>
               <p style={{ color: "var(--ink-2)" }}>
                 No archived briefs yet. Review a client request in Studio and click{" "}
                 <strong>Save to archive</strong> to keep multiple clients organized side by side.
+              </p>
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="surface" style={{ padding: 24 }}>
+              <p style={{ color: "var(--ink-2)" }}>
+                No saved briefs match “{query}”.
               </p>
             </div>
           ) : (
@@ -83,70 +114,107 @@ export default function BriefsPage() {
                 <tr>
                   <th>Brief</th>
                   <th>Category</th>
-                  <th>Confirmed</th>
+                  <th>Epistemic balance</th>
                   <th>Open points</th>
                   <th>Updated</th>
                   <th style={{ textAlign: "end" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {saved.map((entry) => (
-                  <tr key={entry.id}>
-                    <td>
-                      <div style={{ fontWeight: 600, color: "var(--ink)" }}>
-                        {entry.title}
-                      </div>
-                      <div style={{ fontSize: "0.8125rem", color: "var(--ink-3)", marginTop: 2 }}>
-                        {entry.preview}
-                      </div>
-                    </td>
-                    <td>
-                      <span className="stamp">
-                        {ARCHETYPE_NAMES[entry.archetype] ?? entry.archetype}
-                      </span>
-                      {entry.hasConflict && (
-                        <span className="stamp unclear" style={{ marginLeft: 6 }}>
-                          Clash
+                {filtered.map((entry) => {
+                  const total = Math.max(
+                    1,
+                    entry.confirmed + entry.pending + entry.unclear + entry.missing,
+                  );
+                  return (
+                    <tr key={entry.id}>
+                      <td>
+                        <div style={{ fontWeight: 600, color: "var(--ink)" }}>
+                          {entry.title}
+                        </div>
+                        <div style={{ fontSize: "0.8125rem", color: "var(--ink-3)", marginTop: 4 }}>
+                          {entry.preview}
+                        </div>
+                      </td>
+                      <td>
+                        <span className="stamp">
+                          {ARCHETYPE_NAMES[entry.archetype] ?? entry.archetype}
                         </span>
-                      )}
-                    </td>
-                    <td className="num">
-                      <span className="stamp confirmed">
-                        {entry.confirmed} ok
-                      </span>
-                      {entry.pending > 0 && (
-                        <span className="stamp pending-confirmation" style={{ marginLeft: 6 }}>
-                          {entry.pending} pending
-                        </span>
-                      )}
-                    </td>
-                    <td className="num" style={{ color: "var(--ink-2)" }}>
-                      {entry.unclear} unclear, {entry.missing} missing
-                    </td>
-                    <td className="num" style={{ fontSize: "0.8125rem", color: "var(--ink-3)" }}>
-                      {new Date(entry.updatedAt).toLocaleDateString("en-IN", {
-                        day: "numeric",
-                        month: "short",
-                      })}
-                    </td>
-                    <td style={{ textAlign: "end" }}>
-                      <div className="action-row" style={{ justifyContent: "flex-end" }}>
-                        <button
-                          className="signal"
-                          onClick={() => openBrief(entry.state)}
+                        {entry.hasConflict && (
+                          <span className="stamp unclear" style={{ marginLeft: 8 }}>
+                            Clash
+                          </span>
+                        )}
+                      </td>
+                      <td className="num">
+                        <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "nowrap" }}>
+                          <span className="stamp confirmed">
+                            {entry.confirmed} ok
+                          </span>
+                          {entry.pending > 0 && (
+                            <span className="stamp pending-confirmation">
+                              {entry.pending} pending
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          className="ratio-bar"
+                          aria-label={`${entry.confirmed} confirmed, ${entry.pending} pending, ${entry.unclear} unclear, ${entry.missing} missing`}
                         >
-                          Open
-                        </button>
-                        <button
-                          className="danger-ghost"
-                          onClick={() => handleDelete(entry.id)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          {entry.confirmed > 0 && (
+                            <span
+                              className="ratio-seg confirmed"
+                              style={{ flex: entry.confirmed / total }}
+                            />
+                          )}
+                          {entry.pending > 0 && (
+                            <span
+                              className="ratio-seg pending"
+                              style={{ flex: entry.pending / total }}
+                            />
+                          )}
+                          {entry.unclear > 0 && (
+                            <span
+                              className="ratio-seg unclear"
+                              style={{ flex: entry.unclear / total }}
+                            />
+                          )}
+                          {entry.missing > 0 && (
+                            <span
+                              className="ratio-seg missing"
+                              style={{ flex: entry.missing / total }}
+                            />
+                          )}
+                        </div>
+                      </td>
+                      <td className="num" style={{ color: "var(--ink-2)" }}>
+                        {entry.unclear} unclear, {entry.missing} missing
+                      </td>
+                      <td className="num" style={{ fontSize: "0.8125rem", color: "var(--ink-3)" }}>
+                        {new Date(entry.updatedAt).toLocaleDateString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                        })}
+                      </td>
+                      <td style={{ textAlign: "end" }}>
+                        <div className="action-row" style={{ justifyContent: "flex-end" }}>
+                          <button
+                            className="signal"
+                            onClick={() => openBrief(entry.state)}
+                          >
+                            Open
+                          </button>
+                          <button
+                            className="danger-ghost"
+                            onClick={() => handleDelete(entry.id)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}

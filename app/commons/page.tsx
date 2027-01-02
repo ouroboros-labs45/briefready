@@ -19,6 +19,7 @@ export default function CommonsPage() {
   const [threads, setThreads] = useState<CommonsThread[]>([]);
   const [activeGroup, setActiveGroup] = useState<"all" | CommonsGroup>("all");
   const [sortBy, setSortBy] = useState<"top" | "recent">("top");
+  const [onlyWithPrompt, setOnlyWithPrompt] = useState(false);
   const [query, setQuery] = useState("");
   const [voted, setVoted] = useState<Record<string, boolean>>({});
   const [openComments, setOpenComments] = useState<Record<string, boolean>>({});
@@ -53,6 +54,7 @@ export default function CommonsPage() {
     const needle = query.trim().toLowerCase();
     const filtered = threads.filter((t) => {
       if (activeGroup !== "all" && t.group !== activeGroup) return false;
+      if (onlyWithPrompt && !t.sampleRequest) return false;
       if (!needle) return true;
       return (
         t.title.toLowerCase().includes(needle) ||
@@ -64,7 +66,7 @@ export default function CommonsPage() {
       return [...filtered].sort((a, b) => b.votes - a.votes);
     }
     return filtered;
-  }, [threads, activeGroup, sortBy, query]);
+  }, [threads, activeGroup, onlyWithPrompt, sortBy, query]);
 
   function loadIntoStudio(requestText: string) {
     try {
@@ -288,15 +290,25 @@ export default function CommonsPage() {
                 aria-label="Search Commons discussions"
                 style={{ margin: 0, flex: 1 }}
               />
-              <div className="action-row">
+              <button
+                type="button"
+                className={onlyWithPrompt ? "signal" : "ghost"}
+                aria-pressed={onlyWithPrompt}
+                onClick={() => setOnlyWithPrompt(!onlyWithPrompt)}
+              >
+                With Studio prompt
+              </button>
+              <div className="segmented" role="group" aria-label="Sort discussions">
                 <button
-                  className={sortBy === "top" ? "signal" : "ghost"}
+                  type="button"
+                  aria-pressed={sortBy === "top"}
                   onClick={() => setSortBy("top")}
                 >
                   Top
                 </button>
                 <button
-                  className={sortBy === "recent" ? "signal" : "ghost"}
+                  type="button"
+                  aria-pressed={sortBy === "recent"}
                   onClick={() => setSortBy("recent")}
                 >
                   Recent
@@ -398,16 +410,18 @@ export default function CommonsPage() {
 
                       {expanded && (
                         <div className="comments-box">
-                          {t.comments.map((c) => (
-                            <div key={c.id} className="comment-row">
-                              <div className="commons-meta" style={{ marginBottom: 4 }}>
-                                <strong style={{ color: "var(--ink)" }}>u/{c.author}</strong>
-                                <span>{c.role}</span>
-                                <span className="num">{c.createdAt}</span>
+                          <div className="comment-rail">
+                            {t.comments.map((c) => (
+                              <div key={c.id} className="comment-row">
+                                <div className="commons-meta" style={{ marginBottom: 4 }}>
+                                  <strong style={{ color: "var(--ink)" }}>u/{c.author}</strong>
+                                  <span>{c.role}</span>
+                                  <span className="num">{c.createdAt}</span>
+                                </div>
+                                <p style={{ fontSize: "0.9375rem" }}>{c.body}</p>
                               </div>
-                              <p style={{ fontSize: "0.9375rem" }}>{c.body}</p>
-                            </div>
-                          ))}
+                            ))}
+                          </div>
 
                           <form
                             className="comment-form"
