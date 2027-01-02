@@ -1,6 +1,17 @@
 "use client";
+
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  ChevronUp,
+  MessageSquare,
+  Plus,
+  Search,
+  Send,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
 import {
   addComment,
   COMMONS_GROUPS,
@@ -10,6 +21,22 @@ import {
   type CommonsGroup,
   type CommonsThread,
 } from "@/lib/commons";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 const ACTIVE_KEY = "briefready.v1";
 const DRAFT_KEY = "briefready.v1.draft";
@@ -23,7 +50,9 @@ export default function CommonsPage() {
   const [query, setQuery] = useState("");
   const [voted, setVoted] = useState<Record<string, boolean>>({});
   const [openComments, setOpenComments] = useState<Record<string, boolean>>({});
-  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>(
+    {},
+  );
   const [commentAuthor, setCommentAuthor] = useState("");
 
   const [composing, setComposing] = useState(false);
@@ -103,7 +132,10 @@ export default function CommonsPage() {
     setComposing(false);
     setActiveGroup("all");
     setSortBy("recent");
-    setStatus("Discussion posted. BriefReady automatically scanned its scope takeaways for Studio.");
+    setStatus(
+      "Discussion posted. BriefReady automatically scanned its scope takeaways for Studio.",
+    );
+    toast.success("Discussion posted and indexed for Studio");
   }
 
   function handleComment(threadId: string, e: React.FormEvent) {
@@ -118,347 +150,514 @@ export default function CommonsPage() {
     setThreads(next);
     setCommentDrafts({ ...commentDrafts, [threadId]: "" });
     setOpenComments({ ...openComments, [threadId]: true });
+    toast.success("Reply added to thread");
   }
 
   return (
-    <div className="shell">
-      <main id="main" tabIndex={-1}>
-        <div className="workbench-head">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10">
+      <main id="main" tabIndex={-1} className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1>Commons</h1>
-            <p className="intake-lead" style={{ marginTop: 8 }}>
-              Candid client stories, scoping debates, and open briefs shared by builders and clients. Write naturally: BriefReady scans discussions automatically to enrich your Studio context.
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+              Commons
+            </h1>
+            <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              Candid client stories, scoping debates, and open briefs shared by
+              builders and clients. Write naturally: BriefReady scans
+              discussions automatically to enrich your Studio context.
             </p>
           </div>
-          <button
-            className="primary"
+          <Button
+            variant={composing ? "outline" : "brand"}
             onClick={() => {
               setComposing(!composing);
               setStatus("");
             }}
             aria-expanded={composing}
+            className="w-full sm:w-auto"
           >
-            {composing ? "Close composer" : "Start a discussion"}
-          </button>
+            {composing ? (
+              <>
+                <X data-icon="inline-start" />
+                Close composer
+              </>
+            ) : (
+              <>
+                <Plus data-icon="inline-start" />
+                Start a discussion
+              </>
+            )}
+          </Button>
         </div>
 
-        <div
-          className={status ? "status-bar" : "status-bar-empty"}
-          role="status"
-          style={status ? { marginTop: 16 } : undefined}
-        >
-          {status}
-        </div>
-
-        {composing && (
-          <form
-            className="surface"
-            style={{ padding: 24, marginTop: 20, marginBottom: 24 }}
-            onSubmit={handlePost}
+        {status && (
+          <div
+            role="status"
+            className="rounded-lg border border-border bg-card px-3.5 py-2 text-sm text-foreground"
           >
-            <h2>Start a discussion</h2>
-            <p style={{ marginTop: 4, fontSize: "0.875rem", color: "var(--ink-3)" }}>
-              Talk like a real thread: share a client situation, ask how others handle a tricky scope ask, or post an open brief.
-            </p>
-            <div className="editor-grid" style={{ marginTop: 12 }}>
-              <label className="field">
-                Group
-                <select
-                  value={group}
-                  onChange={(e) => setGroup(e.target.value as CommonsGroup)}
-                >
-                  {COMMONS_GROUPS.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                Your handle
-                <input
-                  value={author}
-                  onChange={(e) => setAuthor(e.target.value)}
-                  placeholder="e.g. rahul_builds"
-                />
-              </label>
-            </div>
-            <div className="editor-grid">
-              <label className="field">
-                Thread title
-                <input
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="What happened with the client or what do you want feedback on?"
-                />
-              </label>
-              <label className="field">
-                Role or city (optional)
-                <input
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                  placeholder="e.g. Freelance designer, Pune"
-                />
-              </label>
-            </div>
-            <label className="field">
-              Write your post
-              <textarea
-                required
-                rows={4}
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                placeholder="Tell the story, what went sideways, or what question actually worked..."
-              />
-            </label>
-            <label className="field">
-              Optional client message snippet (lets readers test it in Studio with 1 click)
-              <textarea
-                rows={2}
-                value={sampleRequest}
-                onChange={(e) => setSampleRequest(e.target.value)}
-                placeholder="Optional anonymized client message..."
-              />
-            </label>
-            <div className="composer-bar">
-              <label className="check-label">
-                <input
-                  type="checkbox"
-                  checked={maskMoney}
-                  onChange={(e) => setMaskMoney(e.target.checked)}
-                />
-                Mask exact currency amounts automatically before posting
-              </label>
-              <div className="action-row">
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() => setComposing(false)}
-                >
-                  Cancel
-                </button>
-                <button className="primary">Post discussion</button>
-              </div>
-            </div>
-          </form>
+            {status}
+          </div>
         )}
 
-        <div className="commons-layout">
-          <aside className="commons-rail" aria-label="Community groups">
-            <div className="surface" style={{ padding: 16 }}>
-              <h3 style={{ marginBottom: 12 }}>Groups</h3>
-              <div className="group-nav">
+        {composing && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg">Start a discussion</CardTitle>
+              <CardDescription>
+                Talk like a real thread: share a client situation, ask how
+                others handle a tricky scope ask, or post an open brief.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form className="flex flex-col gap-4" onSubmit={handlePost}>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="post-group">Group</Label>
+                    <select
+                      id="post-group"
+                      value={group}
+                      onChange={(e) => setGroup(e.target.value as CommonsGroup)}
+                      className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+                    >
+                      {COMMONS_GROUPS.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="post-author">Your handle</Label>
+                    <Input
+                      id="post-author"
+                      value={author}
+                      onChange={(e) => setAuthor(e.target.value)}
+                      placeholder="e.g. rahul_builds"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="post-title">Thread title</Label>
+                    <Input
+                      id="post-title"
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="What happened with the client or what do you want feedback on?"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="post-role">Role or city (optional)</Label>
+                    <Input
+                      id="post-role"
+                      value={role}
+                      onChange={(e) => setRole(e.target.value)}
+                      placeholder="e.g. Freelance designer, Pune"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="post-body">Write your post</Label>
+                  <Textarea
+                    id="post-body"
+                    required
+                    rows={4}
+                    value={body}
+                    onChange={(e) => setBody(e.target.value)}
+                    placeholder="Tell the story, what went sideways, or what question actually worked..."
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="post-sample">
+                    Optional client message snippet (lets readers test it in
+                    Studio with 1 click)
+                  </Label>
+                  <Textarea
+                    id="post-sample"
+                    rows={2}
+                    value={sampleRequest}
+                    onChange={(e) => setSampleRequest(e.target.value)}
+                    placeholder="Optional anonymized client message..."
+                  />
+                </div>
+
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="mask-money"
+                      checked={maskMoney}
+                      onCheckedChange={(v) => setMaskMoney(Boolean(v))}
+                    />
+                    <Label
+                      htmlFor="mask-money"
+                      className="cursor-pointer text-sm font-normal text-muted-foreground"
+                    >
+                      Mask exact currency amounts automatically before posting
+                    </Label>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setComposing(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" variant="brand" size="sm">
+                      Post discussion
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Mobile Horizontal Group Filter Strip */}
+        <div
+          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 lg:hidden"
+          aria-label="Community groups"
+        >
+          <Button
+            type="button"
+            variant={activeGroup === "all" ? "default" : "outline"}
+            size="xs"
+            onClick={() => setActiveGroup("all")}
+            className="shrink-0"
+          >
+            All ({threads.length})
+          </Button>
+          {COMMONS_GROUPS.map((g) => {
+            const count = threads.filter((t) => t.group === g.id).length;
+            return (
+              <Button
+                key={g.id}
+                type="button"
+                variant={activeGroup === g.id ? "default" : "outline"}
+                size="xs"
+                onClick={() => setActiveGroup(g.id)}
+                className="shrink-0"
+              >
+                {g.name} ({count})
+              </Button>
+            );
+          })}
+        </div>
+
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          {/* Desktop Groups Sidebar */}
+          <aside
+            className="hidden flex-col gap-4 lg:sticky lg:top-20 lg:col-span-3 lg:flex"
+            aria-label="Community groups"
+          >
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">Groups</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-1 p-3 pt-0">
                 <button
-                  className={activeGroup === "all" ? "group-link active" : "group-link"}
+                  type="button"
                   onClick={() => setActiveGroup("all")}
+                  className={cn(
+                    "flex items-center justify-between rounded-md px-2.5 py-2 text-left text-sm font-medium transition-colors",
+                    activeGroup === "all"
+                      ? "bg-accent text-accent-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
                 >
                   <span>All Discussions</span>
-                  <span className="nav-count">{threads.length}</span>
+                  <span className="font-mono text-xs tabular-nums">
+                    {threads.length}
+                  </span>
                 </button>
                 {COMMONS_GROUPS.map((g) => {
                   const count = threads.filter((t) => t.group === g.id).length;
                   return (
                     <button
                       key={g.id}
-                      className={activeGroup === g.id ? "group-link active" : "group-link"}
+                      type="button"
                       onClick={() => setActiveGroup(g.id)}
+                      className={cn(
+                        "flex items-center justify-between rounded-md px-2.5 py-2 text-left text-sm font-medium transition-colors",
+                        activeGroup === g.id
+                          ? "bg-accent text-accent-foreground"
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
                     >
-                      <span>{g.name}</span>
-                      <span className="nav-count">{count}</span>
+                      <span className="truncate">{g.name}</span>
+                      <span className="font-mono text-xs tabular-nums">
+                        {count}
+                      </span>
                     </button>
                   );
                 })}
-              </div>
-            </div>
+              </CardContent>
+            </Card>
 
-            <div className="surface-inset" style={{ padding: 16, marginTop: 16 }}>
-              <h3 style={{ fontSize: "0.9375rem" }}>Connected to Studio</h3>
-              <p style={{ marginTop: 8, fontSize: "0.8125rem", color: "var(--ink-3)" }}>
-                When you review a client message in Studio, BriefReady automatically matches relevant threads here and blends their lessons with live search context.
-              </p>
-            </div>
+            <Card className="bg-muted/40">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-1.5 text-sm">
+                  <Sparkles className="size-3.5 text-brand" />
+                  Connected to Studio
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs leading-relaxed text-muted-foreground">
+                When you review a client message in Studio, BriefReady
+                automatically matches relevant threads here and blends their
+                lessons with live search context.
+              </CardContent>
+            </Card>
           </aside>
 
-          <section className="commons-feed">
-            <div className="feed-controls">
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search threads, client types, or traps..."
-                aria-label="Search Commons discussions"
-                style={{ margin: 0, flex: 1 }}
-              />
-              <button
-                type="button"
-                className={onlyWithPrompt ? "signal" : "ghost"}
-                aria-pressed={onlyWithPrompt}
-                onClick={() => setOnlyWithPrompt(!onlyWithPrompt)}
-              >
-                With Studio prompt
-              </button>
-              <div className="segmented" role="group" aria-label="Sort discussions">
-                <button
+          {/* Feed Column */}
+          <section className="flex min-w-0 flex-col gap-4 lg:col-span-9">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search threads, client types, or traps..."
+                  aria-label="Search Commons discussions"
+                  className="bg-card pl-8"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
                   type="button"
-                  aria-pressed={sortBy === "top"}
-                  onClick={() => setSortBy("top")}
+                  variant={onlyWithPrompt ? "brand" : "outline"}
+                  size="sm"
+                  aria-pressed={onlyWithPrompt}
+                  onClick={() => setOnlyWithPrompt(!onlyWithPrompt)}
                 >
-                  Top
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={sortBy === "recent"}
-                  onClick={() => setSortBy("recent")}
+                  <Sparkles data-icon="inline-start" />
+                  With Studio prompt
+                </Button>
+
+                <ToggleGroup
+                  type="single"
+                  value={sortBy}
+                  onValueChange={(v) => {
+                    if (v === "top" || v === "recent") setSortBy(v);
+                  }}
+                  variant="outline"
+                  size="sm"
+                  aria-label="Sort discussions"
                 >
-                  Recent
-                </button>
+                  <ToggleGroupItem value="top" className="text-xs">
+                    Top
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="recent" className="text-xs">
+                    Recent
+                  </ToggleGroupItem>
+                </ToggleGroup>
               </div>
             </div>
 
-            <div className="commons-list" style={{ marginTop: 16 }}>
-              {visible.length === 0 && (
-                <div className="surface" style={{ padding: 24 }}>
-                  <p>No discussions match that filter yet. Start the first thread in this group.</p>
-                </div>
-              )}
-
-              {visible.map((t) => {
-                const expanded = Boolean(openComments[t.id]);
-                return (
-                  <article key={t.id} className="thread-card">
-                    <div className="vote-col">
-                      <button
-                        className={voted[t.id] ? "vote-btn active" : "vote-btn"}
-                        aria-pressed={Boolean(voted[t.id])}
-                        aria-label={`Upvote thread (${t.votes})`}
-                        onClick={() => handleVote(t.id)}
-                      >
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 14 14"
-                          fill="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M7 2.5L12 9.5H2L7 2.5Z"
-                            fill="currentColor"
-                          />
-                        </svg>
-                        <span className="num">{t.votes}</span>
-                      </button>
-                    </div>
-
-                    <div className="thread-body">
-                      <h2 style={{ fontSize: "1.25rem" }}>{t.title}</h2>
-                      <div className="commons-meta" style={{ marginTop: 8, marginBottom: 4 }}>
-                        <span
-                          className={
-                            t.group === "open-briefs"
-                              ? "stamp confirmed"
-                              : "stamp signal-mark"
-                          }
-                        >
-                          {groupMap[t.group]?.name ?? t.group}
-                        </span>
-                        <span style={{ fontWeight: 600, color: "var(--ink-2)" }}>
-                          u/{t.author}
-                        </span>
-                        <span>{t.role}</span>
-                        <span className="num">{t.createdAt}</span>
-                      </div>
-                      <p className="prose" style={{ marginTop: 8 }}>
-                        {t.body}
-                      </p>
-
-                      {t.takeaways.length > 0 && (
-                        <div className="takeaway-strip">
-                          <div style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--signal)" }}>
-                            AI-scanned takeaways (indexed for Studio)
+            {visible.length === 0 ? (
+              <Card>
+                <CardContent className="p-6 text-sm text-muted-foreground">
+                  No discussions match that filter yet. Start the first thread
+                  in this group.
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="flex flex-col gap-4">
+                {visible.map((t) => {
+                  const expanded = Boolean(openComments[t.id]);
+                  const hasVoted = Boolean(voted[t.id]);
+                  return (
+                    <Card key={t.id}>
+                      <CardContent className="p-4 sm:p-5">
+                        <div className="flex flex-col gap-4 sm:flex-row">
+                          {/* Desktop Vote Column */}
+                          <div className="hidden shrink-0 sm:block">
+                            <button
+                              type="button"
+                              aria-pressed={hasVoted}
+                              aria-label={`Upvote thread (${t.votes})`}
+                              onClick={() => handleVote(t.id)}
+                              className={cn(
+                                "flex w-12 flex-col items-center justify-center gap-0.5 rounded-md border py-2 text-xs font-semibold tabular-nums transition-colors",
+                                hasVoted
+                                  ? "border-brand bg-accent text-brand"
+                                  : "border-border bg-muted/40 text-muted-foreground hover:border-foreground/20 hover:text-foreground",
+                              )}
+                            >
+                              <ChevronUp className="size-4" />
+                              <span>{t.votes}</span>
+                            </button>
                           </div>
-                          <ul>
-                            {t.takeaways.map((tk) => (
-                              <li key={tk}>{tk}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
 
-                      <div className="thread-footer">
-                        <button
-                          className="ghost"
-                          aria-expanded={expanded}
-                          onClick={() =>
-                            setOpenComments({
-                              ...openComments,
-                              [t.id]: !expanded,
-                            })
-                          }
-                        >
-                          {t.comments.length} {t.comments.length === 1 ? "reply" : "replies"}
-                        </button>
-                        {t.sampleRequest && (
-                          <button
-                            className="signal"
-                            onClick={() => loadIntoStudio(t.sampleRequest!)}
-                          >
-                            Load into Studio
-                          </button>
-                        )}
-                      </div>
-
-                      {expanded && (
-                        <div className="comments-box">
-                          <div className="comment-rail">
-                            {t.comments.map((c) => (
-                              <div key={c.id} className="comment-row">
-                                <div className="commons-meta" style={{ marginBottom: 4 }}>
-                                  <strong style={{ color: "var(--ink)" }}>u/{c.author}</strong>
-                                  <span>{c.role}</span>
-                                  <span className="num">{c.createdAt}</span>
-                                </div>
-                                <p style={{ fontSize: "0.9375rem" }}>{c.body}</p>
+                          <div className="flex min-w-0 flex-1 flex-col gap-3">
+                            <div>
+                              <h2 className="text-base font-semibold leading-snug text-foreground sm:text-lg">
+                                {t.title}
+                              </h2>
+                              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                <Badge
+                                  variant={
+                                    t.group === "open-briefs"
+                                      ? "verified"
+                                      : "signal"
+                                  }
+                                >
+                                  {groupMap[t.group]?.name ?? t.group}
+                                </Badge>
+                                <span className="font-medium text-foreground">
+                                  u/{t.author}
+                                </span>
+                                <span>{t.role}</span>
+                                <span className="font-mono tabular-nums">
+                                  {t.createdAt}
+                                </span>
                               </div>
-                            ))}
-                          </div>
+                            </div>
 
-                          <form
-                            className="comment-form"
-                            onSubmit={(e) => handleComment(t.id, e)}
-                          >
-                            <div className="editor-grid">
-                              <input
-                                value={commentAuthor}
-                                onChange={(e) => setCommentAuthor(e.target.value)}
-                                placeholder="Your handle (optional)"
-                                aria-label="Your handle"
-                                style={{ margin: 0 }}
-                              />
-                              <input
-                                value={commentDrafts[t.id] ?? ""}
-                                onChange={(e) =>
-                                  setCommentDrafts({
-                                    ...commentDrafts,
-                                    [t.id]: e.target.value,
+                            <p className="text-sm leading-relaxed text-foreground/90">
+                              {t.body}
+                            </p>
+
+                            {t.takeaways.length > 0 && (
+                              <div className="rounded-r-md border-l-2 border-brand bg-muted/50 px-3.5 py-2.5">
+                                <div className="text-[11px] font-semibold text-brand">
+                                  AI-scanned takeaways (indexed for Studio)
+                                </div>
+                                <ul className="mt-1 list-disc space-y-1 pl-4 text-xs leading-relaxed text-muted-foreground">
+                                  {t.takeaways.map((tk) => (
+                                    <li key={tk}>{tk}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              {/* Mobile Vote Button */}
+                              <Button
+                                type="button"
+                                variant={hasVoted ? "secondary" : "outline"}
+                                size="xs"
+                                aria-pressed={hasVoted}
+                                aria-label={`Upvote thread (${t.votes})`}
+                                onClick={() => handleVote(t.id)}
+                                className={cn(
+                                  "tabular-nums sm:hidden",
+                                  hasVoted && "border-brand text-brand",
+                                )}
+                              >
+                                <ChevronUp data-icon="inline-start" />
+                                {t.votes}
+                              </Button>
+
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                aria-expanded={expanded}
+                                onClick={() =>
+                                  setOpenComments({
+                                    ...openComments,
+                                    [t.id]: !expanded,
                                   })
                                 }
-                                placeholder="Add to the thread..."
-                                aria-label="Add a reply"
-                                style={{ margin: 0 }}
-                              />
+                              >
+                                <MessageSquare data-icon="inline-start" />
+                                {t.comments.length}{" "}
+                                {t.comments.length === 1 ? "reply" : "replies"}
+                              </Button>
+
+                              {t.sampleRequest && (
+                                <Button
+                                  type="button"
+                                  variant="brand"
+                                  size="xs"
+                                  onClick={() =>
+                                    loadIntoStudio(t.sampleRequest!)
+                                  }
+                                >
+                                  <Sparkles data-icon="inline-start" />
+                                  Load into Studio
+                                </Button>
+                              )}
                             </div>
-                            <button className="primary" style={{ alignSelf: "flex-start" }}>
-                              Reply
-                            </button>
-                          </form>
+
+                            {expanded && (
+                              <div className="mt-1 flex flex-col gap-3">
+                                <Separator />
+                                <div className="flex flex-col gap-2.5 border-l-2 border-border pl-3.5 sm:pl-4">
+                                  {t.comments.map((c) => (
+                                    <div
+                                      key={c.id}
+                                      className="rounded-md border border-border bg-background p-3"
+                                    >
+                                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                        <strong className="font-semibold text-foreground">
+                                          u/{c.author}
+                                        </strong>
+                                        <span>{c.role}</span>
+                                        <span className="font-mono tabular-nums">
+                                          {c.createdAt}
+                                        </span>
+                                      </div>
+                                      <p className="mt-1.5 text-sm leading-relaxed text-foreground/90">
+                                        {c.body}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+
+                                <form
+                                  className="flex flex-col gap-2"
+                                  onSubmit={(e) => handleComment(t.id, e)}
+                                >
+                                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                    <Input
+                                      value={commentAuthor}
+                                      onChange={(e) =>
+                                        setCommentAuthor(e.target.value)
+                                      }
+                                      placeholder="Your handle (optional)"
+                                      aria-label="Your handle"
+                                      className="bg-background"
+                                    />
+                                    <Input
+                                      value={commentDrafts[t.id] ?? ""}
+                                      onChange={(e) =>
+                                        setCommentDrafts({
+                                          ...commentDrafts,
+                                          [t.id]: e.target.value,
+                                        })
+                                      }
+                                      placeholder="Add to the thread..."
+                                      aria-label="Add a reply"
+                                      className="bg-background sm:col-span-2"
+                                    />
+                                  </div>
+                                  <div>
+                                    <Button type="submit" size="sm">
+                                      <Send data-icon="inline-start" />
+                                      Reply
+                                    </Button>
+                                  </div>
+                                </form>
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
           </section>
         </div>
       </main>
