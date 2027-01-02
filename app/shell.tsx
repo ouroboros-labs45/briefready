@@ -145,14 +145,14 @@ export function TopBar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 h-14 w-full border-b border-border/80 bg-card/90 backdrop-blur-md">
-        <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+      <header className="sticky top-0 z-40 h-14 w-full border-b border-border/90 bg-background/90 backdrop-blur-md">
+        <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link
             href="/"
             className="flex shrink-0 items-center gap-2.5 text-foreground transition-opacity hover:opacity-85"
             aria-label="BriefReady Studio Home"
           >
-            <span className="flex size-7 items-center justify-center rounded-[5px] bg-primary text-primary-foreground shadow-xs">
+            <span className="flex size-7 items-center justify-center rounded-[5px] bg-primary text-primary-foreground">
               <svg
                 width="16"
                 height="16"
@@ -168,7 +168,7 @@ export function TopBar() {
                 />
               </svg>
             </span>
-            <span className="text-[15px] font-semibold tracking-tight">
+            <span className="font-serif text-[17px] tracking-tight">
               BriefReady
             </span>
           </Link>

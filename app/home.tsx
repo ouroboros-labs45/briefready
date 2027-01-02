@@ -13,13 +13,13 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowRight,
+  ArrowUpRight,
   Bookmark,
   BookmarkCheck,
-  CheckCircle2,
   Copy,
   CornerDownLeft,
+  Eraser,
   FileText,
-  GitCompareArrows,
   Loader2,
   Lock,
   MessageSquareText,
@@ -28,7 +28,6 @@ import {
   Sparkles,
   ThumbsUp,
   Undo2,
-  UserX,
 } from "lucide-react";
 import { toast } from "sonner";
 import { examples } from "@/lib/examples";
@@ -42,13 +41,6 @@ import { SEED_THREADS } from "@/lib/commons";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -95,13 +87,13 @@ const STAGE_DEMOS = [
       },
       {
         variant: "warning" as const,
-        tag: "Clash warning",
+        tag: "Clash",
         spanIds: ["S1"],
         text: "Uber-like app [S1] collides with by Friday asap [S2]",
       },
       {
         variant: "signal" as const,
-        tag: "Top question",
+        tag: "Ask first",
         spanIds: ["S1", "S5"],
         text: "Launch a 5-screen Android pilot by Friday, or move the date?",
       },
@@ -137,7 +129,7 @@ const STAGE_DEMOS = [
       },
       {
         variant: "decision" as const,
-        tag: "Not included",
+        tag: "Excluded",
         spanIds: ["S2"],
         text: "Online booking and payment gateway excluded [S2]",
       },
@@ -178,7 +170,7 @@ const STAGE_DEMOS = [
       },
       {
         variant: "verified" as const,
-        tag: "Client provides",
+        tag: "Client input",
         spanIds: ["S2"],
         text: "Official logo and brand colors tomorrow",
       },
@@ -289,47 +281,184 @@ function Start({
 
   return (
     <div className="w-full">
+      {/* Daylight Editorial Masthead + Living Unified Proof Desk */}
       <section
-        className="obsidian-stage border-b border-white/10 text-zinc-50"
-        aria-label="BriefReady live workspace"
+        className="editorial-paper border-b border-border"
+        aria-label="BriefReady live proof desk"
       >
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-start gap-8 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-12 lg:gap-10">
-          <div className="flex flex-col gap-5 lg:col-span-7">
-            <div className="flex flex-col gap-3">
-              <h1 className="text-4xl font-semibold tracking-[-0.04em] text-zinc-50 sm:text-5xl lg:text-[3.5rem] lg:leading-[1.04]">
-                No quote, no fact.
-              </h1>
-              <p className="max-w-xl text-base leading-relaxed text-zinc-300 sm:text-[17px]">
-                Paste any messy WhatsApp chat or email to separate verbatim
-                client commitments from vague adjectives, hidden scope clashes,
-                and missing decisions.
-              </p>
+        <div className="mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 sm:pt-14 sm:pb-20">
+          {/* Centered Editorial Masthead */}
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+              <span className="size-1.5 rounded-[1px] bg-brand" aria-hidden="true" />
+              Proofreader Engine · Local-First · Zero Invented Facts
+            </p>
+
+            <h1 className="mt-4 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-foreground sm:text-5xl lg:text-[4.15rem]">
+              Every client brief,{" "}
+              <span className="relative inline-block">
+                <span className="relative z-10">verified</span>
+                {/* Intentional hand-drawn vermilion red proofreader stroke */}
+                <svg
+                  viewBox="0 0 210 16"
+                  fill="none"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -bottom-1 left-0 h-3 w-full text-brand"
+                  preserveAspectRatio="none"
+                >
+                  <path
+                    d="M3 11.5C42 4.5 112 3.8 206 9.2"
+                    stroke="currentColor"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M16 14.2C74 10.6 140 10.8 194 12.6"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                    opacity="0.55"
+                  />
+                </svg>
+              </span>{" "}
+              to the quote.
+            </h1>
+
+            <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-[17px]">
+              Paste a messy WhatsApp chat, email, or rough brief. Separate exact
+              client commitments from vague wording, scope clashes, and missing
+              decisions.
+            </p>
+          </div>
+
+          {/* Unified Living Proof Desk (ONE cohesive architectural instrument) */}
+          <div className="mx-auto mt-9 max-w-5xl overflow-hidden rounded-2xl border border-[#DAD2C5] bg-card shadow-[0_24px_64px_-28px_rgba(22,20,18,0.16)] sm:mt-11">
+            {/* Desk Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-[#F2EEE6] px-4 py-2.5 sm:px-5">
+              <div
+                className="flex flex-wrap items-center gap-1"
+                role="tablist"
+                aria-label="Sample scenarios"
+              >
+                <span className="mr-1.5 hidden font-mono text-[11px] font-medium text-muted-foreground sm:inline">
+                  Try:
+                </span>
+                {STAGE_DEMOS.map((d) => {
+                  const selected = demoId === d.id && !trimmed;
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => {
+                        setDemoId(d.id);
+                        setLinkedSpans([]);
+                      }}
+                      className={cn(
+                        "relative rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                        selected
+                          ? "bg-card text-foreground shadow-2xs ring-1 ring-border"
+                          : "text-muted-foreground hover:bg-card/60 hover:text-foreground",
+                      )}
+                    >
+                      {d.tab}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {trimmed ? (
+                  <>
+                    <div
+                      className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums text-muted-foreground"
+                      aria-live="polite"
+                    >
+                      <span className="inline-flex items-center gap-1 text-foreground">
+                        <FileText className="size-3 text-brand" />
+                        {clientSpanCount} client{" "}
+                        {clientSpanCount === 1 ? "span" : "spans"}
+                      </span>
+                      {builderSpanCount > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[#9A4A0A]">
+                          <ShieldAlert className="size-3" />
+                          {builderSpanCount} builder isolated
+                        </span>
+                      )}
+                      {maskedContacts > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[#166549]">
+                          <Lock className="size-3" />
+                          {maskedContacts} masked
+                        </span>
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => {
+                        setInput("");
+                        setClient("");
+                      }}
+                      className="text-muted-foreground hover:text-foreground"
+                    >
+                      <Eraser data-icon="inline-start" />
+                      Clear
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => {
+                      setInput(demo.message);
+                      toast.success(`Loaded "${demo.tab}" into Proof Desk`);
+                    }}
+                    className="border-[#D2C9BA] bg-card text-foreground hover:border-brand hover:bg-brand hover:text-white"
+                  >
+                    <CornerDownLeft data-icon="inline-start" />
+                    Load into box
+                  </Button>
+                )}
+              </div>
             </div>
 
-            <Card className="start border-zinc-800 bg-card text-foreground shadow-2xl">
-              <CardContent className="p-4 sm:p-6">
+            {/* Unified 2-Pane Desk Surface */}
+            <div className="grid grid-cols-1 lg:grid-cols-12">
+              {/* Left 7 cols: Raw Client Message Composer */}
+              <div className="start p-5 sm:p-6 lg:col-span-7">
                 <form
-                  className="flex flex-col gap-4"
+                  className="flex h-full flex-col justify-between gap-4"
                   onSubmit={(e) => {
                     e.preventDefault();
                     void submit();
                   }}
                 >
                   <div className="flex flex-col gap-2">
-                    <Label
-                      htmlFor="client-message-box"
-                      className="text-sm font-semibold text-foreground"
-                    >
-                      Client message
-                    </Label>
+                    <div className="flex items-center justify-between gap-2">
+                      <Label
+                        htmlFor="client-message-box"
+                        className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                      >
+                        Client message
+                      </Label>
+                      {!trimmed && (
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          WhatsApp · Email · Slack · Hinglish
+                        </span>
+                      )}
+                    </div>
+
                     <Textarea
                       id="client-message-box"
-                      rows={6}
+                      rows={7}
                       placeholder="Paste a client WhatsApp chat, email, or rough brief here…"
                       value={input}
                       maxLength={20000}
                       readOnly={loading}
-                      className="min-h-[144px] resize-y bg-background font-sans text-sm leading-relaxed"
+                      className="min-h-[172px] resize-y border-border bg-background/70 font-sans text-sm leading-relaxed focus-visible:bg-card"
                       onChange={(e) => {
                         if (
                           JSON.stringify(speakers(e.target.value)) !==
@@ -340,42 +469,6 @@ function Start({
                       }}
                     />
                   </div>
-
-                  {trimmed && (
-                    <div
-                      className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-md border border-border bg-muted/70 px-3 py-2 text-xs text-muted-foreground"
-                      aria-live="polite"
-                    >
-                      <span className="inline-flex items-center gap-1.5 tabular-nums">
-                        <FileText className="size-3.5 text-brand" />
-                        <strong className="font-mono text-foreground">
-                          {clientSpanCount}
-                        </strong>
-                        client {clientSpanCount === 1 ? "span" : "spans"}{" "}
-                        indexed
-                      </span>
-                      {builderSpanCount > 0 && (
-                        <span className="inline-flex items-center gap-1.5 tabular-nums">
-                          <ShieldAlert className="size-3.5 text-amber-600" />
-                          <strong className="font-mono text-foreground">
-                            {builderSpanCount}
-                          </strong>
-                          builder {builderSpanCount === 1 ? "line" : "lines"}{" "}
-                          isolated
-                        </span>
-                      )}
-                      {maskedContacts > 0 && (
-                        <span className="inline-flex items-center gap-1.5 tabular-nums">
-                          <Lock className="size-3.5 text-emerald-600" />
-                          <strong className="font-mono text-foreground">
-                            {maskedContacts}
-                          </strong>
-                          {maskedContacts === 1 ? "contact" : "contacts"} ready
-                          to mask
-                        </span>
-                      )}
-                    </div>
-                  )}
 
                   {input.length >= 18000 && (
                     <p className="font-mono text-xs tabular-nums text-muted-foreground">
@@ -388,7 +481,7 @@ function Start({
                       <legend className="px-1 text-xs font-semibold text-foreground">
                         Who is the client?
                       </legend>
-                      <div className="mt-2 flex flex-wrap gap-3">
+                      <div className="mt-2 flex flex-wrap gap-2.5">
                         {names.map((name) => (
                           <label
                             key={name}
@@ -478,348 +571,368 @@ function Start({
                     saves locally in this browser before masking.
                   </p>
                 </form>
-              </CardContent>
-            </Card>
-          </div>
-
-          <aside
-            className="overflow-hidden rounded-xl border border-white/10 bg-[#111318] shadow-2xl lg:col-span-5"
-            aria-label="Interactive verification preview"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#161922] px-3 py-2">
-              <div
-                className="flex flex-wrap items-center gap-1"
-                role="tablist"
-                aria-label="Preview scenarios"
-              >
-                {STAGE_DEMOS.map((d) => {
-                  const selected = demoId === d.id;
-                  return (
-                    <button
-                      key={d.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      onClick={() => {
-                        setDemoId(d.id);
-                        setLinkedSpans([]);
-                      }}
-                      className={cn(
-                        "relative rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                        selected
-                          ? "text-zinc-50"
-                          : "text-zinc-400 hover:text-zinc-200",
-                      )}
-                    >
-                      {d.tab}
-                      {selected && (
-                        <motion.span
-                          layoutId="hero-demo-tab-indicator"
-                          transition={{
-                            type: "spring",
-                            stiffness: 480,
-                            damping: 36,
-                          }}
-                          className="absolute inset-x-1.5 bottom-0 h-0.5 bg-blue-500"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setInput(demo.message);
-                  toast.success(`Loaded "${demo.tab}" into Studio composer`);
-                }}
-                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 text-xs font-medium text-zinc-100 transition-colors hover:border-blue-500 hover:bg-blue-600 hover:text-white focus-visible:border-blue-400 focus-visible:bg-blue-600 focus-visible:text-white focus-visible:outline-none"
+              {/* Right 5 cols: Living Proof Margin (Switches dynamically to Live Span X-Ray when typing!) */}
+              <aside
+                className="flex flex-col justify-between border-t border-border bg-[#FAF7F1] p-5 sm:p-6 lg:col-span-5 lg:border-t-0 lg:border-l"
+                aria-label={
+                  trimmed
+                    ? "Live span pre-scan x-ray"
+                    : "Interactive verification preview"
+                }
               >
-                <CornerDownLeft className="size-3.5" />
-                Load into box
-              </button>
-            </div>
-
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={demo.id}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16 }}
-              >
-                <div className="border-b border-white/10 p-4 sm:p-5">
-                  <div className="mb-3 flex items-center justify-between text-xs font-medium text-zinc-400">
-                    <span>{demo.channel}</span>
-                    <span className="font-mono text-[11px] text-zinc-500">
-                      UTF-16 spans
-                    </span>
-                  </div>
-                  <div className="flex flex-col divide-y divide-white/10">
-                    {demo.highlights.map((h) => {
-                      const isLinked = linkedSpans.includes(h.id);
-                      const isMuted = "muted" in h && h.muted;
-                      return (
-                        <div
-                          key={h.id}
-                          className={cn(
-                            "grid grid-cols-[28px_minmax(0,1fr)] gap-2 rounded-md px-2 py-2.5 text-sm leading-relaxed transition-colors",
-                            isMuted
-                              ? "text-zinc-500 line-through"
-                              : "text-zinc-100",
-                            isLinked &&
-                              "bg-blue-500/20 ring-1 ring-blue-400/50",
-                          )}
-                        >
-                          <span className="pt-0.5 font-mono text-xs text-zinc-400">
-                            {h.id}
-                          </span>
-                          <div className="flex flex-wrap items-baseline gap-1.5">
-                            <span>{h.text}</span>
-                            {"vague" in h && h.vague && (
-                              <Badge variant="darkWarn">{h.vague}</Badge>
+                {trimmed ? (
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                        Live Span X-Ray
+                      </span>
+                      <Badge variant="verified">Pre-scan ready</Badge>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      Tokenized locally before AI reads a word. Builder lines
+                      stay struck out so they never turn into client promises.
+                    </p>
+                    <div className="max-h-[250px] divide-y divide-border overflow-y-auto rounded-lg border border-border bg-card">
+                      {scannedSpans.slice(0, 8).map((sp) => {
+                        const snippet = input.slice(sp.start, sp.end).trim();
+                        const isBuilder = sp.speaker === "builder";
+                        return (
+                          <div
+                            key={sp.id}
+                            className={cn(
+                              "grid grid-cols-[34px_minmax(0,1fr)] gap-2 px-3 py-2.5 text-xs leading-relaxed",
+                              isBuilder
+                                ? "bg-muted/40 text-muted-foreground line-through"
+                                : "text-foreground",
                             )}
-                            {isMuted && (
-                              <Badge
-                                variant="darkMuted"
-                                className="no-underline"
-                              >
-                                Builder excluded
-                              </Badge>
-                            )}
+                          >
+                            <span className="font-mono font-semibold text-brand">
+                              {sp.id}
+                            </span>
+                            <div className="flex min-w-0 flex-col gap-1">
+                              <span className="break-words">{snippet}</span>
+                              {isBuilder && (
+                                <Badge
+                                  variant="secondary"
+                                  className="no-underline"
+                                >
+                                  Builder excluded
+                                </Badge>
+                              )}
+                            </div>
                           </div>
+                        );
+                      })}
+                      {scannedSpans.length > 8 && (
+                        <div className="px-3 py-2 font-mono text-[11px] text-muted-foreground">
+                          +{scannedSpans.length - 8} more spans ready
                         </div>
-                      );
-                    })}
+                      )}
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={demo.id}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.15 }}
+                      className="flex flex-col gap-4"
+                    >
+                      <div>
+                        <div className="mb-2 flex items-center justify-between text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                          <span>Proof Margin · {demo.channel}</span>
+                          <span className="font-mono font-normal normal-case">
+                            hover to trace
+                          </span>
+                        </div>
+                        <div className="divide-y divide-border rounded-lg border border-border bg-card">
+                          {demo.highlights.map((h) => {
+                            const isLinked = linkedSpans.includes(h.id);
+                            const isMuted = "muted" in h && h.muted;
+                            return (
+                              <div
+                                key={h.id}
+                                className={cn(
+                                  "grid grid-cols-[28px_minmax(0,1fr)] gap-2 px-3 py-2 text-xs leading-relaxed transition-colors",
+                                  isMuted
+                                    ? "bg-muted/35 text-muted-foreground line-through"
+                                    : "text-foreground",
+                                  isLinked && "bg-accent",
+                                )}
+                              >
+                                <span className="font-mono font-semibold text-brand">
+                                  {h.id}
+                                </span>
+                                <div className="flex flex-wrap items-baseline gap-1.5">
+                                  <span>{h.text}</span>
+                                  {"vague" in h && h.vague && (
+                                    <Badge variant="warning">{h.vague}</Badge>
+                                  )}
+                                  {isMuted && (
+                                    <Badge
+                                      variant="secondary"
+                                      className="no-underline"
+                                    >
+                                      Builder excluded
+                                    </Badge>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
 
-                <div className="bg-card p-4 text-foreground sm:p-5">
-                  <div className="mb-2.5 flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
-                    <span>Verified output</span>
-                    <span className="hidden sm:inline">
-                      Hover a line to trace its quote
-                    </span>
-                  </div>
-                  <div className="flex flex-col divide-y divide-border">
-                    {demo.outputs.map((o) => {
-                      const isActive = o.spanIds.some((id) =>
-                        linkedSpans.includes(id),
-                      );
-                      return (
-                        <button
-                          key={o.text}
-                          type="button"
-                          onMouseEnter={() => setLinkedSpans(o.spanIds)}
-                          onMouseLeave={() => setLinkedSpans([])}
-                          onFocus={() => setLinkedSpans(o.spanIds)}
-                          onBlur={() => setLinkedSpans([])}
-                          onClick={() => setLinkedSpans(o.spanIds)}
-                          className={cn(
-                            "grid w-full grid-cols-1 items-baseline gap-1.5 rounded-md px-2 py-2.5 text-left text-sm transition-colors sm:grid-cols-[108px_minmax(0,1fr)] sm:gap-3",
-                            isActive
-                              ? "bg-accent text-foreground"
-                              : "hover:bg-muted/60",
-                          )}
-                        >
-                          <Badge variant={o.variant}>{o.tag}</Badge>
-                          <span className="text-foreground/90">{o.text}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </motion.div>
-            </AnimatePresence>
-          </aside>
-        </div>
-      </section>
-
-      <div className="mx-auto flex max-w-7xl flex-col gap-16 px-4 py-12 sm:px-6 sm:py-16">
-        <section aria-labelledby="samples-heading" className="flex flex-col gap-5">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-            <div>
-              <h2
-                id="samples-heading"
-                className="text-2xl font-semibold tracking-tight text-foreground"
-              >
-                Inspect a complete brief in one click
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Explore hand-verified reviews with clickable quotes, checklists,
-                and reply round-trips.
-              </p>
+                      <div>
+                        <div className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                          Verified receipts
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          {demo.outputs.map((o) => {
+                            const isActive = o.spanIds.some((id) =>
+                              linkedSpans.includes(id),
+                            );
+                            return (
+                              <button
+                                key={o.text}
+                                type="button"
+                                onMouseEnter={() => setLinkedSpans(o.spanIds)}
+                                onMouseLeave={() => setLinkedSpans([])}
+                                onFocus={() => setLinkedSpans(o.spanIds)}
+                                onBlur={() => setLinkedSpans([])}
+                                onClick={() => setLinkedSpans(o.spanIds)}
+                                className={cn(
+                                  "flex items-baseline gap-2 rounded-md border px-2.5 py-2 text-left text-xs transition-colors",
+                                  isActive
+                                    ? "border-brand/40 bg-accent text-foreground"
+                                    : "border-transparent bg-card/70 text-foreground/90 hover:border-border hover:bg-card",
+                                )}
+                              >
+                                <Badge variant={o.variant}>{o.tag}</Badge>
+                                <span className="leading-snug">{o.text}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </motion.div>
+                  </AnimatePresence>
+                )}
+              </aside>
             </div>
-            <Button variant="outline" size="sm" asChild className="w-fit">
-              <Link href="/briefs">
-                Open Briefs archive
-                <ArrowRight data-icon="inline-end" />
-              </Link>
-            </Button>
           </div>
 
-          <div className="examples grid grid-cols-1 gap-4 md:grid-cols-3">
-            {examples.map(({ name, review, description }) => (
-              <button
-                key={name}
-                type="button"
-                disabled={loading}
-                onClick={() => open(start(review))}
-                className="group flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-5 text-left shadow-xs transition-all hover:border-brand/50 hover:shadow-sm disabled:opacity-50"
+          {/* Hairline Editorial Quick-Try Ledger Strip */}
+          <div className="mx-auto mt-8 max-w-5xl">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Or inspect a complete hand-verified brief
+              </span>
+              <Link
+                href="/briefs"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-foreground transition-colors hover:text-brand"
               >
-                <div className="flex flex-col gap-1.5">
+                Open Briefs archive
+                <ArrowUpRight className="size-3.5" />
+              </Link>
+            </div>
+            <div className="examples grid grid-cols-1 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card md:grid-cols-3 md:divide-x md:divide-y-0">
+              {examples.map(({ name, review, description }) => (
+                <button
+                  key={name}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => open(start(review))}
+                  className="group flex flex-col justify-between gap-2 p-4 text-left transition-colors hover:bg-[#FAF6EE] disabled:opacity-50"
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-foreground group-hover:text-brand">
+                    <span className="font-serif text-base text-foreground group-hover:text-brand">
                       Try the {name.toLowerCase()} example
                     </span>
                     <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand" />
                   </div>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
+                  <p className="text-xs leading-relaxed text-muted-foreground">
                     {description}
                   </p>
-                </div>
-                <div className="flex items-center gap-2 pt-1">
-                  <Badge variant="secondary">Hand-verified</Badge>
-                  <Badge variant="outline">Clickable quotes</Badge>
-                </div>
-              </button>
-            ))}
+                </button>
+              ))}
+            </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        <Separator />
-
+      {/* Below-the-Fold Editorial Broadside Spread */}
+      <div className="mx-auto flex max-w-6xl flex-col gap-16 px-4 py-14 sm:px-6 sm:py-20">
+        {/* Spread 1: Inverted Espresso Specimen + Numbered Editorial Rules */}
         <section
           className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12"
           aria-labelledby="proof-engine-heading"
         >
+          <div className="rounded-2xl bg-[#161412] p-6 text-[#F6F4EF] shadow-lg sm:p-8 lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-4">
+              <div>
+                <h2 className="font-serif text-2xl text-[#FFFDF9]">
+                  Verification ledger specimen
+                </h2>
+                <p className="mt-1 text-xs text-[#B5AEA4]">
+                  Deterministic TypeScript checks run before any line earns
+                  Confirmed.
+                </p>
+              </div>
+              <Badge variant="verified">Verified in code</Badge>
+            </div>
+
+            <div className="mt-5 flex flex-col gap-4">
+              <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-[#201D19] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-mono text-[#B5AEA4]">
+                    Span S5 · UTF-16 [276..328]
+                  </span>
+                  <Badge variant="verified">Confirmed</Badge>
+                </div>
+                <p className="text-sm font-medium text-[#FFFDF9]">
+                  Platform & size: Android only, 5 screens max, iOS skipped
+                </p>
+                <blockquote className="border-l-2 border-[#166549] pl-3 text-xs leading-relaxed text-[#CFC8BE]">
+                  “Actually make it 5 screens max, skip iOS for now, Android
+                  only.”
+                </blockquote>
+              </div>
+
+              <div className="flex flex-col gap-2 rounded-xl border border-[#C83E25]/40 bg-[#C83E25]/12 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-mono text-[#F8B4A3]">
+                    Span S1 + S2 · Clash detector
+                  </span>
+                  <Badge variant="darkWarn">Needs decision</Badge>
+                </div>
+                <p className="text-sm font-medium text-[#FFFDF9]">
+                  Scope vs deadline: App like Uber collides with live by Friday
+                  asap
+                </p>
+              </div>
+
+              <div className="pt-1">
+                <Link
+                  href="/how-it-works"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F8B4A3] transition-colors hover:text-[#FFFDF9]"
+                >
+                  Inspect the 5-stage pipeline
+                  <ArrowRight className="size-3.5" />
+                </Link>
+              </div>
+            </div>
+          </div>
+
           <div className="flex flex-col gap-6 lg:col-span-5">
             <div>
               <h2
                 id="proof-engine-heading"
-                className="text-2xl font-semibold tracking-tight text-foreground"
+                className="font-serif text-3xl leading-tight text-foreground"
               >
-                Every claim carries a receipt
+                Every claim carries a receipt.
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                Instead of guessing a smooth summary, BriefReady runs
-                deterministic checks in code before anything earns a Confirmed
-                stamp.
+              <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
+                Instead of smoothing over gaps like a generic chat wrapper,
+                BriefReady locks every sentence to character offsets and flags
+                drift the second wording changes.
               </p>
             </div>
 
             <div className="flex flex-col divide-y divide-border border-t border-border">
-              <div className="flex gap-3 py-4">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+              <div className="grid grid-cols-[32px_minmax(0,1fr)] gap-3 py-4">
+                <span className="font-mono text-xs font-semibold text-brand">
+                  01
+                </span>
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">
                     Exact UTF-16 offset verification
                   </h3>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Every client quote binds to a numbered sentence and
-                    character offset. Unverified claims downgrade automatically
-                    to Unclear.
+                    Every client quote binds to a numbered sentence and offset.
+                    Unverified claims downgrade automatically to Unclear.
                   </p>
                 </div>
               </div>
-              <div className="flex gap-3 py-4">
-                <UserX className="mt-0.5 size-4 shrink-0 text-brand" />
+              <div className="grid grid-cols-[32px_minmax(0,1fr)] gap-3 py-4">
+                <span className="font-mono text-xs font-semibold text-brand">
+                  02
+                </span>
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">
                     Automatic builder isolation
                   </h3>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Paste a full two-way WhatsApp chat and your own suggestions
-                    stay muted so they never turn into client commitments.
+                    Paste a full two-way WhatsApp thread and your own
+                    suggestions stay muted so they never turn into client facts.
                   </p>
                 </div>
               </div>
-              <div className="flex gap-3 py-4">
-                <GitCompareArrows className="mt-0.5 size-4 shrink-0 text-amber-600" />
+              <div className="grid grid-cols-[32px_minmax(0,1fr)] gap-3 py-4">
+                <span className="font-mono text-xs font-semibold text-brand">
+                  03
+                </span>
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">
                     Drift guard on manual edits
                   </h3>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Rewriting a confirmed item resets approval and warns you to
-                    check that your wording still matches the client&apos;s
+                    Editing a confirmed item resets approval and warns you to
+                    verify that your wording still matches the client&apos;s
                     quote.
                   </p>
                 </div>
               </div>
             </div>
           </div>
-
-          <Card className="lg:col-span-7">
-            <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border pb-4">
-              <div>
-                <CardTitle className="text-base">
-                  Verification ledger specimen
-                </CardTitle>
-                <CardDescription>
-                  How deterministic TypeScript guards lock claims to source
-                  offsets.
-                </CardDescription>
-              </div>
-              <Badge variant="verified">Verified in code</Badge>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4 pt-5">
-              <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-mono text-muted-foreground">
-                    Span S5 · UTF-16 [276..328]
-                  </span>
-                  <Badge variant="verified">Confirmed</Badge>
-                </div>
-                <p className="text-sm font-medium text-foreground">
-                  Platform & size: Android only, 5 screens max, iOS skipped
-                </p>
-                <blockquote className="border-l-2 border-emerald-500 pl-3 text-xs leading-relaxed text-muted-foreground">
-                  “Actually make it 5 screens max, skip iOS for now, Android
-                  only.”
-                </blockquote>
-              </div>
-
-              <div className="flex flex-col gap-2 rounded-lg border border-red-200 bg-red-50/50 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-mono text-red-700">
-                    Span S1 + S2 · Clash detector
-                  </span>
-                  <Badge variant="warning">Needs decision</Badge>
-                </div>
-                <p className="text-sm font-medium text-foreground">
-                  Scope vs deadline: App like Uber collides with live by Friday
-                  asap
-                </p>
-              </div>
-
-              <div>
-                <Button variant="outline" size="sm" asChild>
-                  <Link href="/how-it-works">
-                    Inspect the 5-stage pipeline
-                    <ArrowRight data-icon="inline-end" />
-                  </Link>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
         </section>
 
         <Separator />
 
+        {/* Spread 2: Conversational Commons + Live Context Lens */}
         <section
-          className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12"
+          className="flex flex-col gap-6"
           aria-labelledby="commons-preview-heading"
         >
-          <div className="flex flex-col gap-4 lg:col-span-7">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="max-w-2xl">
+              <h2
+                id="commons-preview-heading"
+                className="font-serif text-3xl leading-tight text-foreground"
+              >
+                Real builder threads, scanned into Studio context.
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                Studio blends matching stories from Commons with live search to
+                surface project norms, target audience, and client mindset —
+                always kept strictly separate from confirmed client facts.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button variant="brand" size="sm" asChild>
+                <Link href="/commons">
+                  Browse Commons
+                  <ArrowRight data-icon="inline-end" />
+                </Link>
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {SEED_THREADS.slice(0, 2).map((th) => (
-              <Card key={th.id}>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base leading-snug">
+              <article
+                key={th.id}
+                className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5 shadow-2xs"
+              >
+                <div className="flex flex-col gap-2.5">
+                  <h3 className="font-serif text-lg leading-snug text-foreground">
                     {th.title}
-                  </CardTitle>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <Badge variant="signal" className="tabular-nums">
                       <ThumbsUp className="size-3" />
                       {th.votes}
@@ -830,87 +943,36 @@ function Start({
                     <span>·</span>
                     <span>{th.role}</span>
                   </div>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3 pt-0">
                   <p className="text-sm leading-relaxed text-muted-foreground">
                     {th.takeaways[0]}
                   </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {th.sampleRequest && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setInput(th.sampleRequest!);
-                          window.scrollTo({ top: 0, behavior: "smooth" });
-                          toast.success("Loaded Commons prompt into Studio");
-                        }}
-                      >
-                        <Sparkles data-icon="inline-start" />
-                        Test prompt in Studio
-                      </Button>
-                    )}
-                    <Button variant="ghost" size="sm" asChild>
-                      <Link href="/commons">
-                        <MessageSquareText data-icon="inline-start" />
-                        Read {th.comments.length} replies
-                      </Link>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                  {th.sampleRequest && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => {
+                        setInput(th.sampleRequest!);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                        toast.success("Loaded Commons prompt into Proof Desk");
+                      }}
+                    >
+                      <Sparkles data-icon="inline-start" />
+                      Test prompt in Studio
                     </Button>
-                  </div>
-                </CardContent>
-              </Card>
+                  )}
+                  <Button variant="ghost" size="xs" asChild>
+                    <Link href="/commons">
+                      <MessageSquareText data-icon="inline-start" />
+                      Read {th.comments.length} replies
+                    </Link>
+                  </Button>
+                </div>
+              </article>
             ))}
-          </div>
-
-          <div className="flex flex-col gap-5 lg:col-span-5">
-            <div>
-              <h2
-                id="commons-preview-heading"
-                className="text-2xl font-semibold tracking-tight text-foreground"
-              >
-                Live web + Commons context lens
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                Studio automatically matches relevant discussions from Commons
-                and blends them with live search to explain project norms,
-                target audience, and client mindset.
-              </p>
-            </div>
-
-            <div className="flex flex-col divide-y divide-border border-t border-border">
-              <div className="py-3.5">
-                <h3 className="text-sm font-semibold text-foreground">
-                  Strictly separated from client facts
-                </h3>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Inferred context sits in its own read-only panel inside Brief
-                  so it helps you ask smarter questions without polluting
-                  confirmed requirements.
-                </p>
-              </div>
-              <div className="py-3.5">
-                <h3 className="text-sm font-semibold text-foreground">
-                  Conversational builder & client threads
-                </h3>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Share real scoping stories or open briefs in natural language.
-                  BriefReady scans takeaways automatically for future reviews.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Button asChild>
-                <Link href="/commons">
-                  Browse Commons
-                  <ArrowRight data-icon="inline-end" />
-                </Link>
-              </Button>
-              <Button variant="outline" asChild>
-                <Link href="/briefs">Open Briefs archive</Link>
-              </Button>
-            </div>
           </div>
         </section>
       </div>
@@ -935,7 +997,7 @@ function Examples({
           onClick={() => open(start(review))}
           className="flex flex-col gap-1 rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-brand/50"
         >
-          <span className="text-sm font-semibold text-foreground">
+          <span className="font-serif text-sm text-foreground">
             Try the {name.toLowerCase()} example
           </span>
           <span className="text-xs text-muted-foreground">{description}</span>
@@ -1224,7 +1286,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
   }
 
   return (
-    <div className={s ? "mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8" : ""}>
+    <div className={s ? "mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8" : ""}>
       <main id="main" tabIndex={-1}>
         {blocked && (
           <Alert variant="destructive" className="mb-4">
@@ -1272,7 +1334,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
             {status && (
               <div
                 role="status"
-                className="mx-auto max-w-7xl px-4 pb-4 sm:px-6"
+                className="mx-auto max-w-6xl px-4 pb-4 sm:px-6"
               >
                 <div className="rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground">
                   {status}
@@ -1328,7 +1390,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
               <h1
                 ref={heading}
                 tabIndex={-1}
-                className="text-2xl font-semibold tracking-tight text-foreground outline-none sm:text-3xl"
+                className="font-serif text-3xl text-foreground outline-none sm:text-4xl"
               >
                 {tab}
               </h1>
@@ -1495,7 +1557,7 @@ export default function Home({ privacy }: { privacy: ReactNode }) {
           </div>
         )}
 
-        <div className={s ? "mt-12" : "mx-auto max-w-7xl px-4 pb-10 sm:px-6"}>
+        <div className={s ? "mt-12" : "mx-auto max-w-6xl px-4 pb-10 sm:px-6"}>
           <Separator className="mb-4" />
           <footer className="flex flex-col items-start justify-between gap-3 text-xs text-muted-foreground sm:flex-row sm:items-center">
             <span>

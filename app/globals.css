@@ -1,4 +1,4 @@
-/* Hallmark · v3.0.0 · theme: obsidian-cobalt (shadcn radix-nova) · genre: precision-workbench · posture: crisp-modern */
+/* Hallmark · v4.0.0 · theme: proofreader-vermilion (shadcn radix-nova) · genre: editorial-workbench · posture: craft-editorial */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -6,62 +6,63 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: #fafafa;
-  --foreground: #09090b;
-  --card: #fcfdff;
-  --card-foreground: #09090b;
-  --popover: #fcfdff;
-  --popover-foreground: #09090b;
-  --primary: #09090b;
-  --primary-foreground: #fafafa;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #18181b;
-  --muted: #f1f5f9;
-  --muted-foreground: #52525b;
-  --accent: #eff6ff;
-  --accent-foreground: #1d4ed8;
-  --destructive: #dc2626;
-  --border: #e4e4e7;
-  --input: #d4d4d8;
-  --ring: #2563eb;
+  /* Non-AI Editorial Palette: Archival Chalk, Cotton Vellum, Letterpress Espresso, Vermilion Red & Botanical Pine (ZERO BLUE) */
+  --background: #f6f4ef;
+  --foreground: #161412;
+  --card: #fffdf9;
+  --card-foreground: #161412;
+  --popover: #fffdf9;
+  --popover-foreground: #161412;
+  --primary: #161412;
+  --primary-foreground: #fffdf9;
+  --secondary: #ede9e0;
+  --secondary-foreground: #1e1b18;
+  --muted: #efeae1;
+  --muted-foreground: #625b52;
+  --accent: #f9ebe6;
+  --accent-foreground: #a8301b;
+  --destructive: #b91c1c;
+  --border: #e2dcd0;
+  --input: #d6cfc2;
+  --ring: #c83e25;
   --radius: 0.5rem;
 
-  /* Brand & epistemic status tokens */
-  --brand: #2563eb;
-  --brand-hover: #1d4ed8;
-  --verified: #059669;
-  --warn: #dc2626;
-  --caution: #d97706;
-  --decision: #4f46e5;
+  /* Brand & epistemic status tokens — zero generic AI blue */
+  --brand: #c83e25;
+  --brand-hover: #a8301b;
+  --brand-soft: #f9ebe6;
+  --verified: #166549;
+  --warn: #b91c1c;
+  --caution: #b45309;
+  --decision: #3f3a34;
 
-  /* Obsidian hero stage surface */
-  --stage-bg: #09090b;
-  --stage-surface: #111318;
-  --stage-inset: #161922;
-  --stage-border: rgba(255, 255, 255, 0.1);
-  --stage-grid: rgba(255, 255, 255, 0.035);
-  --stage-glow: rgba(37, 99, 235, 0.22);
+  /* Dot-grid editorial canvas */
+  --paper-dot: rgba(22, 20, 18, 0.08);
+  --espresso: #161412;
+  --espresso-surface: #201d19;
+  --espresso-border: rgba(255, 253, 249, 0.12);
 
   /* Chart & Sidebar defaults */
-  --chart-1: #2563eb;
-  --chart-2: #059669;
-  --chart-3: #d97706;
-  --chart-4: #dc2626;
-  --chart-5: #4f46e5;
-  --sidebar: #fcfdff;
-  --sidebar-foreground: #09090b;
-  --sidebar-primary: #09090b;
-  --sidebar-primary-foreground: #fafafa;
-  --sidebar-accent: #f4f4f5;
-  --sidebar-accent-foreground: #18181b;
-  --sidebar-border: #e4e4e7;
-  --sidebar-ring: #2563eb;
+  --chart-1: #c83e25;
+  --chart-2: #166549;
+  --chart-3: #b45309;
+  --chart-4: #3f3a34;
+  --chart-5: #8a7f72;
+  --sidebar: #fffdf9;
+  --sidebar-foreground: #161412;
+  --sidebar-primary: #161412;
+  --sidebar-primary-foreground: #fffdf9;
+  --sidebar-accent: #ede9e0;
+  --sidebar-accent-foreground: #161412;
+  --sidebar-border: #e2dcd0;
+  --sidebar-ring: #c83e25;
 }
 
 @theme inline {
-  --font-heading: var(--font-sans);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-mono);
+  --font-heading: var(--font-serif), Georgia, serif;
+  --font-serif: var(--font-serif), Georgia, serif;
+  --font-sans: var(--font-sans), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -82,6 +83,7 @@
   --color-ring: var(--ring);
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
   --color-verified: var(--verified);
   --color-warn: var(--warn);
   --color-caution: var(--caution);
@@ -114,16 +116,18 @@
     @apply bg-background text-foreground font-sans antialiased;
     overflow-x: clip;
   }
+  h1,
+  h2 {
+    font-family: var(--font-serif), Georgia, serif;
+    font-weight: 400;
+  }
 }
 
-/* Precision Obsidian Hero Blueprint Canvas */
-.obsidian-stage {
-  background-color: var(--stage-bg);
-  background-image:
-    radial-gradient(ellipse 75% 55% at 50% -12%, var(--stage-glow), transparent 72%),
-    linear-gradient(to right, var(--stage-grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--stage-grid) 1px, transparent 1px);
-  background-size: 100% 100%, 48px 48px, 48px 48px;
+/* Editorial Archival Dot-Paper Masthead */
+.editorial-paper {
+  background-color: var(--background);
+  background-image: radial-gradient(var(--paper-dot) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
 /* Semantic Proofreader Underline Grammar in Evidence Pane */
@@ -135,13 +139,22 @@
   text-decoration-skip-ink: auto;
 }
 .proof-mark-dashed {
-  color: var(--warn);
-  text-decoration: underline dashed 2px var(--warn);
+  color: var(--brand);
+  text-decoration: underline dashed 2px var(--brand);
   text-underline-offset: 3px;
 }
 .proof-mark-active {
-  background: var(--accent);
+  background: var(--brand-soft);
   border-radius: 2px;
+}
+
+/* Clean hidden scrollbars for horizontal tab/filter strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
