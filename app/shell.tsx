@@ -420,3 +420,100 @@ export function TopBar() {
     </>
   );
 }
+
+export function SiteFooter({
+  onDeleteDraft,
+}: {
+  onDeleteDraft?: () => void;
+}) {
+  return (
+    <footer className="mt-20 border-t border-border bg-[#EFEBE3]/70">
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="flex flex-col gap-3 lg:col-span-5">
+            <Link
+              href="/"
+              className="flex w-fit items-center gap-2.5 text-foreground"
+            >
+              <span className="flex size-7 items-center justify-center rounded-[5px] bg-primary text-primary-foreground">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4.5 3H2.5V13H4.5M11.5 3H13.5V13H11.5M5.5 6H10.5M5.5 9.5H8.5"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="square"
+                  />
+                </svg>
+              </span>
+              <span className="font-serif text-lg tracking-tight">
+                BriefReady
+              </span>
+            </Link>
+            <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
+              Turn messy client messages into quote-verified briefs, checklists,
+              and clear follow-up questions.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2.5 lg:col-span-3">
+            <span className="text-xs font-semibold tracking-wide text-foreground uppercase">
+              Product
+            </span>
+            <nav
+              className="flex flex-col gap-2 text-sm text-muted-foreground"
+              aria-label="Footer navigation"
+            >
+              {ROUTES.map((route) => (
+                <Link
+                  key={route.href}
+                  href={route.href}
+                  className="w-fit transition-colors hover:text-brand"
+                >
+                  {route.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+
+          <div className="flex flex-col gap-2.5 lg:col-span-4">
+            <span className="text-xs font-semibold tracking-wide text-foreground uppercase">
+              Controls
+            </span>
+            <p className="text-sm text-muted-foreground">
+              Press{" "}
+              <kbd className="rounded-[3px] border border-border bg-card px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
+                ⌘K
+              </kbd>{" "}
+              anywhere to jump across pages, examples, or Commons prompts.
+            </p>
+            {onDeleteDraft && (
+              <div className="pt-1">
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="xs"
+                  onClick={onDeleteDraft}
+                >
+                  Delete saved draft
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <Separator className="my-8" />
+
+        <div className="flex flex-col items-start justify-between gap-2 text-xs text-muted-foreground sm:flex-row sm:items-center">
+          <span>© 2027 BriefReady · Built by Team Dualarpa</span>
+          <span>Browser-stored drafts · No sign-in required</span>
+        </div>
+      </div>
+    </footer>
+  );
+}

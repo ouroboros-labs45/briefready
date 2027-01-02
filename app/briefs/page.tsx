@@ -18,6 +18,7 @@ import {
   type ArchivedBrief,
 } from "@/lib/workspace";
 import { Button } from "@/components/ui/button";
+import { SiteFooter } from "../shell";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -127,7 +128,8 @@ export default function BriefsPage() {
     : saved;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
+    <>
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
       <main id="main" tabIndex={-1} className="flex flex-col gap-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -396,6 +398,8 @@ export default function BriefsPage() {
           </div>
         </section>
       </main>
-    </div>
+      </div>
+      <SiteFooter />
+    </>
   );
 }
