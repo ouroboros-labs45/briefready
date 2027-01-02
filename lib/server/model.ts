@@ -92,8 +92,12 @@ function adaption(key: string, model: string, prompt: Prompt): Call {
   };
 }
 
+type Entry = { service: string; model: string; call: Call };
+
+let sticky: { service: string; model: string; until: number } | null = null;
+
 function calls(prompt: Prompt) {
-  const list: { service: string; call: Call }[] = [];
+  const list: Entry[] = [];
   const google = process.env.GEMINI_API_KEY;
   if (google)
     for (const model of new Set([
@@ -101,7 +105,11 @@ function calls(prompt: Prompt) {
       "gemini-3.6-flash",
       "gemini-3.5-flash-lite",
     ]))
-      list.push({ service: "gemini", call: gemini(google, model, prompt) });
+      list.push({
+        service: "gemini",
+        model,
+        call: gemini(google, model, prompt),
+      });
   const other = process.env.ADAPTION_API_KEY;
   if (other) {
     const entries = [
@@ -111,10 +119,20 @@ function calls(prompt: Prompt) {
       ]),
     ].map((model) => ({
       service: "adaption",
+      model,
       call: adaption(other, model, prompt),
     }));
     if (process.env.AI_FIRST === "adaption") list.unshift(...entries);
     else list.push(...entries);
+  }
+  if (!process.env.VITEST && sticky && Date.now() < sticky.until) {
+    const hit = list.findIndex(
+      (e) => e.service === sticky!.service && e.model === sticky!.model,
+    );
+    if (hit > 0) {
+      const [winner] = list.splice(hit, 1);
+      list.unshift(winner);
+    }
   }
   return list;
 }
@@ -158,15 +176,15 @@ export async function ask<T extends z.ZodType>(
   // output or a transport error stops the stage.
   const signal = AbortSignal.timeout(20000);
   let refused = "";
-  for (const [index, { service, call }] of list.entries()) {
+  for (const [index, { service, model, call }] of list.entries()) {
     if (service === refused) continue;
     signal.throwIfAborted();
-    // Give the primary model enough time (11s) to finish real multi-sentence prompts
-    // before failing over; final fallback gets up to 15s within the 20s stage cap.
+    // Fast failover (4.5s) when another model can still follow so all 3 models
+    // fit comfortably inside the 20s stage cap; final model gets up to 11s.
     const more = list
       .slice(index + 1)
       .some((next) => next.service !== refused);
-    const attemptSignal = AbortSignal.timeout(more ? 11000 : 15000);
+    const attemptSignal = AbortSignal.timeout(more ? 4500 : 11000);
     attempt?.();
     const start = performance.now();
     let status: number | string = "transport";
@@ -181,6 +199,8 @@ export async function ask<T extends z.ZodType>(
       });
       status = response.status;
       if (!response.ok) {
+        if (sticky?.service === service && sticky?.model === model)
+          sticky = null;
         await response.body?.cancel();
         if (
           ![
@@ -196,8 +216,11 @@ export async function ask<T extends z.ZodType>(
       status = "invalid_output";
       const parsed = schema.parse(JSON.parse(call.read(await response.json())));
       status = response.status;
+      if (!process.env.VITEST)
+        sticky = { service, model, until: Date.now() + 5 * 60_000 };
       return parsed;
     } catch (error) {
+      if (sticky?.service === service && sticky?.model === model) sticky = null;
       if (!attemptSignal.aborted || signal.aborted) throw error;
       status = "timeout";
     } finally {
@@ -205,6 +228,7 @@ export async function ask<T extends z.ZodType>(
         "review_model",
         stage,
         service,
+        model,
         status,
         Math.round(performance.now() - start),
       );
